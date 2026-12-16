@@ -1,0 +1,47 @@
+{% extends 'base.html' %}{% block title %}{{ "组网资格" if network_only else "成员管理" }}{% endblock %}
+{% block content %}{% set amax = apps|selectattr('id','equalto','amax')|first %}
+<div class="page-head"><div><h1>{{ '组网资格 · ' if network_only }}{{ users|length }} 位成员</h1>
+{% if network_only %}<p>仅管理个人组网资格。关闭后，设备和接入码会过期，成员需重新登录门户。</p>
+{% else %}<p>站务管理员维护普通成员和服务入口，网络管理员单独管理组网资格。仅所有者可分配管理角色和生成恢复链接。</p>{% endif %}
+{% if owner_only %}<p role="status">当前仅所有者能管理。站务和网络管理员授权暂停生效。</p>{% endif %}
+</div>{% if amax and user.attributes.portal.get('amax_role')=='admin' %}<a class="amax-link" href="{{ amax.url }}" target="_blank" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 13.5 9 4.5l4 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>GPU 额度在 AMAX 管理台 →</a>{% endif %}</div>
+<section class="members" aria-label="成员">{% for target in users %}{% set portal=target.attributes.portal %}
+<article class="mcard{% if not target.is_active %} is-off{% endif %}">
+<div class="mhead"><span class="ident sm" data-ident="{{ target.username }}" aria-hidden="true"></span><span class="mwho"><span class="mname">{{ target.name }}</span><span class="mhandle">@{{ target.username }}{% if not network_only %}{% if portal.get('realname') %} · {{ portal.realname.cohort }} 届 · 导师 {{ portal.realname.advisor }}{% else %} · <span class="unnamed">未实名</span>{% endif %}{% endif %}</span>
+{% if not network_only and target.is_active %}<span class="mhandle">{{ role_label(target) }}</span>{% endif %}
+</span>{% if not target.is_active %}<span class="badge off">已停用</span>{% endif %}</div>
+<div class="svcs">{% for application in apps %}{% set access=decision(target,application) %}{% set grant=(portal.grants or {}).get(application.id,{}).get('state') %}{% set optional=application.id in opt_in %}{% set on=(grant=='allow') if optional else (grant!='deny') %}
+{% if can_grant(target, application.id) and (application.integrated or application.get('access_type')=='devices') and access.state!='legacy' %}<form method="post" action="/manage/grant"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_pk" value="{{ target.pk }}"><input type="hidden" name="app_id" value="{{ application.id }}"><button class="svc{% if not on %}{{ ' idle' if optional and grant!='deny' else ' off' }}{% endif %}" type="submit" name="action" value="{{ ('inherit' if on else 'allow') if optional else ('deny' if on else 'inherit') }}" aria-pressed="{{ 'true' if on else 'false' }}" aria-label="{{ application.name }}：{{ ('已开通，点一下关闭' if on else '未开通，点一下开通') if optional else ('可进入，点一下拦下' if on else '已拦下，点一下恢复') }}" title="{{ access.label }}"{% if on and application.id=='network' %} data-confirm="关闭 {{ target.name }} 的 {{ application.name }}？设备和接入码会过期，成员需重新登录门户。"{% elif on and application.id=='media' %} data-confirm="关闭 {{ target.name }} 的 {{ application.name }}？TA 的影音账号会被停用。"{% endif %}>{{ application.name }}{% if target.is_active and access.state not in ('default','devices','denied','not_granted') %}<small>{{ access.label }}</small>{% endif %}</button></form>
+{% else %}<span class="svc static" title="{{ access.label }}">{{ application.name }} · {{ access.label }}</span>{% endif %}{% endfor %}</div>
+{% if not network_only %}
+<div class="mactions">
+{% if target.pk==user.pk %}<span class="pill quiet">这是你自己 · 不能停用、删除或改身份</span>
+{% elif not can_change(target) %}<span class="pill quiet">管理员账号 · 仅所有者能改</span>
+{% else %}
+{% if g.owner and target.is_active and not portal.get('owner') %}
+{% for key, label, active in [('amax_role','AMAX',portal.get('amax_role')=='admin'),
+                               ('portal_admin','站务',portal.get('portal_admin') is sameas true),
+                               ('network_admin','网络',portal.get('network_admin') is sameas true)] %}
+{% if not owner_only or key=='amax_role' %}
+{% set action = ('撤销' if active else '授予') ~ label ~ '管理权' %}
+<form method="post" action="/manage/roles">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="user_pk" value="{{ target.pk }}">
+  <input type="hidden" name="{{ key }}" value="{{ ('member' if active else 'admin') if key=='amax_role' else ('false' if active else 'true') }}">
+  <button class="pill{% if not active %} up{% endif %}" type="submit" data-confirm="{{ target.name }} · {{ action }}？{{ '成员需重新登录。' if active }}">{{ action }}</button>
+</form>
+{% endif %}{% endfor %}{% endif %}
+<form method="post" action="/manage/account"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_pk" value="{{ target.pk }}"><input type="hidden" name="enabled" value="{{ 'false' if target.is_active else 'true' }}"><button class="pill" type="submit" data-confirm="{{ '停用账号会收回已接入平台的访问。网络设备和接入码将过期，旧 Emby 管理员另行处理。确认停用？' if target.is_active else '重新启用这个账号？单独撤销的平台权限会保留。' }}">{{ '停用' if target.is_active else '恢复账号' }}</button></form><form method="post" action="/manage/account"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_pk" value="{{ target.pk }}"><button class="pill hold" type="submit" name="action" value="delete" data-confirm="永久删除 {{ target.name }} 的账号？账号将无法再登录。" aria-describedby="hold-help"><span class="label">按住删除</span><span class="fill" aria-hidden="true"><span>按住删除</span></span></button></form>
+{% endif %}
+{% if can_generate_recovery(target) %}
+<form class="recovery-action" method="post" action="{{ url_for('recovery') }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="user_pk" value="{{ target.pk }}">
+  <button class="pill" type="submit" aria-describedby="recovery-help-{{ loop.index }}">生成恢复链接</button>
+  <small id="recovery-help-{{ loop.index }}">一次性链接 30 分钟内有效。请私下发给对方，由对方设置新密码。旧密码不会显示。</small>
+</form>
+{% endif %}</div>
+{% endif %}
+</article>{% endfor %}</section>
+<p class="sr-only" id="hold-help">鼠标或手指按住 1.2 秒删除；用键盘按回车会先确认。</p>
+{% endblock %}

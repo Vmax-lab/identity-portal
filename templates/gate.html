@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#FBFBF9"><title>Identity Portal · 登录</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/gate.css"><script src="/gate.js" defer></script></head>
+<body><div class="gate" id="gate">
+<div class="inside" aria-hidden="true"><span class="inside-tag" id="inside-tag">门开了</span><p class="inside-title" id="inside-title">欢迎进来。</p></div>
+<div class="leaf leaf-l" aria-hidden="true"><span class="handle"></span></div>
+<div class="leaf leaf-r" aria-hidden="true"><span class="handle"></span></div>
+<span class="seam" aria-hidden="true"></span>
+<header class="gate-head"><span class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15.5h8M11 6.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Identity Portal</b></span><span class="gate-note">仅限团队成员</span></header>
+<main class="slot" id="main">
+<div class="slot-text"><h1>这是一扇内部的门。</h1><p>成员直接登录；新成员用邀请码注册。</p></div>
+<a class="gate-btn primary" href="/auth/login" data-door="欢迎回来。" data-tag="正在前往登录">登录</a>
+<div class="or" aria-hidden="true"><span></span>或者<span></span></div>
+<a class="gate-btn" href="/register" data-door="欢迎加入。" data-tag="正在前往注册">用邀请码注册</a>
+<p class="gate-hint">邀请码由团队管理员发放，在注册页填写。</p>
+</main>
+</div></body></html>

@@ -1,0 +1,33 @@
+name: identity-ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: identity-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python -m compileall -q identity deploy tests
+      - run: git diff --check
+      - run: docker build -t identity-portal:ci .
+      - name: Validate non-root container configuration
+        run: >-
+          docker run --rm --network none --read-only --tmpfs /tmp
+          -v "$PWD/tests/runtime-config.json:/run/portal/config.json:ro"
+          -e PORTAL_CONFIG=/run/portal/config.json identity-portal:ci
+          gunicorn --no-control-socket --check-config 'identity.app:create_app()'

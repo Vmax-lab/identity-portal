@@ -1,0 +1,9 @@
+{
+  "origin": "https://portal.example.test",
+  "identity_url": "https://identity.example.test",
+  "session_secret": "synthetic-session-secret",
+  "directory_token": "synthetic-directory-token",
+  "client_id": "fixture",
+  "client_secret": "synthetic-client-secret",
+  "database": "/tmp/portal-fixture/workflow.sqlite"
+}

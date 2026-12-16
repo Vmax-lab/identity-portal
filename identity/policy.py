@@ -1,0 +1,94 @@
+"""Team membership grants service access; media and devices need an administrator's grant."""
+from datetime import datetime, timezone
+import time
+
+# 影音和虚拟局域网要管理员单独开通；其余入口注册即可用，管理员可以拦下。
+OPT_IN = {'media', 'network'}
+
+
+def real_name(user):
+    """届、导师、姓名 all filled in; services show only 姓名, administrators also see 届 and 导师."""
+    value = user.get("attributes", {}).get("portal", {}).get("realname") or {}
+    return value if all(value.get(k) for k in ("cohort", "advisor", "name")) else None
+
+
+def desired_decision(user, application, now=None):
+    attrs = user.get("attributes", {}).get("portal", {})
+    if not user.get("is_active") or not attrs.get("id"):
+        return {"allowed": False, "state": "disabled", "label": "账号已停用"}
+    if not application or not application.get("enabled", True):
+        return {"allowed": False, "state": "maintenance", "label": "暂时停用"}
+    if application['id'] == 'media' and attrs.get('legacy_media'):
+        return {"allowed": False, "state": "legacy", "label": "独立管理员账号"}
+    grant = attrs.get("grants", {}).get(application["id"], {}).get("state")
+    if grant == "deny":
+        return {"allowed": False, "state": "denied", "label": "管理员已拒绝访问"}
+    if application["id"] in OPT_IN and grant != "allow":
+        return {"allowed": False, "state": "not_granted", "label": "需管理员开通"}
+    if not real_name(user):
+        return {"allowed": False, "state": "needs_profile", "label": "需先实名"}
+    if application.get('access_type') == 'devices':
+        return {"allowed": True, "state": "devices", "label": "已开通"}
+    if not application.get("integrated", False):
+        return {"allowed": False, "state": "planned", "label": "尚未接入"}
+    return {"allowed": True, "state": "default", "label": "默认可用", "expires_at": None}
+
+
+def provisioning_revision(user, application):
+    attrs = user['attributes']['portal']
+    grant = attrs.get('grants', {}).get(application['id']) or {}
+    return str(application.get('revision', 'initial')) + ':' + str(grant.get('revision', 'default'))
+
+
+def decision(user, application, now=None):
+    now = time.time() if now is None else now
+    access = desired_decision(user, application, now)
+    if access['allowed'] and application.get('requires_provisioning'):
+        applied = user['attributes']['portal'].get('provisioning', {}).get(application['id'], {})
+        if applied.get('revision') != provisioning_revision(user, application) or applied.get('state') != 'applied':
+            return {'allowed': False, 'state': 'provisioning', 'label': '正在开通'}
+        if applied.get('valid_until', 0) <= now:
+            return {'allowed': False, 'state': 'unavailable', 'label': '媒体权限暂时无法确认'}
+    return access
+
+
+def _active_role(user, key):
+    attrs = (user or {}).get('attributes', {}).get('portal', {})
+    return bool(user and user.get('is_active') and attrs.get('id') and attrs.get(key) is True)
+
+
+def is_owner(user):
+    return _active_role(user, 'owner')
+
+
+def can_manage(user, *, owner_only=False):
+    return is_owner(user) or (not owner_only and _active_role(user, 'portal_admin'))
+
+
+def can_manage_network(user, *, owner_only=False):
+    return is_owner(user) or (not owner_only and _active_role(user, 'network_admin'))
+
+
+def privileged(user):
+    # Protect disabled administrators too, including when delegations are suspended.
+    attrs = user.get('attributes', {}).get('portal', {})
+    return (attrs.get('amax_role') == 'admin'
+            or any(attrs.get(key) is True for key in ('owner', 'portal_admin', 'network_admin')))
+
+
+def role_label(user, *, owner_only=False):
+    labels = []
+    if is_owner(user):
+        labels.append('所有者')
+    else:
+        if can_manage(user, owner_only=owner_only):
+            labels.append('站务管理员')
+        if can_manage_network(user, owner_only=owner_only):
+            labels.append('网络管理员')
+    if user['attributes']['portal'].get('amax_role') == 'admin':
+        labels.append('AMAX 管理员')
+    return ' · '.join(labels) or '成员'
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat()

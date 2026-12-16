@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Identity Portal 平台入口与账号管理"><meta name="theme-color" content="#F4F4F1"><meta name="robots" content="noindex"><title>Identity Portal · 入口</title><link rel="icon" href="/favicon.svg"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/home.css"><script src="/shell.js" defer></script><script src="/app.js" defer></script></head>
+<body><a class="skip-link" href="#doors">跳到入口</a><div class="hero-dots" aria-hidden="true"></div>
+<header class="topbar"><div class="topbar-in">
+<a class="brand" href="/" aria-label="Identity Portal 首页"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15.5h8M11 6.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Identity Portal</b></a>
+<button class="search-pill" type="button" data-palette aria-haspopup="dialog" aria-label="去哪里？打开快捷面板" aria-keyshortcuts="Meta+K Control+K"><svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>去哪里？</span><kbd data-hotkey>⌘K</kbd></button>
+<nav class="top-nav" aria-label="账号"><a class="top-link" href="/manage" id="manage-link" hidden>管理</a>
+<details class="menu" id="account-menu" hidden><summary aria-label="账号菜单"></summary><div class="menu-panel"><p id="menu-who"></p><a href="/account">个人中心</a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value=""><button type="submit">退出登录</button></form></div></details>
+<a class="top-link" href="/account" id="account-link">个人中心</a></nav>
+</div></header>
+<main class="home-main" id="main">
+<section class="hero" aria-label="通行证">
+<div class="hero-text">
+<p class="hero-status rise" id="status" role="status"><span class="dot" aria-hidden="true"><i class="pulse"></i><i></i></span><span id="status-text">正在读取通行证…</span></p>
+<h1><span class="rise r2" id="greeting">你好，</span><span class="rise r3" id="who">&nbsp;</span></h1>
+<p class="hero-sub rise r4" id="hero-sub">一个账号，<span id="app-num">所有</span>入口。挑一个进去，或者按 <kbd data-hotkey>⌘K</kbd> 直接跳。</p>
+</div>
+<div class="pass-stage rise r3" id="pass-stage">
+<div class="pass" id="pass">
+<div class="face front" id="pass-front">
+<span class="sheen" aria-hidden="true"></span>
+<div class="pass-row"><span class="pass-tag">Identity Portal · PASS</span><span class="ident" id="ident" aria-hidden="true"></span></div>
+<div class="pass-row end"><span class="pass-who"><span class="pass-name" id="pass-name"></span><span class="pass-handle" id="pass-handle">&nbsp;</span></span><span class="pass-count" id="pass-count"></span><button class="flip-in" type="button" data-flip disabled>账号</button></div>
+</div>
+<div class="face back" id="pass-back" inert>
+<div class="back-head"><span>账号 · 实名</span><button class="flip-in" type="button" data-flip>完成</button></div>
+<form class="back-row back-form" method="post" action="/account/profile"><input type="hidden" name="csrf" value=""><input type="hidden" name="next" value="/"><span class="back-rn"><input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="届" aria-label="届（入学年份后两位）" required data-rn="cohort"><input name="advisor" maxlength="16" placeholder="导师" aria-label="导师" required data-rn="advisor"><input name="real_name" maxlength="16" placeholder="姓名" aria-label="姓名" required autocomplete="name" data-rn="name"><button type="submit">保存</button></span></form>
+<a class="back-row" href="/account#security">修改密码<span>账号与安全 →</span></a>
+<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="back-row" type="submit" data-confirm="退出所有网站的登录？媒体客户端将按授权和账号状态继续处理。">退出全部网站<span>所有设备重新登录</span></button></form>
+</div>
+</div>
+<button class="flip" type="button" id="flip" data-flip disabled aria-controls="pass">翻面 · 账号设置</button>
+</div>
+</section>
+
+<section class="doors-sec" id="doors" aria-labelledby="doors-title" tabindex="-1">
+<div class="doors-head"><h2 id="doors-title">入口 · <span id="door-count">4</span></h2><span class="hover-hint" aria-hidden="true">鼠标放上去看看</span></div>
+<div class="doors" id="door-grid">
+
+<a href="https://compute.example.test/" class="door amax" data-app-id="amax">
+<span class="glow" aria-hidden="true"></span>
+<span class="skin" aria-hidden="true"><span class="horizon"></span><span class="star loop st1"></span><span class="star loop st2"></span><span class="star loop st3"></span><span class="star loop st4"></span><span class="star loop st5"></span><span class="star loop st6"></span></span>
+<span class="stage" aria-hidden="true">
+<span class="burst">
+<span class="pop ring2 t1"></span>
+<span class="pop ring"><span class="spin loop"><span class="sat"></span></span></span>
+<span class="pop chip c1 t2">5090</span><span class="pop chip c2 t3">4090·8</span><span class="pop chip c3 t4">4090·6</span><span class="pop chip c4 t5">3090</span>
+</span>
+<span class="track"><span class="mover"><span class="mark"><span class="rocket"><svg width="40" height="48" viewBox="0 0 40 48"><path d="M7 44 20 5 33 44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="flame-in"><span class="flame loop"></span></span></span></span></span></span>
+</span>
+<span class="label"><span class="name">AMAX</span><span class="sub">GPU 服务器与计算任务</span><span class="foot"><span class="meta">STARGATE</span><span class="cta"><span class="enter">进入</span><span class="go" aria-hidden="true">→</span></span></span></span>
+</a>
+
+<a href="https://tasks.example.test/" class="door mission" data-app-id="mission">
+<span class="glow" aria-hidden="true"></span>
+<span class="skin" aria-hidden="true"><span class="livery"><span></span><span></span><span></span><span></span><span></span><span></span></span></span>
+<span class="stage" aria-hidden="true">
+<span class="burst">
+<span class="pop rail"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+<span class="pop stn s0 t1"></span><span class="pop stn s1 t2"></span><span class="pop stn s2 t3"></span><span class="pop stn s3 t4"></span><span class="pop stn s4 t5"></span><span class="pop stn s5 t6"></span><span class="pop stn s6 t7"></span>
+<span class="lane"><span class="train loop"></span></span>
+<span class="pop medal t3"><svg width="40" height="54" viewBox="0 0 40 54"><path class="m1" d="M10 0h8l6 18h-8z"/><path class="m2" d="M22 0h8l-6 18h-8z"/><circle class="m3" cx="20" cy="34" r="16"/><circle class="m4" cx="20" cy="34" r="11" stroke-width="1.6"/><path class="m5" d="m20 27 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z"/></svg></span>
+<span class="pop hanko"><span>任</span><span>務</span></span>
+</span>
+<span class="track"><span class="mover"><span class="mark"><span class="kanji">結</span></span></span></span>
+</span>
+<span class="label"><span class="name">mission</span><span class="sub">团队任务与协作</span><span class="foot"><span class="meta">YUI</span><span class="cta"><span class="enter">接任务</span><span class="go" aria-hidden="true">→</span></span></span></span>
+</a>
+
+<a href="/account#network" class="door tail" data-app-id="network">
+<span class="glow" aria-hidden="true"></span>
+<span class="skin" aria-hidden="true"></span>
+<span class="stage" aria-hidden="true">
+<span class="burst">
+<span class="wire w1"></span><span class="wire w2"></span><span class="wire w3"></span><span class="wire w4 off"></span>
+<span class="lane l1"><span class="pkt loop"></span></span><span class="lane l2"><span class="pkt loop"></span></span><span class="lane l3"><span class="pkt loop"></span></span>
+<span class="lane"><span class="ripple loop"></span></span>
+<span class="pop dev d1 t1"><svg width="22" height="16" viewBox="0 0 22 16"><rect x="3.5" y="1.5" width="15" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1 14.5h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><i></i></span>
+<span class="pop dev d2 t2"><svg width="14" height="20" viewBox="0 0 14 20"><rect x="1.5" y="1.5" width="11" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 15.5h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><i></i></span>
+<span class="pop dev d3 t3"><svg width="20" height="18" viewBox="0 0 20 18"><rect x="1.5" y="1.5" width="17" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1.5" y="10.5" width="17" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5" cy="4.5" r="1" fill="currentColor"/><circle cx="5" cy="13.5" r="1" fill="currentColor"/></svg><i></i></span>
+<span class="pop dev d4 t4"><svg width="20" height="18" viewBox="0 0 20 18"><rect x="1.5" y="1.5" width="17" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 16.5h6M10 12.5v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><i class="off"></i></span>
+</span>
+<span class="track"><span class="mover"><span class="mark"><span class="leds"><span></span><span></span><span class="x"></span><span></span><span class="o"></span><span></span><span class="x"></span><span></span><span></span></span></span></span></span>
+</span>
+<span class="label"><span class="name">Tail</span><span class="sub">虚拟局域网 · 设备接入</span><span class="foot"><span class="meta"></span><span class="cta"><span class="enter">我的设备</span><span class="go" aria-hidden="true">→</span></span></span></span>
+</a>
+
+<a href="/account#media" class="door media" data-app-id="media">
+<span class="glow" aria-hidden="true"></span>
+<span class="skin" aria-hidden="true"><span class="perf loop"></span><span class="perf loop rev"></span></span>
+<span class="stage" aria-hidden="true">
+<span class="burst">
+<span class="pop poster p3 t1"></span><span class="pop poster p1 t2"></span><span class="pop poster p2 t3"></span>
+<span class="pop eq t4"><span class="bar loop"></span><span class="bar loop"></span><span class="bar loop"></span><span class="bar loop"></span><span class="bar loop"></span></span>
+</span>
+<span class="track"><span class="mover"><span class="mark"><svg width="46" height="46" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M23 18.5v19l15-9.5z" fill="currentColor"/></svg></span></span></span>
+</span>
+<span class="label"><span class="name">影音</span><span class="sub">电影与剧集</span><span class="foot"><span class="meta">同一个账号登录</span><span class="cta"><span class="enter">去看</span><span class="go" aria-hidden="true">→</span></span></span></span>
+</a>
+
+</div>
+<template id="door-generic"><a class="door gen"><span class="glow" aria-hidden="true"></span><span class="skin" aria-hidden="true"></span><span class="stage" aria-hidden="true"><span class="track"><span class="mover"><span class="mark"></span></span></span></span><span class="label"><span class="name"></span><span class="sub"></span><span class="foot"><span class="meta"></span><span class="cta"><span class="enter">进入</span><span class="go" aria-hidden="true">→</span></span></span></span></a></template>
+</section>
+
+<footer class="home-foot"><span>Identity Portal · 只对团队成员开放</span><span class="mono"><span data-hotkey>⌘K</span> 快捷</span></footer>
+</main>
+<dialog class="rn-dialog" id="realname" aria-labelledby="rn-title">
+<form method="post" action="/account/profile"><input type="hidden" name="csrf" value=""><input type="hidden" name="next" value="/">
+<p class="rn-kicker">进门前最后一步</p>
+<h2 id="rn-title">补充实名信息</h2>
+<p class="rn-lead">团队平台实名使用。各平台显示你的姓名；届和导师用于团队登记，管理员可见。</p>
+<div class="rn-grid"><label>届<input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="如 23" required data-rn="cohort"></label><label>导师<input name="advisor" maxlength="16" placeholder="导师姓名" required data-rn="advisor"></label><label>姓名<input name="real_name" maxlength="16" placeholder="你的真实姓名" required autocomplete="name" data-rn="name"></label></div>
+<p class="rn-preview">显示为 <b data-rn-preview>姓名</b><span data-rn-registry></span></p>
+<button class="rn-submit" type="submit">保存并进入</button>
+<p class="rn-note">没填之前各服务暂时进不去，已经在跑的任务不受影响。填错了可以在通行证背面改。</p>
+</form></dialog>
+
+</body></html>

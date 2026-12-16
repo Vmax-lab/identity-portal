@@ -1,0 +1,9 @@
+{
+  "origin": "https://portal.example.test",
+  "identity_url": "https://identity.example.test",
+  "session_secret": "replace-with-local-session-key",
+  "directory_token": "replace-with-local-directory-token",
+  "client_id": "example-portal",
+  "client_secret": "replace-with-local-client-secret",
+  "database": "/data/portal.sqlite"
+}
