@@ -1,10 +1,28 @@
 """Narrow machine API: media provisioning has no account-management privilege."""
-from functools import wraps
 import hmac
+import json
+import os
+import tempfile
 import time
 from flask import Blueprint, abort, current_app, jsonify, request
-from .policy import desired_decision, provisioning_revision
+from .policy import (MEDIA_LEASE_SECONDS, desired_decision, media_deadline,
+                     media_lease, provisioning_revision)
 from .projection import epoch
+
+
+def confirm_media(attrs, applied, now):
+    path, marker = media_lease(attrs, applied)
+    # The parent is a provisioned, private runtime directory with an inherited
+    # reader group. Publish only a complete file, never truncate the live one.
+    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as temp:
+        try:
+            json.dump({'binding': marker, 'confirmed_at': now}, temp, allow_nan=False)
+            temp.flush()
+            os.fchmod(temp.fileno(), 0o640)
+            os.replace(temp.name, path)
+        finally:
+            if os.path.exists(temp.name):
+                os.unlink(temp.name)
 
 
 def media_api():
@@ -35,7 +53,7 @@ def media_api():
                           'allowed': access['allowed'], 'expires_at': access.get('expires_at'),
                           'revision': provisioning_revision(user, application), 'epoch': epoch(user),
                           'external_id': applied.get('external_id')})
-        return jsonify(users=users, generated_at=time.time(), lease_seconds=90)
+        return jsonify(users=users, generated_at=time.time(), lease_seconds=MEDIA_LEASE_SECONDS)
 
     @api.post('/applied')
     def applied():
@@ -47,25 +65,47 @@ def media_api():
         user = directory.by_id(data.get('user_id'))
         if not user or user['attributes']['portal'].get('legacy_media'):
             abort(403)
-        application = next(a for a in directory.applications() if a['id'] == 'media')
-        if data.get('revision') != provisioning_revision(user, application):
-            return jsonify(retry=True), 409
         external_id = str(data.get('external_id') or '')
         if external_id and (len(external_id) > 64 or not external_id.isalnum()):
             abort(400)
-        before = user['attributes']['portal'].get('provisioning', {}).get('media', {})
-        def update(attrs):
-            check = {**user, 'attributes': {'portal': attrs}}
-            if data['revision'] != provisioning_revision(check, application):
-                abort(409)
-            attrs.setdefault('provisioning', {})['media'] = {
-                'revision': data['revision'], 'state': data['state'], 'external_id': external_id or None,
-                'updated_at': time.time(), 'valid_until': time.time()+90,
-                'error': '媒体服务未完成操作，请检查执行器。' if data['state'] == 'failed' else ''}
-        directory.update_portal(user['pk'], update)
-        if any(before.get(key) != data.get(key) for key in ('revision', 'state', 'external_id')):
-            current_app.extensions['publish'](wait=0)
-            store.audit('media-agent', 'media.'+data['state'], data['user_id'], {'revision': data['revision']})
+        report = {'revision': data.get('revision'), 'state': data['state'],
+                  'external_id': external_id or None}
+        with directory.lock:
+            application = next(a for a in directory.applications() if a['id'] == 'media')
+            if report['revision'] != provisioning_revision(user, application):
+                return jsonify(retry=True), 409
+            changed = False
+            member = None
+
+            def update(attrs):
+                nonlocal changed, member
+                if attrs.get('id') != data['user_id'] or attrs.get('legacy_media'):
+                    abort(403)
+                if report['revision'] != provisioning_revision({'attributes': {'portal': attrs}}, application):
+                    abort(409)
+                member = attrs
+                current = attrs.get('provisioning', {}).get('media', {})
+                if all(current.get(k) == v for k, v in report.items()):
+                    return
+                changed = True
+                attrs.setdefault('provisioning', {})['media'] = {
+                    **report, 'updated_at': time.time(),
+                    'error': '媒体服务未完成操作，请检查执行器。' if report['state'] == 'failed' else ''}
+
+            directory.update_portal(user['pk'], update)
+            if changed:
+                store.audit('media-agent', 'media.'+data['state'], data['user_id'], {'revision': data['revision']})
+            recovered = False
+            if report['state'] == 'applied':
+                applied_record = member['provisioning']['media']
+                now = time.time()
+                recovered = media_deadline(member, applied_record, now) is None
+                try:
+                    confirm_media(member, applied_record, now)
+                except (OSError, ValueError):
+                    return jsonify(retry=True), 503
+            if changed or recovered:
+                current_app.extensions['publish'](wait=0)
         return jsonify(ok=True)
 
     return api

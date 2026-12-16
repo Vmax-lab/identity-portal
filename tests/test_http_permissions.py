@@ -264,6 +264,9 @@ class HttpPermissionTests(unittest.TestCase):
         self.assertEqual(self.client.post('/manage/grant', data={**data, 'csrf': 'synthetic-csrf'}, headers={'Origin': 'https://other.example'}).status_code, 403)
 
     def test_media_needs_a_grant_and_is_provisioned_once_granted(self):
+        env = patch.dict('os.environ', MEDIA_LEASE_DIR=self.temp.name)
+        env.start()
+        self.addCleanup(env.stop)
         self.login(1)
         application = next(a for a in self.directory.apps if a['id'] == 'media')
         response = self.client.get('/internal/media/desired', headers={'Authorization': 'Bearer synthetic-agent'})
