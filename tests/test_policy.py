@@ -102,8 +102,15 @@ class AccessTests(unittest.TestCase):
         self.assertFalse(decision(self.user, self.app)['allowed'])
         attrs['provisioning']['media']['revision'] = provisioning_revision(self.user, self.app)
         attrs['provisioning']['media']['valid_until'] = time.time()+90
-        self.assertTrue(decision(self.user, self.app)['allowed'])
-        self.assertFalse(decision(self.user, self.app, time.time()+91)['allowed'])
+        # Legacy directory timestamps cannot authorize a missing lease.
+        self.assertFalse(decision(self.user, self.app)['allowed'])
+        from identity.agents import confirm_media
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder, patch.dict('os.environ', MEDIA_LEASE_DIR=folder):
+            confirm_media(attrs, attrs['provisioning']['media'], 100)
+            self.assertTrue(decision(self.user, self.app, 101)['allowed'])
+            self.assertFalse(decision(self.user, self.app, 190)['allowed'])
         attrs['grants']['media']['state'] = 'deny'
         self.assertFalse(decision(self.user, self.app)['allowed'])
 

@@ -1,6 +1,47 @@
 """Team membership grants service access; media and devices need an administrator's grant."""
 from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
 import time
+
+MEDIA_LEASE_SECONDS = 90
+
+
+def media_lease(attrs, applied):
+    """The policy can be imported on its own by a separate directory process."""
+    folder = Path(os.environ.get('MEDIA_LEASE_DIR', '/run/portal-media-leases'))
+    if not folder.is_absolute():
+        raise ValueError('Media lease directory must be absolute')
+    key = hashlib.blake2s(attrs['id'].encode()).hexdigest()
+    # One file per stable ID. A previous provisioning result must never renew
+    # a different grant, external mapping, or later state transition.
+    binding = [key, applied['revision'], applied.get('external_id'), applied.get('updated_at')]
+    marker = hashlib.blake2s(json.dumps(binding, separators=(',', ':')).encode()).hexdigest()
+    return folder / key, marker
+
+
+def media_deadline(attrs, applied, now):
+    try:
+        path, marker = media_lease(attrs, applied)
+        with path.open('rb') as f:
+            raw = f.read(513)
+        if len(raw) > 512:
+            return None
+        data = json.loads(raw)
+        if not isinstance(data, dict) or data.get('binding') != marker:
+            return None
+        stamp = data.get('confirmed_at')
+        if type(stamp) not in (int, float) or not math.isfinite(stamp) or stamp <= 0:
+            return None
+        # All readers and the writer share a host clock.
+        if 0 <= now - stamp < MEDIA_LEASE_SECONDS:
+            return stamp + MEDIA_LEASE_SECONDS
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        pass
+    return None
 
 # 影音和虚拟局域网要管理员单独开通；其余入口注册即可用，管理员可以拦下。
 OPT_IN = {'media', 'network'}
@@ -47,7 +88,12 @@ def decision(user, application, now=None):
         applied = user['attributes']['portal'].get('provisioning', {}).get(application['id'], {})
         if applied.get('revision') != provisioning_revision(user, application) or applied.get('state') != 'applied':
             return {'allowed': False, 'state': 'provisioning', 'label': '正在开通'}
-        if applied.get('valid_until', 0) <= now:
+        if application['id'] == 'media':
+            until = media_deadline(user['attributes']['portal'], applied, now)
+            if until is None:
+                return {'allowed': False, 'state': 'unavailable', 'label': '媒体权限暂时无法确认'}
+            access['expires_at'] = until
+        elif applied.get('valid_until', 0) <= now:
             return {'allowed': False, 'state': 'unavailable', 'label': '媒体权限暂时无法确认'}
     return access
 

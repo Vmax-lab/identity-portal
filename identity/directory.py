@@ -4,6 +4,7 @@ The API credential never reaches browsers. Individual grant decisions are read
 from authentik, not maintained as another effective permission database here.
 """
 from copy import deepcopy
+import json
 from threading import RLock
 from urllib.parse import urljoin, urlparse
 import requests
@@ -76,6 +77,11 @@ class Directory:
             attributes = deepcopy(user.get("attributes", {}))
             portal = attributes.setdefault("portal", {})
             change(portal)
+            # Compare serialized types too. True and 1 are distinct role values.
+            if (not sync_display_name or user.get("name") == portal["realname"]["name"]) and (
+                json.dumps(attributes, sort_keys=True) == json.dumps(user.get("attributes", {}), sort_keys=True)
+            ):
+                return user
             data = {"attributes": attributes}
             if sync_display_name:
                 data["name"] = portal["realname"]["name"]
