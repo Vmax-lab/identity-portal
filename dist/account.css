@@ -89,10 +89,7 @@ button.row-link span{font-size:12px}
 .svc-name b{font-weight:500}
 .svc-name small{font-size:13px}
 .svc-state{flex:0 0 150px;display:flex;align-items:center;gap:8px;font-size:14px}
-.svc-state i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.svc-state i.warn{background:var(--warn)}
-.svc-state i.stop{background:var(--danger)}
-.svc-state i.none{background:none;border:1.5px solid var(--muted-2)}
+.svc-state .state-mark{color:var(--muted-2)}
 .svc-note{flex:1 1 100%;padding-left:52px;font-size:13px;color:var(--muted)}
 .svc-note.notice{margin:0 0 0 52px;padding:8px 12px;font-size:13px;flex-basis:calc(100% - 52px)}
 

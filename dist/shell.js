@@ -49,7 +49,7 @@
     const out = apps.filter(app => canEnter(app, user)).map(app => ({
       group: '入口', label: META[app.id]?.title || app.name, desc: META[app.id]?.sub || app.description || '',
       href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: app.id + ' ' + app.name}));
-    out.push({group: '操作', label: '修改密码', hint: '账号与安全', href: '/account#security', icon: 'lock', keys: 'password'});
+    out.push({group: '操作', label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname), icon: 'lock', keys: 'password'});
     if (apps.some(app => app.id === 'network' && canEnter(app, user)))
       out.push({group: '操作', label: '给新设备生成接入码', hint: '虚拟局域网', href: user.network_manager ? '/manage/network/new' : '/network/new', icon: 'network', keys: 'tail network device key'});
     if (user?.manager) out.push({group: '操作', label: '管理成员', hint: '站务管理', href: '/manage', icon: 'people', keys: 'manage members admin'});

@@ -100,6 +100,15 @@
     } catch {}
   }
 
+  // Why an entry can't be entered yet: one mark per state (the same marks as the account page), then the words.
+  function stateLine(meta, state, text) {
+    const mark = document.createElement('span');
+    mark.className = 'state-mark';
+    mark.dataset.state = state;
+    mark.setAttribute('aria-hidden', 'true');
+    meta.replaceChildren(mark, text);
+  }
+
   function door(app) {
     const card = $('#door-generic').content.firstElementChild.cloneNode(true);
     card.dataset.appId = app.id;
@@ -128,6 +137,8 @@
     $('#pass-handle').textContent = `@${user.username} · ${user.role_label}`;
     const count = $('#pass-count'), lines = [`${open} 个入口`, open === apps.length ? '全部开放' : `${apps.length - open} 个未开通`];
     count.replaceChildren(lines[0], document.createElement('br'), lines[1]);
+    // Phones hide the pass's count, so the same summary sits above the cards there.
+    $('#doors-sum').textContent = open === apps.length ? `${open} 个入口全部可进入` : `${open} 个可进入 · ${apps.length - open} 个暂不能进入`;
     ident($('#ident'), user.username);
     const rn = user.realname || {}, dialog = $('#realname');
     document.querySelectorAll('[data-rn]').forEach(input => { input.value = rn[input.dataset.rn] || ''; });
@@ -165,12 +176,13 @@
       grid.append(card);
       card.href = link(app, user);
       card.classList.toggle('off', !ok);
+      card.dataset.state = ok ? 'open' : app.access.state;
       if (app.access.state === 'needs_profile') {
-        meta.textContent = '实名后开放';
+        stateLine(meta, 'needs_profile', '实名后开放');
         enter.textContent = '去填写';
         card.onclick = event => { event.preventDefault(); $('#realname').showModal(); };
       } else if (!ok) {
-        meta.textContent = app.access.label || '未开通';
+        stateLine(meta, app.access.state, app.access.label || '未开通');
         enter.textContent = '查看';
       } else if (app.access.state === 'legacy') {
         meta.textContent = app.access.label;

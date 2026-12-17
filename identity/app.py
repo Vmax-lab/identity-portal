@@ -360,6 +360,12 @@ def create_app(config=None, directory=None):
     def register():
         return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+'/account'}))
 
+    @app.get('/account/password')
+    def change_password():
+        # Straight to the identity service's own change-password page, which sends the visitor back here when done.
+        back = safe_next(request.args.get('next') or '/account')
+        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+back}))
+
     @app.get('/auth/login')
     def login():
         session['after_login'] = safe_next(request.args.get('next', '/'))

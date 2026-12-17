@@ -52,10 +52,11 @@
 .back-form{border-top:0;flex-wrap:wrap}
 .back-row span{color:var(--dark-muted)}
 .back-row a,.back-row button{color:inherit}
-.back-rn{display:flex;gap:6px;align-items:center;width:100%}
-.back-rn input{flex:1 1 0;min-width:0;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--ink-2);background:var(--dark-2);color:var(--bg);font-size:14px}
-.back-rn input[name=cohort]{flex:0 0 52px}
-.back-rn button{flex:none;min-height:36px;padding:0 12px;border-radius:8px;border:0;background:var(--bg);color:var(--ink);font-size:13px}
+.back-rn{display:flex;gap:6px;align-items:flex-end;width:100%}
+.back-rn label{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:11px;line-height:14px;color:var(--dark-muted)}
+.back-rn label:first-child{flex:0 0 52px}
+.back-rn input{width:100%;min-width:0;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--ink-2);background:var(--dark-2);color:var(--bg);font-size:14px}
+.back-rn button{flex:none;min-height:44px;padding:0 12px;border-radius:8px;border:0;background:var(--bg);color:var(--ink);font-size:13px}
 .rn-dialog{width:min(480px,calc(100% - 32px));padding:0;border:0;border-radius:24px;background:var(--surface);color:var(--ink);box-shadow:0 48px 96px -40px rgb(var(--ink-rgb) / .45)}
 .rn-dialog[open]{animation:rn-in .5s var(--out) both}
 .rn-dialog::backdrop{background:rgb(var(--bg-rgb) / .78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
@@ -88,7 +89,8 @@
 /* Doors */
 .doors-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .doors-head h2{margin:0;font-size:13px;font-weight:500;letter-spacing:.08em;color:var(--muted-2)}
-.doors-head span{font-family:var(--mono);font-size:12px;color:var(--faint)}
+.doors-head span{font-family:var(--mono);font-size:12px;color:var(--muted-2)}
+.doors-sum{display:none}
 .doors-sec{display:flex;flex-direction:column;gap:18px;overflow-x:clip;overflow-clip-margin:16px}
 .doors{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .door{position:relative;display:flex;flex-direction:column;height:320px;border-radius:20px;text-decoration:none;outline:none;transition:transform .55s var(--spring),opacity .35s ease}
@@ -281,9 +283,10 @@
 .gen .go{background:var(--ink);color:var(--on-ink)}
 
 /* Not open for this account: quiet, no burst */
-.door.off{opacity:.55}
-.door.off:is(:hover,:focus-visible){opacity:.85}
-.door.off .burst{display:none}
+/* An entry that can't be entered: only the illustration fades; the words keep full contrast and lose the arrow. */
+.door.off .stage{opacity:.4;filter:grayscale(1)}
+.door.off .burst,.door.off .go{display:none}
+.door .meta .state-mark{margin-right:8px}
 .door.off .meta{font-family:var(--sans);letter-spacing:normal}
 
 /* Loops are paused at rest and only run while a door is open; keep last. */
@@ -317,17 +320,20 @@
   .pass-count,.flip{display:none}
   .flip-in{display:inline-flex;align-items:center;flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line-3);background:transparent;font-size:13px;color:var(--ink-2)}
   .back .flip-in{margin-right:-8px;padding:0 14px;border-color:var(--ink-2);color:var(--bg);letter-spacing:normal;font-family:var(--sans)}
-  .back{padding:8px 18px;gap:0}
+  .back{padding:6px 18px;gap:0}
   .back-head{min-height:44px}
-  .back-rn input{min-height:34px;padding:0 8px;font-size:13px}
-  .back-rn input[name=cohort]{flex-basis:40px}
-  .doors{grid-template-columns:minmax(0,1fr);gap:12px}
-  .door{height:290px}
-  .door .stage{flex-basis:160px}
-  .door .burst{transform:scale(.85)}
-  .amax .ring2{display:none}
-  .amax .horizon{top:140px}
-  .media .perf.rev{top:148px}
+  .back-rn input{min-height:44px;padding:0 8px;font-size:13px}
+  .back-rn label:first-child{flex-basis:40px}
+  .hover-hint{display:none}
+  .doors-sum{display:inline}
+  /* Compact cards: same skin, no illustration, so several fit on the first screen. */
+  .doors{grid-template-columns:minmax(0,1fr);gap:10px}
+  .door{height:120px}
+  .door .stage{display:none}
+  .door .label{justify-content:center;gap:0;padding:12px 18px}
+  .door .name{font-size:20px}
+  .door .sub{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .door .foot{margin-top:8px;padding-top:8px;min-height:36px}
 }
 @media (prefers-reduced-motion:reduce){
   .rise,.sheen,.pulse{animation:none}
