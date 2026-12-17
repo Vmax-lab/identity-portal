@@ -1,6 +1,6 @@
 // Shared shell: /api/me, identicons, the ⌘K palette, the account menu and confirmations.
 (() => {
-  const mac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || '');
+  const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (!mac) document.querySelectorAll('[data-hotkey]').forEach(node => { node.textContent = 'Ctrl K'; });
 
   let pending;

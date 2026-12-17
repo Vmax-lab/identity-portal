@@ -57,11 +57,20 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 .menu{position:relative}
 .menu>summary{list-style:none;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--on-ink);display:grid;place-items:center;font-size:14px;user-select:none}
 .menu>summary::-webkit-details-marker{display:none}
-.menu-panel{position:absolute;right:0;top:52px;min-width:200px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 48px -24px rgb(var(--ink-rgb) / .4);display:flex;flex-direction:column;animation:drop .22s var(--out) both;transform-origin:100% 0}
+.menu-panel{position:absolute;right:0;top:52px;width:300px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 48px -24px rgb(var(--ink-rgb) / .4);display:flex;flex-direction:column;animation:drop .22s var(--out) both;transform-origin:100% 0}
 .menu-panel p{margin:0;padding:8px 12px 6px;font-size:12px;color:var(--muted-2);overflow-wrap:anywhere}
-.menu-panel a,.menu-panel button{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;border:0;background:none;font-size:14px;width:100%;text-align:left}
+.menu-panel a,.menu-panel button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:44px;padding:6px 12px;border-radius:10px;border:0;background:none;font-size:14px;width:100%;text-align:left}
 .menu-panel a:hover,.menu-panel button:hover{background:var(--bg)}
 .menu-panel form{margin:0}
+.menu-panel .menu-who{display:flex;flex-direction:column;gap:1px;padding:10px 12px 8px}
+.menu-panel .menu-who b{font-size:14px;font-weight:600;color:var(--ink)}
+.menu-panel a span,.menu-panel button span{font-size:12px;line-height:1.45;color:var(--muted-2)}
+.menu-panel button.danger{color:var(--danger-ink)}
+.menu-panel hr{margin:6px 8px;border:0;border-top:1px solid var(--line-2)}
+/* The avatar is the account's identicon, so two people with the same surname still look different. */
+.menu>summary .ident.av{display:grid;grid-template-columns:repeat(7,3px);gap:1px}
+.menu>summary .ident.av .cell{width:3px;height:3px;border-radius:.5px;background:rgb(var(--white-rgb) / .18)}
+.menu>summary .ident.av .cell.on{background:var(--on-ink)}
 @keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 
 /* ⌘K palette */
@@ -97,6 +106,7 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 .ico-network::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--tl-hot)}
 .ico-media{background:var(--md-bg);border-color:var(--md-bg);color:var(--md-play)}
 
+@media (max-width:480px){.menu-panel{position:fixed;left:8px;right:8px;top:64px;width:auto}}
 @media (max-width:640px){
   .topbar-in{padding:0 16px;min-height:60px;gap:8px}
   .brand{gap:8px}.brand svg{width:20px;height:20px}.brand b{font-size:14px}

@@ -80,7 +80,7 @@
     $('#app-num').textContent = (apps.length <= 10 ? '零一二三四五六七八九十'[apps.length] : apps.length) + '个';
 
     $('#pass-name').textContent = name;
-    $('#pass-handle').textContent = `@${user.username} · ${user.role_label || '成员'}`;
+    $('#pass-handle').textContent = `@${user.username} · ${user.role_label}`;
     const count = $('#pass-count'), lines = [`${open} 个入口`, open === apps.length ? '全部开放' : `${apps.length - open} 个未开通`];
     count.replaceChildren(lines[0], document.createElement('br'), lines[1]);
     ident($('#ident'), user.username);
@@ -96,11 +96,16 @@
 
     $('#manage-link').hidden = !user.manager;
     $('#account-link').hidden = true;
-    const menu = $('#account-menu'), summary = menu.querySelector('summary');
-    summary.textContent = Array.from(name)[0];
-    summary.setAttribute('aria-label', '账号菜单：' + name);
-    $('#menu-who').textContent = `${name} · @${user.username}`;
+    const menu = $('#account-menu'), network = data.apps.find(app => app.id === 'network');
+    ident($('#menu-ident'), user.username);
+    menu.querySelector('summary').setAttribute('aria-label', '账号菜单：' + name);
+    $('#menu-name').textContent = name;
+    $('#menu-role').textContent = `@${user.username} · 门户 · ${user.role_label}`;
+    $('#menu-network').hidden = !(network && canEnter(network, user));
+    if (network) $('#menu-network').href = link(network, user);
+    $('#menu-manage').hidden = !user.manager;
     menu.hidden = false;
+    leftNotice(data.apps);
 
     const ids = new Set(apps.map(app => app.id));
     for (const card of [...grid.children]) if (!ids.has(card.dataset.appId)) card.remove();
@@ -126,6 +131,22 @@
       if (!META[app.id]) card.querySelector('.name').textContent = app.name;
     }
     $('#door-count').textContent = apps.length;
+  }
+
+  // Back from another site's own sign-out page: say once which site was signed out. Only these ids count, and the
+  // name comes from our own list, so nothing from the address is ever shown.
+  const LEFT = ['amax', 'mission'];
+  function leftNotice(apps) {
+    const params = new URLSearchParams(location.search), id = params.get('left');
+    if (id === null) return;
+    params.delete('left');
+    const rest = params.toString();
+    history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    const app = LEFT.includes(id) && apps.find(item => item.id === id), name = app && (META[id]?.title || app.name);
+    if (!name) return;
+    const note = $('#left-notice');
+    note.textContent = `已退出 ${name} · 其他网站仍保持登录`;
+    note.hidden = false;
   }
 
   function failed(text, login) {
