@@ -3,11 +3,13 @@ are numbered 1-2-3 by real progress with the one-time warning readable above the
 scroll at 320; and Tail uses the portal's two font families instead of loading a third."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import json
 import re
 import unittest
 
 import test_http_permissions as fixtures
 from identity.app import MEMBER_ASSETS, PUBLIC_ASSETS
+from identity.network import NetworkError
 from test_entry_cards import contrast, rules, tokens
 from test_network import FakeNetwork
 
@@ -71,6 +73,37 @@ class TailPageTests(unittest.TestCase):
         narrow = rules(css, 'max-width:360px')
         self.assertEqual((narrow['.slot-bar'], narrow['.slot']), ('margin:0', 'margin:-22px 0 0;padding:0 0 24px'))
         self.assertEqual(rules(css, 'max-width:860px')['.add'], 'grid-template-columns:minmax(0,1fr);gap:32px')
+
+    def fail_node_reads(self):
+        real = self.network.call
+        def call(method, path, data=None):
+            if method == 'GET' and path.startswith('node/'):
+                raise NetworkError('lookup failed')
+            return real(method, path, data)
+        self.network.call = call
+
+    def test_a_failed_name_lookup_never_stops_an_admin_action(self):
+        self.login(1)
+        self.fail_node_reads()
+        with self.assertLogs(self.app.logger, 'WARNING'):
+            response = self.post('/manage/network/node', id='20', action='expire')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(('POST', 'node/20/expire', None), self.network.calls)
+        with self.app.extensions['workflow'].connect() as db:
+            detail = db.execute("SELECT detail FROM audit WHERE operation='network.node.expire'").fetchone()[0]
+        self.assertEqual(json.loads(detail), {})  # the log then shows 设备 #20
+        # With the read working, the log keeps the device's name.
+        self.network.call = FakeNetwork.call.__get__(self.network)
+        self.post('/manage/network/node', id='30', action='delete')
+        with self.app.extensions['workflow'].connect() as db:
+            detail = db.execute("SELECT detail FROM audit WHERE operation='network.node.delete'").fetchone()[0]
+        self.assertEqual(json.loads(detail), {'name': 'Old phone'})
+
+    def test_members_still_need_the_read_to_prove_the_device_is_theirs(self):
+        self.login(2)
+        self.fail_node_reads()
+        self.post('/network/node', id='20', action='expire')
+        self.assertNotIn(('POST', 'node/20/expire', None), self.network.calls)
 
     def test_tail_uses_the_portal_fonts(self):
         css = (DIST / 'tail.css').read_text()
