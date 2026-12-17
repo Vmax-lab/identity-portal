@@ -142,7 +142,13 @@ def install_network(app, authenticated, audit):
 
     @app.errorhandler(NetworkError)
     def error(exc):
-        return render_template('error.html', message=str(exc)), 503
+        problem = app.extensions['problem']
+        if request.method == 'GET':
+            return problem(503, '网络服务暂时不可用', str(exc), '重试', app.extensions['retry_path'](), ('回到入口', '/'))
+        if request.path.startswith(('/network', '/manage/network')):
+            return problem(503, '设备操作结果未确认', str(exc), '回到设备列表核对', base_path())
+        # Revoking a member's devices from the account pages: check where the change was made.
+        return problem(503, '设备撤销结果未确认', str(exc), '回去核对', app.extensions['back_path'](), ('回到入口', '/'))
 
     @app.get('/network')
     @app.get('/manage/network')

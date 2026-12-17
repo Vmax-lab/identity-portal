@@ -165,6 +165,8 @@ button.row-link span{font-size:12px}
 .error-card h1{font-size:32px}
 .error-card p{color:var(--muted)}
 .error-card .button{align-self:flex-start}
+.error-actions{display:flex;flex-wrap:wrap;gap:10px;margin:0}
+.rn-err{font-size:13px;line-height:1.5;color:var(--danger)}
 
 @media (max-width:640px){
   .topbar-in{row-gap:0;padding-bottom:6px}

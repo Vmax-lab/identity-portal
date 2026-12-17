@@ -49,7 +49,7 @@
 .back-head{display:flex;align-items:center;justify-content:space-between;min-height:24px;font-family:var(--mono);font-size:11px;letter-spacing:.24em;color:var(--dark-muted)}
 .back form{margin:0}
 .back-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0;border:0;border-top:1px solid var(--dark-line);background:transparent;color:var(--bg);font-size:14px;text-align:left}
-.back-form{border-top:0}
+.back-form{border-top:0;flex-wrap:wrap}
 .back-row span{color:var(--dark-muted)}
 .back-row a,.back-row button{color:inherit}
 .back-rn{display:flex;gap:6px;align-items:center;width:100%}
@@ -65,6 +65,9 @@
 .rn-dialog h2{margin:0;font-size:28px;font-weight:500;letter-spacing:-.01em}
 .rn-lead,.rn-note{margin:0;color:var(--muted);font-size:14px}
 .rn-note{font-size:12px;color:var(--muted-2)}
+.rn-err{margin:0;font-size:13px;line-height:1.5;color:var(--danger)}
+.back-form .rn-err{flex-basis:100%;color:#FFB3AB}
+.rn-grid input[aria-invalid=true]{border-color:var(--danger)}
 /* Someone else's account on this browser: leave without filling anything in. The real-name requirement stays. */
 .rn-dialog .rn-out{flex-direction:row;align-items:center;justify-content:center;gap:2px;margin:-14px 0 0;padding:0 28px 14px;font-size:13px;color:var(--muted)}
 .rn-dialog .rn-out button{min-height:44px;min-width:44px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

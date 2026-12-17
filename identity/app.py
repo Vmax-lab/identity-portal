@@ -5,7 +5,7 @@ import secrets
 import time
 from functools import wraps
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import unquote, urlencode, urlsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -61,7 +61,22 @@ def safe_next(value):
     parts = urlsplit(value)
     if parts.scheme or parts.netloc or parts.path.startswith('/auth/'):
         return '/'
+    # A whole "." or ".." segment, plain or percent-encoded, could be normalised by a later layer into "//host";
+    # a dot inside a segment (/files/a.txt, /v1.2/x) is an ordinary path.
+    if any(part in ('.', '..') for segment in parts.path.split('/') for part in unquote(segment).split('/')):
+        return '/'
     return value
+
+
+def realname_errors(cohort, advisor, real):
+    """The real-name rules, one plain message per field that breaks them."""
+    errors = {}
+    if not (len(cohort) == 2 and cohort.isascii() and cohort.isdigit()):
+        errors['cohort'] = '届请填两位年份，例如 23。'
+    for field, label, value in (('advisor', '导师', advisor), ('real_name', '姓名', real)):
+        if not 1 <= len(value) <= 16 or '-' in value or any(c.isspace() for c in value):
+            errors[field] = label + '请填 1–16 个字，不含空格和短横线。'
+    return errors
 
 
 def next_label(path):
@@ -163,7 +178,7 @@ def create_app(config=None, directory=None):
             if request.headers.get('Origin') not in (None, origin):
                 abort(403)
             if not hmac.compare_digest(str(session.get('csrf', '')).encode(), str(supplied).encode()) or not supplied:
-                abort(403)
+                abort(403, 'stale')
         session.setdefault('csrf', secrets.token_urlsafe(24))
         if request.blueprint in ('media_agent', 'client_login') or request.endpoint in ('login', 'logout', 'register', 'callback', 'health', 'robots'):
             return
@@ -247,20 +262,68 @@ def create_app(config=None, directory=None):
                 'role_label': lambda member: role_label(member, owner_only=owner_only),
                 'identity_url': identity_url, 'epoch': epoch}
 
+    def api_path():
+        return request.path.startswith(('/api/', '/internal/'))
+
+    def back_path():
+        """The page on this site the visitor came from, for 「返回修改」 and 「回去核对」."""
+        ref = urlsplit(request.referrer or '')
+        if not ref.path or (ref.netloc and ref.netloc != urlsplit(origin).netloc):
+            return '/'
+        return safe_next(ref.path + ('?' + ref.query if ref.query else ''))
+
+    def problem(status, title, message, action, href, extra=None, **context):
+        """One failure card: what happened in plain words, one next step, optionally a way back to the entry cards."""
+        return render_template('error.html', title=title, message=message, action=action, href=href, extra=extra,
+                               tail=bool(g.get('user')) and request.path.startswith(('/network', '/manage/network')), **context), status
+
+    app.extensions.update(problem=problem, back_path=back_path,
+                          retry_path=lambda: safe_next(request.full_path.rstrip('?')))
+
+    def unknown_result(status, message):
+        # A write that failed part-way: say plainly that the outcome is unknown and send the visitor to check first.
+        # The menu must not ask the directory again while drawing this page.
+        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回到入口', '/'), can_use=lambda _: False)
+
     @app.errorhandler(DirectoryError)
     def directory_error(error):
         # Without a confirmed user the header must not offer 「登录」 as if this were a sign-out.
         g.identity_unknown = not g.get('user')
         g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
-        return render_template('error.html', message=str(error)), 503
+        if request.method != 'GET':
+            return unknown_result(503, '账号服务没有回应，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
+        return problem(503, '账号服务暂时连不上', str(error), '重试', g.retry, ('回到入口', '/'), can_use=lambda _: False)
 
     @app.errorhandler(ValueError)
     def input_error(error):
-        return render_template('error.html', message=str(error)), 400
+        return problem(400, '这一步没有完成', str(error), '返回修改', back_path())
 
     @app.errorhandler(403)
     def forbidden(error):
-        return render_template('error.html', message='当前账号没有这项操作权限，请返回个人中心。'), 403
+        if error.description == 'stale':
+            # Refused before anything ran: the form outlived its session or came from another page.
+            return problem(403, '页面已过期', '这个页面放得太久，刚才的提交没有生效。请刷新页面后再试一次。', '刷新页面', back_path())
+        if g.get('user'):
+            return problem(403, '当前账号没有这项权限', '需要的话，请联系团队管理员开通。', '查看我的平台', '/account', ('回到入口', '/'))
+        return problem(403, '当前账号没有这项权限', '请登录有权限的账号后再试。', '回到入口', '/')
+
+    @app.errorhandler(404)
+    @app.errorhandler(405)
+    def not_found(error):
+        if api_path():
+            return jsonify(error='没有这个接口。'), error.code
+        return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回到入口', '/',
+                       ('个人中心', '/account') if g.get('user') else None)
+
+    @app.errorhandler(500)
+    def unexpected(error):
+        # Never show the exception: it can carry internal details. The log keeps it.
+        if api_path():
+            return jsonify(error='服务器处理时出错了，结果未知。请稍后核对再重试。'), 500
+        if request.method != 'GET':
+            return unknown_result(500, '服务器处理时出错了，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
+        return problem(500, '页面出了意外', '服务器处理这个页面时出错了。可以重试；一直这样请联系团队管理员。', '重试',
+                       safe_next(request.full_path.rstrip('?')), ('回到入口', '/'), can_use=lambda _: False)
 
     @app.get('/')
     def home():
@@ -293,7 +356,8 @@ def create_app(config=None, directory=None):
             # A stale, replayed or expired callback (refresh, back button, a release switch) should not
             # end in a 500. Start one fresh login; the identity session usually returns straight away.
             if session.pop('login_retry', False):
-                return render_template('error.html', message='登录没有完成，请重新点一次登录。', retry=True), 400
+                return problem(400, '登录没有完成', '登录页面放得太久或被刷新过。请重新点一次登录。', '重新登录',
+                               url_for('login', next=session.get('after_login', '/')))
             session['login_retry'] = True
             return redirect(url_for('login', next=session.get('after_login', '/')))
         claims = token.get('userinfo')
@@ -333,7 +397,10 @@ def create_app(config=None, directory=None):
 
     @app.get('/api/me')
     def me():
-        return jsonify(user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
+        # A one-line confirmation the static home page shows once (for now: real name saved from the home page).
+        note = session.pop('home_note', None)
+        notice = note[0] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else None
+        return jsonify(notice=notice, user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
                              'network_manager': g.network_manager, 'role_label': role_label(g.user, owner_only=owner_only),
                              'realname': real_name(g.user)},
                        csrf=session['csrf'], apps=[{'id': a['id'], 'name': a['name'], 'description': a.get('description', ''),
@@ -451,13 +518,19 @@ def create_app(config=None, directory=None):
     @app.post('/account/profile')
     @authenticated
     def profile():
+        # The home page's forms post with fetch and read JSON back, so a mistake stays in the form that was typed into.
+        wants_json, home = request.accept_mimetypes.best == 'application/json', request.form.get('next') == '/'
         cohort = request.form.get('cohort', '').strip()
         cohort = cohort[2:] if len(cohort) == 4 and cohort.startswith('20') else cohort
         advisor, real = request.form.get('advisor', '').strip(), request.form.get('real_name', '').strip()
-        if not (len(cohort) == 2 and cohort.isascii() and cohort.isdigit()):
-            raise ValueError('届请填两位年份，例如 23。')
-        if not (1 <= len(advisor) <= 16 and 1 <= len(real) <= 16) or '-' in advisor+real or any(c.isspace() for c in advisor+real):
-            raise ValueError('导师和姓名各 1–16 个字，不含空格和短横线。')
+        errors = realname_errors(cohort, advisor, real)
+        if errors:
+            if wants_json:
+                return jsonify(errors=errors), 400
+            if home:
+                return problem(400, '实名没有保存', next(iter(errors.values())), '回到入口重新填写', '/')
+            typed = {key: request.form.get(field, '') for key, field in (('cohort', 'cohort'), ('advisor', 'advisor'), ('name', 'real_name'))}
+            return render_template('account.html', apps=directory.applications(), rn_typed=typed, rn_errors=errors), 400
         record = {'cohort': cohort, 'advisor': advisor, 'name': real}
         try:
             directory.update_portal(g.user['pk'], lambda attrs: attrs.update(realname=record),
@@ -465,13 +538,19 @@ def create_app(config=None, directory=None):
         except DirectoryError:
             # A lost reply does not tell us whether the write committed.
             # Avoid another directory request when rendering the error page.
-            return render_template('error.html', can_use=lambda _: False,
-                                   message='无法确认实名是否已保存。请稍后重新打开个人中心核对，再决定是否提交。'), 503
+            message = '无法确认实名是否已保存。请稍后重新打开个人中心核对，再决定是否提交。'
+            if wants_json:
+                return jsonify(error=message, unknown=True), 503
+            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else '/account', can_use=lambda _: False)
         audit('profile.realname', ident(g.user), {})
         if not notify():
-            return redirect('/account')
+            return jsonify(next='/account') if wants_json else redirect('/account')
+        if home:
+            # The static home page shows this once (/api/me), instead of the account page showing it days later.
+            session['home_note'] = [f'实名已保存，各平台显示为 {real}。历史任务和文件归属不变。', int(time.time())]
+            return jsonify(next='/') if wants_json else redirect('/')
         flash(f'实名已保存（{cohort} 届 · 导师 {advisor}），各平台显示为 {real}。历史任务和文件归属不变。')
-        return redirect(request.form.get('next') if request.form.get('next') == '/' else '/account')
+        return redirect('/account')
 
     install_administration(app, authenticated, portal_required, notify, audit)
     install_network(app, authenticated, audit)

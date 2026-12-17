@@ -96,6 +96,7 @@ a{color:inherit}
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
 .head h1{margin:0 0 6px;font-size:32px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
 .head p{margin:0;color:var(--mute)}
+.tail-error .acts{margin-top:18px}
 
 .strip{border-radius:10px;background:var(--ink);color:var(--light);padding:16px 20px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
 .ports{list-style:none;margin:0;padding:0;flex:1;min-width:0;display:flex;gap:6px;flex-wrap:wrap}
