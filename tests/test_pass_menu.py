@@ -77,7 +77,8 @@ class PassMenuTests(unittest.TestCase):
             self.assertEqual(set(buttons), expected, path)
             self.assertEqual(len(buttons), 2 * copies, path)
         home = parse((DIST / 'index.html').read_text())
-        self.assertEqual({b for b in home.found if b[0] in ('/auth/logout', '/account/logout-all')}, expected)
+        # The real-name dialog's own 「不是你？退出」 (W07) is checked in test_gate.
+        self.assertEqual({b for b in home.found if b[0] in ('/auth/logout', '/account/logout-all') and b[1] != '退出'}, expected)
 
     def test_logout_all_says_it_signs_out_every_device_and_browser(self):
         sources = [(DIST / 'index.html').read_text(), self.page(2, '/account'), self.page(2, '/network')]

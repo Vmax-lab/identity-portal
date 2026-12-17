@@ -52,6 +52,9 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 .top-link{min-height:44px;padding:0 14px;border-radius:999px;display:inline-flex;align-items:center;font-size:14px;color:var(--ink-2)}
 .top-link:hover{background:rgb(var(--ink-rgb) / .05)}
 .top-link[aria-current=page]{background:var(--ink);color:var(--on-ink)}
+/* The directory did not answer: not signed out, just not confirmed. A hollow dot, never the green one. */
+.top-unknown{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 4px 0 10px;font-size:13px;color:var(--ink-2);white-space:nowrap}
+.top-unknown::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted)}
 
 /* Account menu (details/summary works without JS) */
 .menu{position:relative}

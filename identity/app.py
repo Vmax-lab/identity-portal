@@ -2,6 +2,7 @@ import hmac
 import json
 import os
 import secrets
+import time
 from functools import wraps
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
@@ -36,6 +37,35 @@ MEMBER_ASSETS = frozenset({
     '/fonts/ibm-plex-mono-latin-500-normal.woff2', '/fonts/ibm-plex-sans-latin-400-normal.woff2',
     '/fonts/ibm-plex-sans-latin-500-normal.woff2', '/fonts/ibm-plex-sans-latin-600-normal.woff2',
 })
+
+
+# Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
+NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', '网络'),
+               ('/account', '个人中心'))
+# One plain line on the gate saying why it is showing. Only the category travels, never details.
+GATE_REASONS = {
+    'signed_out': '已退出门户。其他网站已有的登录不受影响。',
+    'signed_out_all': '已退出全部网站。所有设备、所有浏览器上的登录都已结束。',
+    'expired': '登录已失效，请重新登录。',
+    'disabled': '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。',
+}
+GATE_NOTE_SECONDS = 600
+
+
+def safe_next(value):
+    """Only a path on this site: no scheme, no host, no // or backslash, no control or space characters."""
+    if not isinstance(value, str) or not value.startswith('/') or value.startswith('//') or len(value) > 512:
+        return '/'
+    if any(ch == '\\' or not '!' <= ch <= '~' for ch in value):
+        return '/'
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc or parts.path.startswith('/auth/'):
+        return '/'
+    return value
+
+
+def next_label(path):
+    return next((label for prefix, label in NEXT_LABELS if path == prefix or path.startswith(prefix + '/')), '刚才打开的页面')
 
 
 class PortalSessionInterface(SecureCookieSessionInterface):
@@ -79,25 +109,39 @@ def create_app(config=None, directory=None):
             flash('目录已更新，业务平台尚未同步。请稍后查看，不要重复提交。')
         return ready
 
+    def ended(reason):
+        store.remove_session(session.pop('sid', None))
+        g.gate = reason
+        return None
+
     def current_user():
         record = store.session(session.get('sid'))
         if not record:
-            return None
+            # The cookie still names a session the store no longer has: it expired or was signed out elsewhere.
+            return ended('expired') if session.get('sid') else None
         try:
             user = directory.user(record['user_pk'])
         except DirectoryError as error:
             if error.status_code != 404:
                 raise
-            store.remove_session(record['id'])
-            session.pop('sid', None)
-            return None
+            return ended('disabled')
         if not user.get('is_active') or not user.get('attributes', {}).get('portal', {}).get('id'):
-            store.remove_session(record['id'])
-            return None
+            return ended('disabled')
         if record['token'].get('identity_epoch') != epoch(user):
-            store.remove_session(record['id'])
-            return None
+            return ended('expired')
         return user
+
+    def gate():
+        """The sign-in gate, saying once why it shows and where signing in returns to."""
+        note = session.pop('gate_note', None)
+        reason = g.get('gate')
+        if isinstance(note, list) and len(note) == 2 and note[0] in GATE_REASONS and time.time() - note[1] < GATE_NOTE_SECONDS:
+            reason = note[0]
+        target = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
+        target = '/' if target in ('/', '/index.html') else target
+        login = '/auth/login' + ('?' + urlencode({'next': target}) if target != '/' else '')
+        return render_template('gate.html', reason=GATE_REASONS.get(reason), login_href=login,
+                               next_label=None if target == '/' else next_label(urlsplit(target).path))
 
     @app.before_request
     def protect():
@@ -140,7 +184,7 @@ def create_app(config=None, directory=None):
                 return jsonify(user=None, apps=[])
             if request.path.startswith('/api/'):
                 return jsonify(error='请先登录。', login='/auth/login'), 401
-            return render_template('gate.html'), 200 if request.path in ('/', '/index.html') else 401
+            return gate(), 200 if request.path in ('/', '/index.html') else 401
 
     @app.teardown_request
     def release_management_lock(error):
@@ -205,6 +249,9 @@ def create_app(config=None, directory=None):
 
     @app.errorhandler(DirectoryError)
     def directory_error(error):
+        # Without a confirmed user the header must not offer 「登录」 as if this were a sign-out.
+        g.identity_unknown = not g.get('user')
+        g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         return render_template('error.html', message=str(error)), 503
 
     @app.errorhandler(ValueError)
@@ -235,10 +282,7 @@ def create_app(config=None, directory=None):
 
     @app.get('/auth/login')
     def login():
-        next_path = request.args.get('next', '/account')
-        if not next_path.startswith('/') or next_path.startswith('//') or '\\' in next_path:
-            next_path = '/account'
-        session['after_login'] = next_path
+        session['after_login'] = safe_next(request.args.get('next', '/'))
         return oidc.authorize_redirect(origin+'/auth/callback')
 
     @app.get('/auth/callback')
@@ -251,14 +295,14 @@ def create_app(config=None, directory=None):
             if session.pop('login_retry', False):
                 return render_template('error.html', message='登录没有完成，请重新点一次登录。', retry=True), 400
             session['login_retry'] = True
-            return redirect(url_for('login', next=session.get('after_login', '/account')))
+            return redirect(url_for('login', next=session.get('after_login', '/')))
         claims = token.get('userinfo')
         if not claims or not claims.get('portal_pk') or not claims.get('team_id'):
             abort(403)
         user = directory.user(claims['portal_pk'])
         if not user['is_active'] or ident(user) != claims['team_id']:
             abort(403)
-        next_path = session.pop('after_login', '/account')
+        next_path = session.pop('after_login', '/')
         store.remove_session(session.get('sid'))
         session.clear()
         token['identity_epoch'] = epoch(user)
@@ -276,6 +320,7 @@ def create_app(config=None, directory=None):
         record = store.session(session.get('sid'))
         store.remove_session(session.get('sid'))
         session.clear()
+        session['gate_note'] = ['signed_out', int(time.time())]
         parameters = {'client_id': config['client_id']}
         if record and record['token'].get('id_token'):
             parameters.update(id_token_hint=record['token']['id_token'], post_logout_redirect_uri=origin+'/')
@@ -400,6 +445,7 @@ def create_app(config=None, directory=None):
         if not synced:
             g.user = None
             return render_template('pending.html')
+        session['gate_note'] = ['signed_out_all', int(time.time())]
         return redirect('/')
 
     @app.post('/account/profile')

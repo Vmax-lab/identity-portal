@@ -10,7 +10,7 @@
 <a href="/account">个人中心<span>实名和密码</span></a><a href="/network" id="menu-network" hidden>网络<span>Tail 设备</span></a><a href="/manage" id="menu-manage" hidden>管理<span>成员和入口</span></a>
 <hr><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value=""><button type="submit">退出本站<span>只退出门户，其他网站已有的登录不受影响</span></button></form>
 <form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="danger" type="submit" data-confirm="退出全部网站？所有设备、所有浏览器上的全部网站都会退出，需要重新登录。媒体客户端按授权和账号状态继续处理。">退出全部网站<span>所有设备、所有浏览器上的全部网站都会退出</span></button></form></div></details>
-<a class="top-link" href="/account" id="account-link">个人中心</a></nav>
+<a class="top-link" href="/account" id="account-link">个人中心</a><span class="top-unknown" id="top-unknown" hidden>身份暂时无法确认</span></nav>
 </div></header>
 <main class="home-main" id="main">
 <section class="hero" aria-label="通行证">
@@ -118,6 +118,7 @@
 <p class="rn-preview">显示为 <b data-rn-preview>姓名</b><span data-rn-registry></span></p>
 <button class="rn-submit" type="submit">保存并进入</button>
 <p class="rn-note">没填之前各服务暂时进不去，已经在跑的任务不受影响。填错了可以在通行证背面改。</p>
-</form></dialog>
+</form>
+<form class="rn-out" method="post" action="/auth/logout"><input type="hidden" name="csrf" value=""><span>不是你？</span><button type="submit">退出</button></form></dialog>
 
 </body></html>
