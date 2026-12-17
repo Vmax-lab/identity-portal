@@ -68,7 +68,7 @@
 
   function render(data) {
     const user = data.user;
-    if (!user) return failed('登录状态已失效。', true);
+    if (!user) return failed('登录已失效，请重新登录。', true);
     // 没有权限的入口（被拦下、或影音和网络还没开通）不在首页出现。
     const apps = data.apps.filter(app => canEnter(app, user) || !['denied', 'not_granted'].includes(app.access.state));
     const open = apps.filter(app => canEnter(app, user)).length;
@@ -149,19 +149,25 @@
     note.hidden = false;
   }
 
+  // Signed out while the page was open: the entry cards go, the header offers 登录. Identity unknown (the directory
+  // did not answer) is not a sign-out: the cards stay usable and the header says so, with a retry.
   function failed(text, login) {
-    const status = $('#status');
+    const status = $('#status'), again = document.createElement('a');
     status.classList.add('is-error');
     $('#status-text').textContent = text;
-    if (login) {
-      const again = document.createElement('a');
-      again.href = '/auth/login?next=/';
-      again.textContent = '重新登录';
-      $('#status-text').append(' ', again);
-    }
+    again.href = login ? '/auth/login' : '/';
+    again.textContent = login ? '重新登录' : '重试';
+    $('#status-text').append(' ', again);
     $('#who').textContent = '欢迎回来。';
     $('#pass-stage').hidden = true;
+    if (login) {
+      $('#doors').hidden = true;
+      Object.assign($('#account-link'), {href: '/auth/login', textContent: '登录'});
+    } else {
+      $('#account-link').hidden = true;
+      $('#top-unknown').hidden = false;
+    }
   }
 
-  me().then(render, () => failed('暂时无法读取通行证，入口仍可直接进入。'));
+  me().then(render, () => failed('身份暂时无法确认，入口仍可直接进入。'));
 })();
