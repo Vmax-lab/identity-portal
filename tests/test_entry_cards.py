@@ -124,7 +124,10 @@ class EntryCardTests(unittest.TestCase):
         self.assertIn('data-state="denied"', rows['amax'])
         self.assertIn('管理员已拒绝访问', rows['amax'])
         self.assertIn('管理员拦下了这个入口，首页和 ⌘K 不显示它。要使用，请联系团队管理员。', rows['amax'])
-        self.assertIn('这个入口需要单独开通，开通前首页和 ⌘K 不显示它。要使用，请联系团队管理员。', rows['network'])
+        # Network is not on unified accounts yet: its existing ways in still work, so that note stays and gains the contact.
+        self.assertIn('现有接入方式继续保留，统一账号接入尚未完成。要使用，请联系团队管理员。', rows['network'])
+        self.assertNotIn('单独开通', rows['network'])
+        self.assertIn('这个入口需要单独开通，开通前首页和 ⌘K 不显示它。要使用，请联系团队管理员。', rows['media'])
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
         # Owner decision: blocked and not-yet-granted entries stay off home and ⌘K; only the account page explains.
