@@ -5,12 +5,17 @@
 <a class="brand" href="/" aria-label="Identity Portal 首页"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15.5h8M11 6.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Identity Portal</b></a>
 <button class="search-pill" type="button" data-palette aria-haspopup="dialog" aria-label="去哪里？打开快捷面板" aria-keyshortcuts="Meta+K Control+K"><svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>去哪里？</span><kbd data-hotkey>⌘K</kbd></button>
 <nav class="top-nav" aria-label="账号"><a class="top-link" href="/manage" id="manage-link" hidden>管理</a>
-<details class="menu" id="account-menu" hidden><summary aria-label="账号菜单"></summary><div class="menu-panel"><p id="menu-who"></p><a href="/account">个人中心</a><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value=""><button type="submit">退出登录</button></form></div></details>
+<details class="menu" id="account-menu" data-pass-menu hidden><summary aria-label="账号菜单"><span class="ident av" id="menu-ident" aria-hidden="true"></span></summary><div class="menu-panel">
+<p class="menu-who"><b id="menu-name"></b><span id="menu-role"></span></p>
+<a href="/account">个人中心<span>实名和密码</span></a><a href="/network" id="menu-network" hidden>网络<span>Tail 设备</span></a><a href="/manage" id="menu-manage" hidden>管理<span>成员和入口</span></a>
+<hr><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value=""><button type="submit">退出本站<span>只退出门户，其他网站已有的登录不受影响</span></button></form>
+<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="danger" type="submit" data-confirm="退出全部网站？所有设备、所有浏览器上的全部网站都会退出，需要重新登录。媒体客户端按授权和账号状态继续处理。">退出全部网站<span>所有设备、所有浏览器上的全部网站都会退出</span></button></form></div></details>
 <a class="top-link" href="/account" id="account-link">个人中心</a></nav>
 </div></header>
 <main class="home-main" id="main">
 <section class="hero" aria-label="通行证">
 <div class="hero-text">
+<p class="left-notice" id="left-notice" role="status" hidden></p>
 <p class="hero-status rise" id="status" role="status"><span class="dot" aria-hidden="true"><i class="pulse"></i><i></i></span><span id="status-text">正在读取通行证…</span></p>
 <h1><span class="rise r2" id="greeting">你好，</span><span class="rise r3" id="who">&nbsp;</span></h1>
 <p class="hero-sub rise r4" id="hero-sub">一个账号，<span id="app-num">所有</span>入口。挑一个进去，或者按 <kbd data-hotkey>⌘K</kbd> 直接跳。</p>
@@ -26,7 +31,7 @@
 <div class="back-head"><span>账号 · 实名</span><button class="flip-in" type="button" data-flip>完成</button></div>
 <form class="back-row back-form" method="post" action="/account/profile"><input type="hidden" name="csrf" value=""><input type="hidden" name="next" value="/"><span class="back-rn"><input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="届" aria-label="届（入学年份后两位）" required data-rn="cohort"><input name="advisor" maxlength="16" placeholder="导师" aria-label="导师" required data-rn="advisor"><input name="real_name" maxlength="16" placeholder="姓名" aria-label="姓名" required autocomplete="name" data-rn="name"><button type="submit">保存</button></span></form>
 <a class="back-row" href="/account#security">修改密码<span>账号与安全 →</span></a>
-<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="back-row" type="submit" data-confirm="退出所有网站的登录？媒体客户端将按授权和账号状态继续处理。">退出全部网站<span>所有设备重新登录</span></button></form>
+<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="back-row" type="submit" data-confirm="退出全部网站？所有设备、所有浏览器上的全部网站都会退出，需要重新登录。媒体客户端按授权和账号状态继续处理。">退出全部网站<span>所有设备、所有浏览器上的全部网站都会退出</span></button></form>
 </div>
 </div>
 <button class="flip" type="button" id="flip" data-flip disabled aria-controls="pass">翻面 · 账号设置</button>

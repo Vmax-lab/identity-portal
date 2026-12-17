@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% from 'pass_menu.html' import logout_forms with context %}
 {% macro icon(app) %}<span class="ico ico-{{ app.id if app.id in ('amax', 'mission', 'network', 'media') else 'letter' }}" aria-hidden="true">{% if app.id == 'amax' %}<svg width="18" height="18" viewBox="0 0 18 18"><path d="M5 13.5 9 4.5l4 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{% elif app.id == 'mission' %}結{% elif app.id == 'media' %}<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"/></svg>{% elif app.id != 'network' %}{{ app.name[:1]|upper }}{% endif %}</span>{% endmacro %}
 {% block content %}
 <section class="account-heading"><h1>账号</h1><p>你好，{{ user.name }}。一个账号登录所有已接入统一登录的服务；密码只在身份服务里改。</p></section>
@@ -11,8 +11,7 @@
 </section>
 <section class="account-card" id="security" aria-labelledby="security-title"><h2 id="security-title">密码与登录</h2>
 <a class="row-link" href="{{ identity_url }}/if/flow/default-password-change/">修改密码<span>身份服务 ↗</span></a>
-<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="row-link" type="submit">退出登录<span>仅这个浏览器</span></button></form>
-<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="row-link danger" type="submit" data-confirm="退出所有网站的登录？媒体客户端将按授权和账号状态继续处理。">退出全部网站会话<span>所有设备都需重新登录</span></button></form>
+{{ logout_forms(csrf, 'row-link') }}
 <p class="muted">密码统一管理；修改后 www、AMAX 和 mission 需重新登录。Emby 已登录客户端需在 Emby 中退出。忘记密码时，请所有者给你一个 30 分钟有效的重设链接。</p>
 </section>
 </div>

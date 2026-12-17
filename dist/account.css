@@ -75,6 +75,9 @@ details.account-card form+form{margin-top:8px}
 .kv span:first-child{color:var(--muted)}
 .row-link{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:1px solid var(--line-3);border-radius:10px;background:var(--surface);color:var(--ink);font-size:14px;text-align:left}
 .row-link span{color:var(--muted)}
+/* The two logout rows explain their scope under the label, the same way the pass menu does. */
+button.row-link{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 16px}
+button.row-link span{font-size:12px}
 .row-link:hover{border-color:var(--muted-2)}
 .row-link.danger{color:var(--danger)}
 .svc-row{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:64px;padding:12px 0;border-top:1px solid var(--line-2)}

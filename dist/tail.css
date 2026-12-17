@@ -29,7 +29,53 @@ a{color:inherit}
 .tabs a:hover,.tabs a[aria-current]{color:var(--light)}
 .tabs a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--orange)}
 .here{font-size:15px}
-.who{margin-left:auto;font-size:14px;color:#C9C6BD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+.bar-end{margin-left:auto;display:flex;align-items:center;gap:8px}
+.bar .search{min-width:44px;min-height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #3A3A36;border-radius:6px;background:none;color:#C9C6BD;cursor:pointer}
+.bar .search kbd{font:13px var(--mono)}
+.bar .search:hover{color:var(--light);border-color:#5E5D56}
+/* Pass menu, dark variant of the portal's account menu (same markup from templates/pass_menu.html). */
+/* .menu is also Tail's row-action panel, so every rule here is scoped to the bar and resets that panel's box. */
+.bar details.menu{position:relative;right:auto;top:auto;z-index:auto;width:auto;padding:0;border-radius:50%;background:none;box-shadow:none;animation:none}
+.bar .menu>summary{list-style:none;width:44px;height:44px;border-radius:50%;background:#2E2E2B;display:grid;place-items:center;cursor:pointer}
+.bar .menu>summary::-webkit-details-marker{display:none}
+.bar .menu .ident.av{display:grid;grid-template-columns:repeat(7,3px);gap:1px}
+.bar .menu .ident.av .cell{width:3px;height:3px;border-radius:.5px;background:rgb(243 242 238 / .16)}
+.bar .menu .ident.av .cell.on{background:var(--light)}
+.bar .menu-panel{position:absolute;right:0;top:52px;z-index:40;width:300px;padding:6px;display:flex;flex-direction:column;background:var(--ink);color:var(--light);border:1px solid #3A3A36;border-radius:10px}
+.bar .menu-panel .menu-who{margin:0;display:flex;flex-direction:column;gap:1px;padding:10px 12px 8px;font-size:12px;color:#B5B2A8;overflow-wrap:anywhere}
+.bar .menu-panel .menu-who b{font-size:14px;font-weight:600;color:var(--light)}
+.bar .menu-panel form{margin:0}
+.bar .menu-panel a,.menu-panel button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:44px;width:100%;padding:6px 12px;border:0;border-radius:6px;background:none;color:var(--light);font-size:14px;text-align:left;text-decoration:none;cursor:pointer}
+.bar .menu-panel a:hover,.menu-panel button:hover{background:#2E2E2B}
+.bar .menu-panel a span,.menu-panel button span{font-size:12px;line-height:1.45;color:#B5B2A8}
+.bar .menu-panel button.danger{color:#F4A28F}
+.bar .menu-panel hr{margin:6px 8px;border:0;border-top:1px solid #3A3A36}
+/* ⌘K palette (built by shell.js), in Tail's own colours. */
+.palette{position:fixed;inset:0;margin:120px auto auto;width:min(640px,calc(100% - 32px));max-width:none;max-height:calc(100% - 152px);padding:0;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);flex-direction:column;overflow:hidden}
+.palette[open]{display:flex}
+.palette::backdrop{background:rgb(26 26 24 / .55)}
+.pal-search{display:flex;align-items:center;gap:12px;padding:0 20px;min-height:64px;border-bottom:1px solid var(--line2);flex:none}
+.pal-search input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:18px;padding:0}
+.pal-search kbd,.pal-foot{font:12px var(--mono);color:var(--mute)}
+.pal-list{padding:8px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain}
+.pal-group{padding:8px 12px 4px;font-size:12px;color:var(--mute);letter-spacing:.06em}
+.pal-opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 12px;border-radius:6px;color:var(--ink);text-decoration:none}
+.pal-opt[aria-selected=true]{background:var(--ink);color:var(--light)}
+.pal-opt .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-opt .t b{font-weight:600}
+.pal-opt .t i{font-style:normal;color:var(--mute)}
+.pal-opt[aria-selected=true] .t i,.pal-opt .k{color:#B5B2A8}
+.pal-opt .h{font-size:12px;color:var(--mute);white-space:nowrap}
+.pal-opt .k{padding:0;border:0;background:none;font-size:12px;display:none}
+.pal-opt[aria-selected=true] .h{display:none}
+.pal-opt[aria-selected=true] .k{display:inline}
+.pal-empty{margin:0;padding:20px;color:var(--mute);font-size:14px}
+.pal-foot{display:flex;gap:18px;padding:12px 20px;border-top:1px solid var(--line2);flex:none}
+.ico{flex:none;width:30px;height:30px;border-radius:6px;display:grid;place-items:center;background:var(--light);border:1px solid var(--line);font-size:13px;font-weight:600}
+.ico svg{display:block}
+.ico-network::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--orange)}
+.ico-amax{background:#0A0B0D;border-color:#0A0B0D;color:#F2F2EF}
+.ico-media{background:#1F2024;border-color:#1F2024;color:#C9C7C0}
 
 .main{max-width:1304px;margin:0 auto;padding:36px 32px 64px;display:flex;flex-direction:column;gap:22px}
 .flash{margin:0;padding:12px 16px;border-radius:8px;background:var(--panel);box-shadow:0 0 0 1px var(--line),inset 3px 0 0 var(--green);font-size:14px;animation:fade .3s ease both}
@@ -215,7 +261,9 @@ aside.printer{display:none}
 .bar-in{flex-wrap:wrap;gap:0 12px;padding:0 16px;min-height:52px}
 .tabs{order:1;width:100%;margin:0;gap:24px;border-top:1px solid #2E2E2B}
 .tabs a{min-height:46px}
-.who{max-width:none}
+.bar .bar .menu-panel{position:fixed;left:8px;right:8px;top:64px;width:auto}
+.palette{margin-top:72px;max-height:calc(100% - 88px)}
+.pal-foot{display:none}
 .main{padding:24px 16px 48px;gap:18px}
 .head{flex-direction:column;align-items:stretch;gap:16px}
 .head h1,.steps h1{font-size:26px}
