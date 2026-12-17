@@ -29,7 +29,7 @@
 </div>
 <div class="face back" id="pass-back" inert>
 <div class="back-head"><span>账号 · 实名</span><button class="flip-in" type="button" data-flip>完成</button></div>
-<form class="back-row back-form" method="post" action="/account/profile"><input type="hidden" name="csrf" value=""><input type="hidden" name="next" value="/"><span class="back-rn"><input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="届" aria-label="届（入学年份后两位）" required data-rn="cohort"><input name="advisor" maxlength="16" placeholder="导师" aria-label="导师" required data-rn="advisor"><input name="real_name" maxlength="16" placeholder="姓名" aria-label="姓名" required autocomplete="name" data-rn="name"><button type="submit">保存</button></span></form>
+<form class="back-row back-form" method="post" action="/account/profile"><input type="hidden" name="csrf" value=""><input type="hidden" name="next" value="/"><span class="back-rn"><input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="届" aria-label="届（入学年份后两位）" required data-rn="cohort"><input name="advisor" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="导师" aria-label="导师" required data-rn="advisor"><input name="real_name" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="姓名" aria-label="姓名" required autocomplete="name" data-rn="name"><button type="submit">保存</button></span><p class="rn-err" data-err-for="*" role="alert" hidden></p></form>
 <a class="back-row" href="/account#security">修改密码<span>账号与安全 →</span></a>
 <form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value=""><button class="back-row" type="submit" data-confirm="退出全部网站？所有设备、所有浏览器上的全部网站都会退出，需要重新登录。媒体客户端按授权和账号状态继续处理。">退出全部网站<span>所有设备、所有浏览器上的全部网站都会退出</span></button></form>
 </div>
@@ -114,8 +114,9 @@
 <p class="rn-kicker">进门前最后一步</p>
 <h2 id="rn-title">补充实名信息</h2>
 <p class="rn-lead">团队平台实名使用。各平台显示你的姓名；届和导师用于团队登记，管理员可见。</p>
-<div class="rn-grid"><label>届<input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" placeholder="如 23" required data-rn="cohort"></label><label>导师<input name="advisor" maxlength="16" placeholder="导师姓名" required data-rn="advisor"></label><label>姓名<input name="real_name" maxlength="16" placeholder="你的真实姓名" required autocomplete="name" data-rn="name"></label></div>
+<div class="rn-grid"><label>届<input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" title="两位年份，例如 23" placeholder="如 23" required data-rn="cohort"><span class="rn-err" data-err-for="cohort" hidden></span></label><label>导师<input name="advisor" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="导师姓名" required data-rn="advisor"><span class="rn-err" data-err-for="advisor" hidden></span></label><label>姓名<input name="real_name" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="你的真实姓名" required autocomplete="name" data-rn="name"><span class="rn-err" data-err-for="real_name" hidden></span></label></div>
 <p class="rn-preview">显示为 <b data-rn-preview>姓名</b><span data-rn-registry></span></p>
+<p class="rn-err" data-err-for="*" role="alert" hidden></p>
 <button class="rn-submit" type="submit">保存并进入</button>
 <p class="rn-note">没填之前各服务暂时进不去，已经在跑的任务不受影响。填错了可以在通行证背面改。</p>
 </form>

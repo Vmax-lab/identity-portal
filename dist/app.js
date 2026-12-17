@@ -43,6 +43,51 @@
   }
   $('#realname form').addEventListener('input', preview);
 
+  // The real-name forms on this page post with fetch: a mistake comes back next to the field and what was typed stays.
+  let errorIds = 0;
+  function showErrors(form, errors, general) {
+    form.querySelectorAll('[aria-invalid]').forEach(input => { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); });
+    form.querySelectorAll('[data-err-for]').forEach(slot => { slot.hidden = true; slot.textContent = ''; });
+    let first = null;
+    for (const [name, text] of Object.entries(errors)) {
+      const input = form.querySelector(`[name="${CSS.escape(name)}"]`);
+      if (!input) continue;
+      const slot = form.querySelector(`[data-err-for="${CSS.escape(name)}"]`) || form.querySelector('[data-err-for="*"]');
+      slot.id = slot.id || `rn-err-${++errorIds}`;
+      slot.textContent = slot.textContent ? `${slot.textContent} ${text}` : text;
+      slot.hidden = false;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', slot.id);
+      first = first || input;
+    }
+    if (general) {
+      const slot = form.querySelector('[data-err-for="*"]');
+      slot.textContent = general;
+      slot.hidden = false;
+    }
+    if (first) first.focus();
+  }
+  document.querySelectorAll('form[action="/account/profile"]').forEach(form => form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('[type=submit]');
+    showErrors(form, {});
+    button.disabled = true;
+    try {
+      const response = await fetch(form.action, {method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                                                  headers: {Accept: 'application/json'}});
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.next) return location.assign(data.next);
+      if (data.errors) return showErrors(form, data.errors);
+      // Refused before anything ran (an old page) versus an answer that never came (the write may have happened).
+      showErrors(form, {}, response.status === 403 ? '页面已过期，实名没有保存。请刷新页面后再试。'
+        : data.error || '实名是否已保存暂时无法确认。请刷新页面核对，再决定是否提交。');
+    } catch {
+      showErrors(form, {}, '网络没有连上，实名是否已保存暂时无法确认。请刷新页面核对，再决定是否提交。');
+    } finally {
+      button.disabled = false;
+    }
+  }));
+
   async function tailMeta(meta) {
     try {
       const response = await fetch('/api/network/summary', {credentials: 'same-origin', cache: 'no-store'});
@@ -105,6 +150,11 @@
     if (network) $('#menu-network').href = link(network, user);
     $('#menu-manage').hidden = !user.manager;
     menu.hidden = false;
+    // A one-time confirmation the portal left for this page (real name saved here).
+    if (data.notice) {
+      $('#left-notice').textContent = data.notice;
+      $('#left-notice').hidden = false;
+    }
     leftNotice(data.apps);
 
     const ids = new Set(apps.map(app => app.id));
