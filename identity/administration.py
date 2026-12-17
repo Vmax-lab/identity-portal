@@ -1,9 +1,62 @@
 """Administrator settings for the application directory, accounts, roles and invitations."""
 import hashlib
+import json
 import re
 import secrets
 from urllib.parse import urlsplit
 from flask import abort, flash, g, redirect, render_template, request
+
+from .policy import OPT_IN
+
+# Operation log wording. Every operation the code records has a label here (tests/test_admin_pages.py checks);
+# kind drives the log's filter chips, tone the dot colour.
+OPERATIONS = {
+    'grant.allow': ('开通入口', 'entry', ''), 'grant.deny': ('拦下入口', 'entry', 'warn'), 'grant.inherit': ('恢复入口', 'entry', ''),
+    'account.delete': ('删除账号', 'account', 'stop'), 'account.enabled': ('更改账号状态', 'account', 'stop'),
+    'account.roles': ('更改管理员身份', 'account', ''), 'account.recovery': ('生成恢复链接', 'account', ''),
+    'profile.realname': ('登记实名', 'account', ''), 'profile.name': ('修改显示名', 'account', ''),
+    'sessions.revoke': ('退出全部网站', 'account', ''),
+    'invitation.rotate': ('更换邀请码', 'settings', 'info'), 'invitation.disable': ('暂停注册', 'settings', 'info'),
+    'application.update': ('更新平台目录', 'settings', 'info'),
+    'network.key.create': ('签发接入码', 'device', ''), 'network.key.revoke': ('撤销接入码', 'device', ''),
+    'network.node.expire': ('撤销设备接入', 'device', 'warn'), 'network.node.delete': ('删除设备', 'device', 'stop'),
+    'network.node.rename': ('设备改名', 'device', ''),
+    'media.applied': ('影音账号已同步', 'entry', 'info'), 'media.failed': ('影音账号同步失败', 'entry', 'stop'),
+}
+ACTORS = {'media-agent': '影音同步'}
+
+
+def describe_events(rows, users, applications):
+    """Turn audit rows into one readable line each: who · what · whom (· which entry), never codes or bare numbers."""
+    names = {u.get('attributes', {}).get('portal', {}).get('id'): u['name'] for u in users}
+    apps = {a['id']: a['name'] for a in applications}
+    events = []
+    for row in rows:
+        try:
+            detail = json.loads(row['detail'] or '{}')
+        except ValueError:
+            detail = {}
+        detail = detail if isinstance(detail, dict) else {}
+        operation, target = row['operation'], str(row['target'])
+        label, kind, tone = OPERATIONS.get(operation, ('其他操作', 'other', 'info'))
+        if operation == 'grant.inherit' and detail.get('app') in OPT_IN:
+            label = '关闭入口'
+        if operation.startswith('network.node.'):
+            whom = '设备 ' + str(detail['name']) if detail.get('name') else '设备 #' + target
+        elif operation.startswith('network.key.'):
+            whom = '接入码 #' + target
+        elif operation == 'application.update':
+            whom = apps.get(target, target)
+        elif operation.startswith('invitation.'):
+            whom = '注册邀请'
+        else:
+            whom = names.get(target) or detail.get('name') or '已删除的账号'
+        parts = [ACTORS.get(row['actor']) or names.get(row['actor'], '已删除的账号'), label, whom]
+        if operation.startswith('grant.') and detail.get('app'):
+            parts.append(apps.get(detail['app'], detail['app']))
+        line = ' · '.join(parts)
+        events.append({'at': row['at'], 'line': line, 'kind': kind, 'tone': tone, 'text': line.lower()})
+    return events
 
 
 def install_administration(app, authenticated, portal_required, publish, audit):
@@ -25,8 +78,10 @@ def install_administration(app, authenticated, portal_required, publish, audit):
         catalog = directory.catalog()
         with store.connect() as db:
             events = [dict(r) for r in db.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 80')]
-        return render_template('settings.html', apps=catalog['attributes']['applications'], users=directory.users(),
-                               invitation=catalog['attributes'].get('invitation', {}), events=events)
+        users = directory.users()
+        return render_template('settings.html', apps=catalog['attributes']['applications'], users=users,
+                               invitation=catalog['attributes'].get('invitation', {}),
+                               events=describe_events(events, users, catalog['attributes']['applications']))
 
     @app.post('/manage/invitation')
     @authenticated

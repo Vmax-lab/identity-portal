@@ -1,4 +1,4 @@
-// Account pages: local times, press-and-hold delete, reveal and copy one-time secrets.
+// Account pages: local times, press-and-hold delete, reveal and copy one-time secrets, list search and filters.
 document.querySelectorAll('time[data-timestamp]').forEach(node => {
   const date = new Date(Number(node.dataset.timestamp) * 1000), pad = n => String(n).padStart(2, '0');
   if (isNaN(date)) return;
@@ -40,4 +40,32 @@ document.querySelectorAll('[data-copy]').forEach(button => {
     catch { field.select(); button.textContent = '请手动复制'; }
     setTimeout(() => { button.textContent = idle; }, 1600);
   });
+});
+
+// Member list and operation log: a search box and status chips narrow the list. Items carry data-text (lower case)
+// and data-flags; nothing is removed, only hidden. The tools stay hidden without JavaScript.
+document.querySelectorAll('[data-find]').forEach(tools => {
+  const list = document.getElementById(tools.dataset.find), none = document.querySelector(`[data-find-none="${tools.dataset.find}"]`);
+  if (!list) return;
+  const view = {flag: '', text: ''};
+  const apply = () => {
+    let shown = 0;
+    for (const item of list.querySelectorAll('[data-text]')) {
+      const match = (!view.flag || item.dataset.flags.split(' ').includes(view.flag)) && item.dataset.text.includes(view.text);
+      item.hidden = !match;
+      shown += match;
+    }
+    if (none) none.hidden = shown > 0;
+  };
+  const chips = tools.querySelectorAll('[data-flag]');
+  chips.forEach(chip => chip.addEventListener('click', () => {
+    chips.forEach(other => other.setAttribute('aria-pressed', other === chip));
+    view.flag = chip.dataset.flag;
+    apply();
+  }));
+  tools.querySelector('input[type=search]')?.addEventListener('input', event => {
+    view.text = event.target.value.trim().toLowerCase();
+    apply();
+  });
+  tools.hidden = false;
 });

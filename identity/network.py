@@ -259,16 +259,15 @@ def install_network(app, authenticated, audit):
         name = request.form.get('name', '').strip().lower()
         if action == 'rename' and not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', name):
             raise ValueError('设备名只能用小写字母、数字和短横线，1–63 个字符。')
-        if not g.network_admin:
-            user = linked_user(g.user)
-            node = api().call('GET', 'node/'+node_id)['node']
-            if not belongs(node, user):
-                abort(403)
+        node = api().call('GET', 'node/'+node_id)['node']
+        if not g.network_admin and not belongs(node, linked_user(g.user)):
+            abort(403)
         if action == 'rename':
             api().call('POST', 'node/'+node_id+'/rename/'+name)
         else:
             api().call('DELETE' if action == 'delete' else 'POST', 'node/'+node_id+('' if action == 'delete' else '/expire'))
-        audit('network.node.'+action, node_id, {'name': name} if action == 'rename' else {})
+        # The operation log names the device (its new name for a rename), not just its number.
+        audit('network.node.'+action, node_id, {'name': name if action == 'rename' else node.get('givenName') or node.get('name')})
         flash({'delete': '设备已删除。', 'rename': '设备已改名。'}.get(action, '设备接入已撤销，重新加入需要再次授权。'))
         return redirect(base_path())
 
@@ -283,4 +282,7 @@ def install_network(app, authenticated, audit):
             nodes = [n for n in api().call('GET', 'node').get('nodes', []) if belongs(n, user)]
         except NetworkError:
             return jsonify(online=None, total=None)
+        # Revoked devices stay listed on the device page, but the home card counts only devices that can still connect.
+        now = datetime.now(timezone.utc)
+        nodes = [n for n in nodes if (moment(n.get('expiry')) is None) or moment(n.get('expiry')) > now]
         return jsonify(online=sum(bool(n.get('online')) for n in nodes), total=len(nodes))

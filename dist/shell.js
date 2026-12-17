@@ -179,10 +179,54 @@
     document.querySelectorAll('details.menu[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
   });
 
-  // Destructive forms ask first; a completed press-and-hold counts as the confirmation.
+  // Confirmations: one dialog for the portal and Tail, the same single question as before. data-confirm on the
+  // button or form is the question; data-body (else the text after the first ？) says what happens; the confirm
+  // button names the action (data-ok, else the button's own words); data-tone="primary" for non-destructive ones.
+  // A completed press-and-hold counts as the confirmation.
+  let ask, asked;
+  const passed = new WeakSet();
+  const words = button => [...(button?.childNodes || [])].find(node => node.nodeType === 3 && node.textContent.trim())?.textContent.trim();
+  const buildAsk = () => {
+    ask = document.createElement('dialog');
+    ask.className = 'confirm';
+    ask.setAttribute('role', 'alertdialog');
+    ask.setAttribute('aria-labelledby', 'confirm-title');
+    ask.setAttribute('aria-describedby', 'confirm-body');
+    ask.innerHTML = '<form method="dialog"><h2 id="confirm-title"></h2><p id="confirm-body"></p>'
+      + '<div class="confirm-actions"><button class="confirm-no" value="cancel">取消</button><button class="confirm-ok" value="ok"></button></div></form>';
+    document.body.append(ask);
+    ask.addEventListener('click', event => { if (event.target === ask) ask.close(); });
+    ask.addEventListener('close', () => {
+      const {form, button, origin} = asked;
+      asked = null;
+      if (ask.returnValue !== 'ok') { if (origin?.isConnected) origin.focus(); return; }
+      passed.add(form);
+      button && button.form === form ? form.requestSubmit(button) : form.requestSubmit();
+    });
+  };
   document.addEventListener('submit', event => {
-    const button = event.submitter, text = button?.dataset.confirm;
-    if (text && !button.dataset.held && !window.confirm(text)) event.preventDefault();
+    const form = event.target, button = event.submitter;
+    const source = button?.dataset.confirm ? button : form.dataset?.confirm ? form : null;
+    if (!source || button?.dataset.held) return;
+    if (passed.delete(form)) return;
+    event.preventDefault();
+    if (!ask) buildAsk();
+    if (ask.open) return;
+    const text = source.dataset.confirm, cut = text.indexOf('？') + 1;
+    const split = !source.dataset.body && cut > 0 && cut < text.length;
+    const menu = form.closest('details');
+    asked = {form, button, origin: menu ? menu.querySelector('summary') : button};
+    if (menu) menu.open = false;
+    ask.querySelector('h2').textContent = split ? text.slice(0, cut) : text;
+    const body = ask.querySelector('p');
+    body.textContent = source.dataset.body || (split ? text.slice(cut) : '');
+    body.hidden = !body.textContent;
+    const ok = ask.querySelector('.confirm-ok');
+    ok.textContent = source.dataset.ok || words(button) || '确定';
+    ok.dataset.tone = source.dataset.tone || 'danger';
+    ask.returnValue = '';
+    ask.showModal();
+    ask.querySelector('.confirm-no').focus();
   });
 
   window.J4 = {me, META, canEnter, link, ident};

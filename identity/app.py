@@ -34,11 +34,12 @@ PUBLIC_ASSETS = frozenset({
 })
 MEMBER_ASSETS = frozenset({
     '/home.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
-    '/fonts/jetbrains-mono-latin-500-normal.woff2', '/fonts/ibm-plex-mono-latin-400-normal.woff2',
-    '/fonts/ibm-plex-mono-latin-500-normal.woff2', '/fonts/ibm-plex-sans-latin-400-normal.woff2',
-    '/fonts/ibm-plex-sans-latin-500-normal.woff2', '/fonts/ibm-plex-sans-latin-600-normal.woff2',
+    '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 
+
+# What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
+CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录门户。', 'media': 'TA 的影音账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
 NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', '网络'),
@@ -261,7 +262,8 @@ def create_app(config=None, directory=None):
         return {'csrf': session.get('csrf'), 'user': g.user, 'decision': decision, 'can_use': can_use,
                 'can_change': can_change, 'can_grant': can_grant, 'opt_in': OPT_IN, 'owner_only': owner_only,
                 'role_label': lambda member: role_label(member, owner_only=owner_only),
-                'identity_url': identity_url, 'epoch': epoch}
+                'identity_url': identity_url, 'epoch': epoch, 'close_notes': CLOSE_NOTES,
+                'privileged': privileged}
 
     def api_path():
         return request.path.startswith(('/api/', '/internal/'))
@@ -444,6 +446,23 @@ def create_app(config=None, directory=None):
         apps = [a for a in directory.applications() if a['id'] == 'network']
         return render_template('manage.html', apps=apps, users=directory.users(), network_only=True)
 
+    def grant_notice(target, application, action, previous):
+        """Say what changed, with one 撤销 that submits the previous state (the same request, so the same checks)."""
+        name, app_id, optional = target['name'], application['id'], application['id'] in OPT_IN
+        if action == 'allow':
+            text = f'已为 {name} 开通 {application["name"]}。'
+        elif optional or action == 'deny':
+            text = f'已{"关闭" if optional else "拦下"} {name} 的 {application["name"]}。'
+        else:
+            text = f'已恢复 {name} 的 {application["name"]}。'
+        if app_id == 'network' and action != 'allow':
+            text = text[:-1] + '，设备和接入码已过期。'
+        notice = {'text': text, 'user_pk': str(target['pk']), 'app_id': app_id, 'undo': previous if previous != action else None}
+        # Undoing an opening closes the entry again, so it asks the same question the close button asks.
+        if notice['undo'] in ('inherit', 'deny') and optional and app_id in CLOSE_NOTES:
+            notice.update(confirm=f'关闭 {name} 的 {application["name"]}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {application["name"]}')
+        return notice
+
     @app.post('/manage/grant')
     @authenticated
     def grant():
@@ -465,6 +484,7 @@ def create_app(config=None, directory=None):
             raise ValueError('请选择开通、拦下或恢复默认。')
         if action == 'allow' and app_id not in OPT_IN:
             raise ValueError('这个入口注册即可用，不需要单独开通。')
+        previous = (target['attributes']['portal'].get('grants') or {}).get(app_id, {}).get('state') or 'inherit'
         revoke_network = app_id == 'network' and action in ('deny', 'inherit')
         if revoke_network:
             expire_member_network(app, target)
@@ -482,7 +502,7 @@ def create_app(config=None, directory=None):
         audit('grant.'+action, ident(target), {'app': app_id})
         revoked = action == 'deny' or (action == 'inherit' and app_id in OPT_IN)
         if notify(revoke_user=ident(target) if revoked else None, revoke_app=app_id if revoked else None):
-            flash('服务访问规则已更新。')
+            flash(grant_notice(target, application, action, previous), 'undo')
         return redirect('/manage' if g.manager else '/manage/network/members')
 
     @app.post('/manage/account')
@@ -507,7 +527,7 @@ def create_app(config=None, directory=None):
                 expire_member_network(app, target)
                 directory.call('DELETE', f"core/users/{target['pk']}/")
                 store.revoke_sessions(target['pk'])
-                audit('account.delete', ident(target), {})
+                audit('account.delete', ident(target), {'name': target['name']})  # the log can still say whom
                 message = '账号已删除，不能再登录。'
             else:
                 if not enabled:

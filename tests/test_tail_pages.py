@@ -1,0 +1,87 @@
+"""Tail pages: revoked devices are counted on their own (not as offline, not on the home card); the join-key steps
+are numbered 1-2-3 by real progress with the one-time warning readable above the copy buttons and no sideways
+scroll at 320; and Tail uses the portal's two font families instead of loading a third."""
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import re
+import unittest
+
+import test_http_permissions as fixtures
+from identity.app import MEMBER_ASSETS, PUBLIC_ASSETS
+from test_entry_cards import contrast, rules, tokens
+from test_network import FakeNetwork
+
+DIST = Path(__file__).resolve().parent.parent / 'dist'
+
+
+class TailPageTests(unittest.TestCase):
+    tearDown = fixtures.HttpPermissionTests.tearDown
+    login = fixtures.HttpPermissionTests.login
+    post = fixtures.HttpPermissionTests.post
+
+    def setUp(self):
+        fixtures.HttpPermissionTests.setUp(self)
+        self.network = FakeNetwork()
+        self.app.extensions['headscale'] = self.network
+        for pk, identity in [(1, '101'), (2, '202')]:
+            self.directory.members[pk]['attributes']['portal']['headscale_user_id'] = identity
+        for member in self.directory.members.values():
+            member['attributes']['portal'].setdefault('grants', {})['network'] = {'state': 'allow'}
+        past = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+        self.network.nodes[1]['online'] = True
+        self.network.nodes += [self.network.node('30', 'Old phone', self.network.users[1]),
+                               {**self.network.node('31', 'Old tablet', self.network.users[1]), 'expiry': past}]
+
+    def test_revoked_devices_are_counted_on_their_own(self):
+        self.login(2)
+        page = self.client.get('/network').text
+        self.assertIn('1 在线 · <span>1 离线 · 1 已撤销</span>', page)
+        self.assertIn('data-filter="off" aria-pressed="false">离线 <b>1</b>', page)
+        self.assertIn('data-filter="exp" aria-pressed="false">已撤销 <b>1</b>', page)
+        script = (DIST / 'tail.js').read_text()
+        self.assertIn("row.dataset.state === view.state", script)
+        # The home card counts devices that can still connect.
+        self.assertEqual(self.client.get('/api/network/summary').json, {'online': 1, 'total': 2})
+
+    def test_no_revoked_filter_when_nothing_is_revoked(self):
+        self.network.nodes.pop()
+        self.login(2)
+        page = self.client.get('/network').text
+        self.assertIn('1 在线 · <span>1 离线</span>', page)
+        self.assertNotIn('data-filter="exp"', page)
+
+    def test_join_key_steps_count_one_two_three(self):
+        self.login(2)
+        new = self.client.get('/network/new').text
+        self.assertEqual(re.findall(r'<span class="num( \w+)?">(\d)</span>', new), [(' now', '1'), (' now', '2'), ('', '3')])
+        page = self.post('/network/key', os='win').text
+        self.assertEqual(re.findall(r'第 (\d) 步，已完成', page), ['1', '2'])
+        self.assertIn('<h2>选好设备：Windows</h2>', page)
+        self.assertIn('<span class="num now">3</span>', page)
+        # The warning sits right after the code, before any copy button.
+        warning, first_copy = page.index('<p class="tear">关掉这一页就再也看不到了</p>'), page.index('data-copy=')
+        self.assertLess(page.index('<p class="code">'), warning)
+        self.assertLess(warning, first_copy)
+        css = (DIST / 'tail.css').read_text()
+        tear = rules(css)['.tear']
+        self.assertIn('font-size:13px', tear)
+        self.assertIn('color:var(--ink)', tear)
+        self.assertIn('color:var(--rust)', rules(css)['.num.now'])  # the current step's number stays AA on the page
+        self.assertGreaterEqual(contrast(tokens(css)['rust'], tokens(css)['bg']), 4.5)
+        narrow = rules(css, 'max-width:360px')
+        self.assertEqual((narrow['.slot-bar'], narrow['.slot']), ('margin:0', 'margin:-22px 0 0;padding:0 0 24px'))
+        self.assertEqual(rules(css, 'max-width:860px')['.add'], 'grid-template-columns:minmax(0,1fr);gap:32px')
+
+    def test_tail_uses_the_portal_fonts(self):
+        css = (DIST / 'tail.css').read_text()
+        self.assertNotIn('Plex', css)
+        families = set(re.findall(r"font-family:'([^']+)'", css))
+        self.assertEqual(families, {'Instrument Sans', 'JetBrains Mono'})
+        for font in re.findall(r'url\(([^)]+\.woff2)\)', css):
+            self.assertIn('/' + font, PUBLIC_ASSETS | MEMBER_ASSETS)
+            self.assertTrue((DIST / font).is_file(), font)
+        self.assertEqual(sorted(p.name for p in (DIST / 'fonts').glob('*plex*')), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

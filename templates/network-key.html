@@ -1,11 +1,13 @@
 {% extends 'tail-base.html' %}{% block title %}设备接入码{% endblock %}
 {% block nav %}<a class="back" href="{{ network_path }}">← 设备列表</a><span class="rule" aria-hidden="true"></span><span class="badge">TAIL</span><span class="here">{{ '签发接入码' if manager else '接入新设备' }}</span>{% endblock %}
 {% block content %}<div class="add"><section class="steps"><h1>接入码已生成</h1>
-<div class="step"><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">已完成</span></span><div class="step-b"><h2>生成接入码</h2><p>一小时内有效，到 <time datetime="{{ expiry }}" data-time>{{ expiry[11:16] }} UTC</time> 失效，只能接入一台设备。</p></div></div>
-<div class="step"><span class="num">3</span><div class="step-b"><h2>在新设备上运行，然后回到列表</h2><p>新设备出现在列表最上面、亮绿灯，就接好了。</p></div></div></section>
+<div class="step"><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 1 步，已完成</span></span><div class="step-b"><h2>选好设备：{{ {"win": "Windows", "mobile": "手机 / 平板"}.get(os, "Linux / macOS") }}</h2></div></div>
+<div class="step"><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 2 步，已完成</span></span><div class="step-b"><h2>生成接入码</h2><p>一小时内有效，到 <time datetime="{{ expiry }}" data-time>{{ expiry[11:16] }} UTC</time> 失效，只能接入一台设备。</p></div></div>
+<div class="step"><span class="num now">3</span><div class="step-b"><h2>在新设备上运行，然后回到列表</h2><p>新设备出现在列表最上面、亮绿灯，就接好了。</p></div></div></section>
 <section class="printer" aria-label="接入码"><div class="slot-bar" aria-hidden="true"></div><div class="slot"><div class="ticket">
 <div class="t-head"><span class="cap">接入码 · 只显示这一次</span><span class="timer" role="timer" aria-label="剩余有效时间" data-deadline="{{ expiry }}">60:00</span></div>
 <p class="code">{% for i in range(0, key|length, 4) %}<span>{{ key[i:i+4] }}</span>{% endfor %}</p>
+<p class="tear">关掉这一页就再也看不到了</p>
 <input type="radio" name="os" id="os-unix" class="os-r"{% if os == 'unix' %} checked{% endif %}><input type="radio" name="os" id="os-win" class="os-r"{% if os == 'win' %} checked{% endif %}><input type="radio" name="os" id="os-mobile" class="os-r"{% if os == 'mobile' %} checked{% endif %}>
 <div class="ostabs" role="group" aria-label="系统"><label for="os-unix">Linux / macOS</label><label for="os-win">Windows</label><label for="os-mobile">手机 / 平板</label></div>
 <div class="os-p p-unix"><pre class="cmd">sudo tailscale up \
@@ -16,5 +18,4 @@ tailscale up `
   --login-server={{ server }} `
   --authkey={{ key }}</pre><span class="acts"><button type="button" class="btn primary" data-copy="tailscale up --login-server={{ server }} --authkey={{ key }}"><span class="lbl">复制命令</span><span class="ok">已复制</span></button><button type="button" class="btn" data-copy="{{ key }}"><span class="lbl">只复制接入码</span><span class="ok">已复制</span></button></span></div>
 <div class="os-p p-mobile"><p class="hint">在 Tailscale 客户端里选择自定义服务器，填写 <b>{{ server }}</b>。</p><span class="acts"><button type="button" class="btn" data-copy="{{ server }}"><span class="lbl">复制服务器地址</span><span class="ok">已复制</span></button></span></div>
-<p class="tear">关掉这一页就再也看不到了</p>
 </div></div><a class="btn" href="{{ network_path }}">完成，回到设备列表</a></section></div>{% endblock %}
