@@ -1,6 +1,7 @@
 import hmac
 import json
 import os
+import re
 import secrets
 import time
 from functools import wraps
@@ -13,7 +14,7 @@ from flask import Flask, abort, flash, g, jsonify, redirect, render_template, re
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from .directory import Directory, DirectoryError
+from .directory import Directory, DirectoryError, public_message
 from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_decision,
                      is_owner, privileged, real_name, role_label, utc_now)
 from .projection import epoch, request_refresh, status
@@ -287,16 +288,32 @@ def create_app(config=None, directory=None):
 
     @app.errorhandler(DirectoryError)
     def directory_error(error):
+        # The page says only a fixed sentence; the status code, address and upstream reply go to the log.
+        app.logger.warning('directory failure on %s %s (status %s)', request.method, request.path, error.status_code,
+                           exc_info=error)
+        unknown = '账号服务没有回应，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。'
+        if api_path():
+            if request.method == 'GET':
+                return jsonify(error=public_message(error), unknown=False), 503
+            return jsonify(error=unknown, unknown=True), 503
         # Without a confirmed user the header must not offer 「登录」 as if this were a sign-out.
         g.identity_unknown = not g.get('user')
         g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         if request.method != 'GET':
-            return unknown_result(503, '账号服务没有回应，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
-        return problem(503, '账号服务暂时连不上', str(error), '重试', g.retry, ('回到入口', '/'), can_use=lambda _: False)
+            return unknown_result(503, unknown)
+        return problem(503, '账号服务暂时连不上', public_message(error), '重试', g.retry, ('回到入口', '/'), can_use=lambda _: False)
 
     @app.errorhandler(ValueError)
     def input_error(error):
-        return problem(400, '这一步没有完成', str(error), '返回修改', back_path())
+        # Our own checks raise plain ValueError with a Chinese sentence. Anything else (a parser, int(), a library) can
+        # carry internal text: the page gets a fixed sentence and the log gets the original.
+        text = str(error)
+        if type(error) is not ValueError or not re.search('[\u3400-\u9fff]', text):
+            app.logger.warning('unexpected input error on %s %s', request.method, request.path, exc_info=error)
+            text = '这一步没有完成，请检查填写的内容后再试。'
+        if api_path():
+            return jsonify(error=text), 400
+        return problem(400, '这一步没有完成', text, '返回修改', back_path())
 
     @app.errorhandler(403)
     def forbidden(error):
@@ -342,6 +359,12 @@ def create_app(config=None, directory=None):
     @app.get('/register')
     def register():
         return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+'/account'}))
+
+    @app.get('/account/password')
+    def change_password():
+        # Straight to the identity service's own change-password page, which sends the visitor back here when done.
+        back = safe_next(request.args.get('next') or '/account')
+        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+back}))
 
     @app.get('/auth/login')
     def login():

@@ -6,7 +6,7 @@
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/jetbrains-mono-latin-500-normal.woff2) format('woff2')}
 
 :root{
-  --ink:#16171A;--ink-rgb:22 23 26;--ink-2:#3A3C42;--muted:#56585F;--muted-2:#6E7076;--faint:#9A9CA2;
+  --ink:#16171A;--ink-rgb:22 23 26;--ink-2:#3A3C42;--muted:#56585F;--muted-2:#65676D;--faint:#9A9CA2;
   --bg:#F4F4F1;--bg-rgb:244 244 241;--surface:#FFFFFF;--surface-2:#FBFBF9;--dots:#D3D3CC;--on-ink:#FFFFFF;
   --line:#E1E1DC;--line-2:#EEEEEA;--line-3:#D8D8D2;--chip:#ECECE8;--cell:rgb(var(--ink-rgb) / .08);
   --ok:#1E7F55;--ok-bg:#EAF4EE;--ok-ink:#1E5C40;--warn:#A0670F;--danger:#B93A33;--danger-ink:#9A2F29;--danger-bg:#FBF0EE;--danger-line:#E5C8C4;
@@ -84,7 +84,7 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 @keyframes dim{from{opacity:0}to{opacity:1}}
 .pal-search{display:flex;align-items:center;gap:12px;padding:0 20px;min-height:64px;border-bottom:1px solid var(--line-2);flex:none}
 .pal-search input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:18px;padding:0;caret-color:var(--ink)}
-.pal-search input::placeholder{color:var(--faint)}
+.pal-search input::placeholder{color:var(--muted-2)}
 .pal-search kbd{color:var(--muted)}
 .pal-list{padding:8px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain}
 .pal-group{padding:8px 12px 4px;font-size:12px;color:var(--muted-2);letter-spacing:.06em}
@@ -93,9 +93,9 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 .pal-opt[aria-selected=true]{background:var(--ink);color:var(--on-ink)}
 .pal-opt .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pal-opt .t b{font-weight:600}
-.pal-opt .t i{font-style:normal;color:var(--faint)}
+.pal-opt .t i{font-style:normal;color:var(--muted-2)}
 .pal-opt[aria-selected=true] .t i{color:var(--dark-muted)}
-.pal-opt .h{font-size:12px;color:var(--faint);white-space:nowrap}
+.pal-opt .h{font-size:12px;color:var(--muted-2);white-space:nowrap}
 .pal-opt .k{padding:0;border:0;background:none;font-size:12px;color:var(--dark-muted);display:none}
 .pal-opt[aria-selected=true] .h{display:none}
 .pal-opt[aria-selected=true] .k{display:inline}
@@ -122,3 +122,11 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 @media (prefers-reduced-motion:reduce){
   .menu-panel,.palette[open],.palette::backdrop{animation:none}
 }
+/* Why an entry can't be entered yet, one mark per state (home cards and the account page); the words sit next to it. */
+.state-mark{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:1px}
+.state-mark[data-state=provisioning]{background:var(--warn)}
+.state-mark[data-state=unavailable]{border-radius:2px;background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 3px);box-shadow:inset 0 0 0 1px currentColor}
+.state-mark[data-state=planned]{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.state-mark[data-state=maintenance]{background:currentColor;opacity:.75}
+.state-mark[data-state=needs_profile]{background:none;box-shadow:inset 0 0 0 1.5px var(--warn)}
+.state-mark:is([data-state=denied],[data-state=not_granted],[data-state=disabled]){background:none;box-shadow:inset 0 0 0 1.5px var(--danger)}

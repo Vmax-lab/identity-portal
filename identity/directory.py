@@ -10,10 +10,26 @@ from urllib.parse import urljoin, urlparse
 import requests
 
 
+# The only words a page may show for a directory failure. Status codes, addresses and upstream text stay in the log.
+MESSAGES = {
+    "config": "身份服务地址配置不正确。",
+    "unreachable": "账号服务暂时无法连接，请稍后重试。",
+    "failed": "账号服务没有完成这一步，请稍后重试。",
+    "unreadable": "账号服务的回复无法读取，请稍后重试。",
+    "too_many": "账号列表过大，请联系管理员。",
+    "catalog": "平台目录尚未配置完成。",
+}
+
+
 class DirectoryError(RuntimeError):
     def __init__(self, message, status_code=None):
         super().__init__(message)
         self.status_code = status_code
+
+
+def public_message(error):
+    """What a page may say about this failure: one of MESSAGES, never anything else the error carries."""
+    return str(error) if str(error) in MESSAGES.values() else MESSAGES["unreachable"]
 
 
 class Directory:
@@ -25,7 +41,7 @@ class Directory:
     def call(self, method, path, *, data=None, params=None):
         url = urljoin(self.base, path)
         if not url.startswith(self.base):
-            raise DirectoryError("身份服务地址配置不正确。")
+            raise DirectoryError(MESSAGES["config"])
         with requests.Session() as client:
             client.trust_env = False
             try:
@@ -33,11 +49,14 @@ class Directory:
                                           headers={"Authorization": "Bearer " + self.token},
                                           timeout=(3, 12), allow_redirects=False)
             except requests.RequestException as error:
-                raise DirectoryError("账号服务暂时无法连接，请稍后重试。") from error
+                raise DirectoryError(MESSAGES["unreachable"]) from error
         if response.status_code not in (200, 201, 204):
-            # Upstream responses may echo user data. Keep them out of public errors.
-            raise DirectoryError(f"账号服务未完成操作（{response.status_code}）。", response.status_code)
-        return response.json() if response.content else None
+            # Upstream responses may echo user data. Keep them out of public errors; the status code goes to the log.
+            raise DirectoryError(MESSAGES["failed"], response.status_code)
+        try:
+            return response.json() if response.content else None
+        except ValueError as error:
+            raise DirectoryError(MESSAGES["unreadable"], response.status_code) from error
 
     def pages(self, path, **params):
         result, page = [], 1
@@ -48,7 +67,7 @@ class Directory:
                 return result
             page += 1
             if page > 1000:
-                raise DirectoryError("账号列表过大，请联系管理员。")
+                raise DirectoryError(MESSAGES["too_many"])
 
     def users(self):
         return [user for user in self.pages("core/users/")
@@ -64,7 +83,7 @@ class Directory:
         groups = self.pages("core/groups/", name="portal-catalog")
         exact = [g for g in groups if g["name"] == "portal-catalog"]
         if len(exact) != 1:
-            raise DirectoryError("平台目录尚未配置完成。")
+            raise DirectoryError(MESSAGES["catalog"])
         return exact[0]
 
     def applications(self):

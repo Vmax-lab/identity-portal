@@ -142,6 +142,10 @@ def install_network(app, authenticated, audit):
 
     @app.errorhandler(NetworkError)
     def error(exc):
+        # Every NetworkError carries a fixed sentence written here; the Headscale reply stays in the chained cause (log).
+        app.logger.warning('network failure on %s %s', request.method, request.path, exc_info=exc)
+        if request.path.startswith(('/api/', '/internal/')):
+            return jsonify(error=str(exc), unknown=request.method != 'GET'), 503
         problem = app.extensions['problem']
         if request.method == 'GET':
             return problem(503, '网络服务暂时不可用', str(exc), '重试', app.extensions['retry_path'](), ('回到入口', '/'))
