@@ -1,4 +1,4 @@
-// Tail device pages: copy buttons, list filters, row menus, confirm dialog, countdown and local times.
+// Tail device pages: copy buttons, list filters, row menus, countdown and local times (confirmations: shell.js).
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const pad = number => String(number).padStart(2, '0');
 
@@ -51,7 +51,7 @@ if (rows) {
   const apply = () => {
     let shown = 0;
     for (const row of rows.children) {
-      const match = (view.state === 'all' || (row.dataset.state === 'on') === (view.state === 'on'))
+      const match = (view.state === 'all' || row.dataset.state === view.state)
         && (!view.owner || row.dataset.owner === view.owner) && row.dataset.search.includes(view.text);
       row.hidden = !match;
       shown += match;
@@ -87,28 +87,3 @@ all('details.rename').forEach(item => item.addEventListener('toggle', () => {
   const input = item.querySelector('input[name=name]');
   if (item.open) { input.focus(); input.select(); }
 }));
-
-const dialog = document.getElementById('confirm');
-let pending = null;
-let origin = null;
-document.addEventListener('submit', event => {
-  const form = event.target;
-  if (!dialog || !form.dataset.confirm) return;
-  event.preventDefault();
-  pending = form;
-  const menu = form.closest('details.act');
-  origin = menu ? menu.querySelector('summary') : event.submitter;
-  if (menu) menu.open = false;
-  dialog.querySelector('h2').textContent = form.dataset.confirm;
-  dialog.querySelector('p').textContent = form.dataset.body;
-  const ok = dialog.querySelector('[value=ok]');
-  ok.textContent = form.dataset.ok;
-  ok.className = 'btn '+form.dataset.tone;
-  dialog.returnValue = '';
-  dialog.showModal();
-});
-dialog?.addEventListener('close', () => {
-  if (dialog.returnValue === 'ok') pending.submit();
-  else origin?.focus();
-  pending = null;
-});

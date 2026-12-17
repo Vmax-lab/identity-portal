@@ -44,7 +44,7 @@ details.account-section[open]>summary{margin-bottom:8px}
 .dialog-actions form{margin:0}
 .account-card form{margin:0}
 .account-card label{display:block;font-size:13px;color:var(--muted)}
-.account-card input:not([type=checkbox]):not([type=hidden]),.account-card select,.account-card textarea{display:block;width:100%;min-width:0;margin-top:6px;min-height:44px;padding:0 14px;border:1px solid var(--line-3);border-radius:10px;background:var(--surface);color:var(--ink);font-size:15px}
+.account-card input:not([type=checkbox]):not([type=hidden]):not([type=search]),.account-card select,.account-card textarea{display:block;width:100%;min-width:0;margin-top:6px;min-height:44px;padding:0 14px;border:1px solid var(--line-3);border-radius:10px;background:var(--surface);color:var(--ink);font-size:15px}
 .account-card textarea{padding:10px 12px;resize:vertical;font-family:var(--mono);font-size:13px}
 .account-card input[readonly]{background:var(--surface-2);font-family:var(--mono);font-size:14px}
 .account-card input:focus-visible,.account-card select:focus-visible,.account-card textarea:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
@@ -113,22 +113,39 @@ button.row-link span{font-size:12px}
 .badge.off{background:var(--danger-bg);color:var(--danger-ink)}
 .badge.admin{background:var(--ok-bg);color:var(--ok-ink)}
 .mcard.is-off .mname{color:var(--muted-2)}
-.svcs{display:flex;flex-wrap:wrap;gap:8px}
-.svcs form{margin:0}
-.svc{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;display:inline-flex;align-items:center;gap:6px;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
-.svc:active{transform:scale(.9)}
-.svc::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok)}
-.svc.off{background:var(--bg);color:var(--muted-2);text-decoration:line-through}
-.svc.off::before{background:none;border:1.5px solid var(--faint)}
-.svc.idle{border-style:dashed;color:var(--muted-2);background:var(--surface)}
-.svc.idle::before{background:none;border:1.5px solid var(--faint)}
-.svc small{color:var(--warn);text-decoration:none;font-size:12px}
-.svc.static{cursor:default;color:var(--muted-2);background:var(--bg)}
-.svc.static::before{background:var(--faint)}
-.mcard.is-off .svc{opacity:.45;text-decoration:none}
+/* Each entry: its name, then two states side by side (可进入 | 已拦下, or 已开通 | 未开通); press the other one to change it. */
+.svcs{display:flex;flex-direction:column}
+.svc{margin:0;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;border-top:1px solid var(--line-2)}
+.svc:first-child{border-top:0}
+.svc-label{min-width:0;display:flex;flex-direction:column;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.svc-label small{font-size:12px;font-weight:400;color:var(--warn)}
+.svc-seg{flex:none;display:inline-flex;border:1px solid var(--line-3);border-radius:12px;background:var(--bg);overflow:hidden}
+.svc-seg button{min-height:44px;min-width:66px;padding:0 12px;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.svc-seg button+button{border-left:1px solid var(--line-3)}
+.svc-seg button:hover{color:var(--ink)}
+.svc-seg button[aria-pressed=true]{cursor:default;background:var(--surface);color:var(--ink);font-weight:600}
+.svc-seg button[aria-pressed=true]:is([data-kind=allow],:first-child){background:var(--ok-bg);color:var(--ok-ink)}
+.svc-seg button[aria-pressed=true][data-kind=deny]{background:var(--danger-bg);color:var(--danger-ink)}
+.svc-seg button:focus-visible{outline-offset:-3px}
+.svc.static .svc-fixed{font-size:13px;color:var(--muted-2)}
+/* Finding a member: search and status chips above the cards (account.js hides what doesn't match). */
+.mtools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 16px}
+.msearch{flex:1 1 260px;max-width:420px;min-height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--line-3);border-radius:12px;background:var(--surface);color:var(--muted-2)}
+.msearch:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.msearch input{flex:1;min-width:0;min-height:44px;border:0;outline:0;background:none;font:inherit;font-size:15px;color:var(--ink)}
+.msearch input::placeholder{color:var(--muted-2)}
+.msearch input[type=search]:focus-visible{outline:0}
+.mchips{display:flex;flex-wrap:wrap;gap:6px}
+.mchips button{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;cursor:pointer}
+.mchips b{margin-left:4px;font-family:var(--mono);font-weight:500;color:var(--muted-2)}
+.mchips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.mchips button[aria-pressed=true] b{color:var(--on-ink)}
+.page .mnote,.page .mnone{margin:-4px 0 16px;font-size:13px;color:var(--muted)}
+.notice.undo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-top:6px;padding-bottom:6px}
+.notice.undo form{margin:0}
+.notice.undo button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid currentColor;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}
 .mactions{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line-2);padding-top:14px}
 .mactions form{margin:0}
-.mactions .recovery-action{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .pill{position:relative;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink);font-size:13px;display:inline-flex;align-items:center;justify-content:center}
 .pill.quiet{border-style:dashed;color:var(--muted-2);cursor:default}
 .pill.up{border-color:var(--ok);color:var(--ok-ink)}
@@ -188,7 +205,7 @@ button.row-link span{font-size:12px}
   .error-card{margin-top:16px}
 }
 @media (prefers-reduced-motion:reduce){
-  .mcard,.mcard::after,.svc,.button,.hold .fill,.hold .fill span,.member>summary::after{transition:none}
+  .mcard,.mcard::after,.button,.hold .fill,.hold .fill span,.member>summary::after{transition:none}
   .svc-row:target::before{animation:none}
 }
 .rn-account{display:flex;flex-direction:column;gap:12px}

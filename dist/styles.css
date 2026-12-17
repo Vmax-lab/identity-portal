@@ -101,6 +101,17 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
 .pal-opt[aria-selected=true] .k{display:inline}
 .pal-empty{margin:0;padding:20px;color:var(--muted-2);font-size:14px}
 .pal-foot{display:flex;gap:18px;padding:12px 20px;border-top:1px solid var(--line-2);font-family:var(--mono);font-size:12px;color:var(--muted-2);flex:none}
+/* Confirmation dialog (shell.js), the same structure on Tail: question, what happens, 取消 and the named action. */
+.confirm{width:min(440px,calc(100% - 32px));padding:0;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:0 48px 96px -40px rgb(var(--ink-rgb) / .45)}
+.confirm[open]{animation:pop .32s var(--out) both}
+.confirm::backdrop{background:rgb(var(--bg-rgb) / .72);animation:dim .2s ease both}
+.confirm form{margin:0;padding:24px;display:flex;flex-direction:column;gap:12px}
+.confirm h2{margin:0;font-size:20px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.confirm p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+.confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}
+.confirm-actions button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.confirm-actions .confirm-ok{border-color:var(--danger);background:var(--danger);color:var(--on-ink)}
+.confirm-actions .confirm-ok[data-tone=primary]{border-color:var(--ink);background:var(--ink)}
 .ico{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:600}
 .ico svg{display:block}
 .ico-amax{background:var(--amax-bg);border-color:var(--ink-2);color:var(--amax-ink)}
@@ -120,7 +131,7 @@ kbd{font-family:var(--mono);font-size:12px;padding:3px 7px;border-radius:6px;bac
   .pal-foot{display:none}
 }
 @media (prefers-reduced-motion:reduce){
-  .menu-panel,.palette[open],.palette::backdrop{animation:none}
+  .menu-panel,.palette[open],.palette::backdrop,.confirm[open],.confirm::backdrop{animation:none}
 }
 /* Why an entry can't be entered yet, one mark per state (home cards and the account page); the words sit next to it. */
 .state-mark{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:1px}

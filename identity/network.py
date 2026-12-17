@@ -264,11 +264,21 @@ def install_network(app, authenticated, audit):
             node = api().call('GET', 'node/'+node_id)['node']
             if not belongs(node, user):
                 abort(403)
+        else:
+            # Network managers need no ownership check: this read only names the device in the operation log,
+            # so a failed read never stops the action.
+            try:
+                node = api().call('GET', 'node/'+node_id)['node']
+            except Exception as exc:
+                app.logger.warning('device name lookup for node %s failed; logging without a name', node_id, exc_info=exc)
+                node = {}
         if action == 'rename':
             api().call('POST', 'node/'+node_id+'/rename/'+name)
         else:
             api().call('DELETE' if action == 'delete' else 'POST', 'node/'+node_id+('' if action == 'delete' else '/expire'))
-        audit('network.node.'+action, node_id, {'name': name} if action == 'rename' else {})
+        # The operation log names the device (its new name for a rename); without a name it shows 设备 #id.
+        label = name if action == 'rename' else isinstance(node, dict) and (node.get('givenName') or node.get('name'))
+        audit('network.node.'+action, node_id, {'name': label} if label else {})
         flash({'delete': '设备已删除。', 'rename': '设备已改名。'}.get(action, '设备接入已撤销，重新加入需要再次授权。'))
         return redirect(base_path())
 
@@ -283,4 +293,7 @@ def install_network(app, authenticated, audit):
             nodes = [n for n in api().call('GET', 'node').get('nodes', []) if belongs(n, user)]
         except NetworkError:
             return jsonify(online=None, total=None)
+        # Revoked devices stay listed on the device page, but the home card counts only devices that can still connect.
+        now = datetime.now(timezone.utc)
+        nodes = [n for n in nodes if (moment(n.get('expiry')) is None) or moment(n.get('expiry')) > now]
         return jsonify(online=sum(bool(n.get('online')) for n in nodes), total=len(nodes))
