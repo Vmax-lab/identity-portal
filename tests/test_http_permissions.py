@@ -5,7 +5,6 @@ from threading import RLock
 import sqlite3
 import tempfile
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
 import unittest
 from identity.app import create_app
 from identity.directory import Directory, DirectoryError
@@ -315,7 +314,7 @@ class HttpPermissionTests(unittest.TestCase):
         self.directory.members[2]['is_active'] = False
         self.assertEqual(self.client.get('/account').status_code, 401)
 
-    def test_expired_portal_session_logout_still_ends_authentik_session(self):
+    def test_expired_portal_session_cannot_end_an_unrelated_login(self):
         self.login(2)
         with self.app.extensions['workflow'].connect() as db:
             db.execute('UPDATE sessions SET expires=0')
@@ -323,23 +322,21 @@ class HttpPermissionTests(unittest.TestCase):
         self.assertEqual(self.client.post('/auth/logout').status_code, 403)
         response = self.post('/auth/logout')
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.location.startswith('https://identity.example/application/o/portal/end-session/?'))
-        self.assertNotIn('post_logout_redirect_uri', parse_qs(urlsplit(response.location).query))
+        self.assertEqual(response.location, '/')
         with self.client.session_transaction() as cookie:
             self.assertNotIn('sid', cookie)
         with self.app.extensions['workflow'].connect() as db:
             self.assertEqual(db.execute('SELECT count(*) FROM sessions').fetchone()[0], 0)
 
-    def test_logout_supplies_stored_id_token_for_registered_return_uri(self):
+    def test_legacy_logout_stays_local_and_ignores_both_stored_and_supplied_id_tokens(self):
         store = self.app.extensions['workflow']
         sid = store.create_session(2, {'identity_epoch': epoch(self.directory.user(2)), 'id_token': 'synthetic-id-token'})
         with self.client.session_transaction() as cookie:
             cookie.update(sid=sid, csrf='synthetic-csrf')
         response = self.post('/auth/logout', id_token_hint='untrusted-request-token')
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(parse_qs(urlsplit(response.location).query), {
-            'client_id': ['test'], 'id_token_hint': ['synthetic-id-token'],
-            'post_logout_redirect_uri': ['http://localhost/']})
+        self.assertEqual(response.location, '/')
+        self.assertIn('已退出主站。其他网站已有的登录不受影响。', self.client.get('/').text)
         self.assertIsNone(store.session(sid))
 
     def test_anonymous_pages_and_directory_expose_only_the_gate(self):

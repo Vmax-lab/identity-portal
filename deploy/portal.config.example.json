@@ -5,5 +5,7 @@
   "directory_token": "replace-with-local-directory-token",
   "client_id": "example-portal",
   "client_secret": "replace-with-local-client-secret",
-  "database": "/data/portal.sqlite"
+  "database": "/data/portal.sqlite",
+  "projection": "/data/identity.sqlite",
+  "one_sign_out": false
 }

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}已退出{% endblock %}
+{% block content %}
+<section class="state" role="status" aria-labelledby="state-title">
+  <div class="state-words">
+    <h1 id="state-title">这一次登录已退出</h1>
+    <p>主站、STARGATE 和 Mission 中的这一次登录已结束。其他设备、命令行和正在跑的任务不受影响。</p>
+    {% if user %}
+    <p>主站还有一次登录，当前账号是 <strong><bdi>{{ user.name }}</bdi></strong>。{% if not g.logout_together %}选择「也退出」只会退出主站。{% endif %}</p>
+    <form class="error-actions" method="post" action="/auth/logout">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" class="button button-dark">也退出</button>
+      <a class="button" href="/">回主站</a>
+    </form>
+    {% else %}
+    <p class="error-actions"><a class="button button-dark" href="/">回主站</a></p>
+    {% endif %}
+  </div>
+  <span class="state-door" aria-hidden="true"></span>
+</section>
+{% endblock %}

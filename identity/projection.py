@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 import time
 from .policy import decision
+from . import web_sessions
 
 SCHEMA = '''
 PRAGMA journal_mode=WAL;
@@ -30,7 +31,7 @@ CREATE INDEX IF NOT EXISTS login_sessions_v2_owner ON login_sessions_v2(user_id)
 CREATE INDEX IF NOT EXISTS login_sessions_v2_expiry ON login_sessions_v2(expires_at);
 CREATE TABLE IF NOT EXISTS projection_requests (
  id INTEGER PRIMARY KEY AUTOINCREMENT, revoke_user TEXT, revoke_app TEXT);
-'''
+''' + web_sessions.SCHEMA
 
 
 def epoch(user):
@@ -105,6 +106,7 @@ def _clear_revoked_sessions(db, now):
                         AND (access.allowed IS NOT 1 OR access.expires <= ?
                              OR scope.epoch IS NOT member.epoch)
                   )""", (now,))
+    web_sessions.prune(db, int(now * 1000))
     db.execute("""DELETE FROM identity_session_scopes WHERE NOT EXISTS (
                       SELECT 1 FROM login_sessions_v2
                       WHERE token_hash=identity_session_scopes.token_hash
