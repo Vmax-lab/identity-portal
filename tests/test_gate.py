@@ -15,11 +15,11 @@ import test_http_permissions as fixtures
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
 REASON = re.compile(r'<p class="gate-reason" role="status">([^<]*)</p>')
-SIGNED_OUT = '已退出门户。其他网站已有的登录不受影响。'
+SIGNED_OUT = '已退出主站。其他网站已有的登录不受影响。'
 SIGNED_OUT_ALL = '已退出全部网站。所有设备、所有浏览器上的登录都已结束。'
 EXPIRED = '登录已失效，请重新登录。'
 DISABLED = '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。'
-FORGOT = '忘记密码时，请所有者给你一个 30 分钟有效的重设链接。'
+FORGOT = '请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。'
 
 
 class Assets(HTMLParser):
@@ -77,8 +77,8 @@ class GateTests(unittest.TestCase):
             self.assertEqual((response.status_code, response.location), (302, landing))
 
     def test_gate_names_where_signing_in_returns_to(self):
-        for path, label in (('/network', '网络'), ('/manage/network/members', '网络管理'), ('/manage', '管理'),
-                            ('/account', '个人中心'), ('/somewhere', '刚才打开的页面')):
+        for path, label in (('/network', 'Tail'), ('/manage/network/members', '网络管理'), ('/manage', '管理'),
+                            ('/account', '账号与安全'), ('/somewhere', '刚才打开的页面')):
             page = self.client.get(path)
             self.assertEqual(page.status_code, 401, path)
             self.assertIn('href="/auth/login?' + urlencode({'next': path}).replace('&', '&amp;') + '"', page.text)
@@ -174,13 +174,11 @@ class GateTests(unittest.TestCase):
 
 
 class TailMenuScopeTests(unittest.TestCase):
-    def test_pass_menu_rules_in_tail_only_reach_the_bar(self):
+    def test_tail_leaves_the_header_and_its_menus_to_the_shared_styles(self):
         css = re.sub(r'/\*.*?\*/', '', (DIST / 'tail.css').read_text(), flags=re.S)
         selectors = [part.strip() for block in re.findall(r'([^{}]+)\{[^{}]*\}', css) for part in block.split(',')]
-        panel = [s for s in selectors if 'menu-panel' in s]
-        self.assertTrue(panel)
-        self.assertEqual([s for s in panel if not s.startswith('.bar .menu-panel')], [])
-        self.assertEqual([s for s in selectors if '.bar .bar' in s], [])
+        self.assertTrue([s for s in selectors if s.startswith('.act-menu')], 'the row menu has its own name')
+        self.assertEqual([s for s in selectors if re.search(r'\.(menu|menu-panel|sites-panel|palette|confirm)\b(?!-)', s)], [])
 
 
 if __name__ == '__main__':

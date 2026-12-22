@@ -6,7 +6,7 @@ import secrets
 import time
 from functools import wraps
 from pathlib import Path
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -16,13 +16,13 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .directory import Directory, DirectoryError, public_message
 from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_decision,
-                     is_owner, privileged, real_name, role_label, utc_now)
+                     is_owner, privileged, real_name, role_label, site_name, utc_now)
 from .projection import epoch, request_refresh, status
 from .store import Store
 from .agents import media_api
-from .administration import install_administration
+from .administration import can_generate_recovery, install_administration
 from .client_login import client_api
-from .network import expire_member_network, install_network
+from .network import expire_member_network, install_network, member_network_summary
 
 
 # Only fixed, non-personalized files may skip the live directory. Adding an
@@ -39,19 +39,51 @@ MEMBER_ASSETS = frozenset({
 
 
 # What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
-CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录门户。', 'media': 'TA 的影音账号会被停用。'}
+CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录主站。', 'media': '此人的 Emby 账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
-NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', '网络'),
-               ('/account', '个人中心'))
+NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', 'Tail'),
+               ('/account', '账号与安全'))
 # One plain line on the gate saying why it is showing. Only the category travels, never details.
 GATE_REASONS = {
-    'signed_out': '已退出门户。其他网站已有的登录不受影响。',
+    'signed_out': '已退出主站。其他网站已有的登录不受影响。',
     'signed_out_all': '已退出全部网站。所有设备、所有浏览器上的登录都已结束。',
     'expired': '登录已失效，请重新登录。',
     'disabled': '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。',
 }
 GATE_NOTE_SECONDS = 600
+BACK_SOURCES = frozenset({'amax', 'mission'})
+
+
+def back_source(value):
+    """Accept only the fixed source-site enum (mission or amax), never a URL or other value."""
+    return value if isinstance(value, str) and value in BACK_SOURCES else None
+
+
+def with_from(path, source):
+    """Preserve a valid source marker on a local portal path without accepting external addresses."""
+    source = back_source(source)
+    if not source:
+        return path
+    parts = urlsplit(path)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != 'from']
+    query.append(('from', source))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def resolve_back(source, applications):
+    """Build template back={name, url} strictly from the configured catalog URL + /resume."""
+    source = back_source(source)
+    if not source:
+        return None
+    application = next((a for a in applications if a.get('id') == source), None)
+    if not application:
+        return None
+    parts = urlsplit(str(application.get('url') or '').strip())
+    if parts.scheme not in ('http', 'https') or not parts.netloc or parts.username or parts.password:
+        return None
+    base = f'{parts.scheme}://{parts.netloc}' + parts.path.rstrip('/')
+    return {'name': site_name(source), 'url': base + '/resume'}
 
 
 def safe_next(value):
@@ -280,13 +312,41 @@ def create_app(config=None, directory=None):
         return render_template('error.html', title=title, message=message, action=action, href=href, extra=extra,
                                tail=bool(g.get('user')) and request.path.startswith(('/network', '/manage/network')), **context), status
 
-    app.extensions.update(problem=problem, back_path=back_path,
+    def manage_return(default):
+        target = safe_next(request.form.get('next', ''))
+        return target if target.startswith('/manage/members/') else default
+
+    def referer_back_source(prefixes=('/account', '/network')):
+        ref = urlsplit(request.referrer or '')
+        if not ref.path or (ref.netloc and ref.netloc != urlsplit(origin).netloc):
+            return None
+        if not any(ref.path == prefix or ref.path.startswith(prefix + '/') for prefix in prefixes):
+            return None
+        values = parse_qs(ref.query).get('from') or []
+        return back_source(values[0]) if values else None
+
+    def request_back_source(*, allow_referer=False, prefixes=('/account', '/network')):
+        source = back_source(request.args.get('from'))
+        if source:
+            return source
+        if request.method != 'GET':
+            source = back_source(request.form.get('from'))
+            if source:
+                return source
+        return referer_back_source(prefixes) if allow_referer else None
+
+    def back_context(source, applications=None):
+        back = resolve_back(source, directory.applications() if applications is None else applications)
+        return {'back': back} if back else {}
+
+    app.extensions.update(problem=problem, back_path=back_path, manage_return=manage_return,
+                          back_source=request_back_source, back_context=back_context, with_from=with_from,
                           retry_path=lambda: safe_next(request.full_path.rstrip('?')))
 
     def unknown_result(status, message):
         # A write that failed part-way: say plainly that the outcome is unknown and send the visitor to check first.
         # The menu must not ask the directory again while drawing this page.
-        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回到入口', '/'), can_use=lambda _: False)
+        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回主站', '/'), can_use=lambda _: False)
 
     @app.errorhandler(DirectoryError)
     def directory_error(error):
@@ -303,7 +363,7 @@ def create_app(config=None, directory=None):
         g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         if request.method != 'GET':
             return unknown_result(503, unknown)
-        return problem(503, '账号服务暂时连不上', public_message(error), '重试', g.retry, ('回到入口', '/'), can_use=lambda _: False)
+        return problem(503, '暂时无法确认账号状态', public_message(error), '重试', g.retry, ('回主站', '/'), can_use=lambda _: False)
 
     @app.errorhandler(ValueError)
     def input_error(error):
@@ -315,7 +375,15 @@ def create_app(config=None, directory=None):
             text = '这一步没有完成，请检查填写的内容后再试。'
         if api_path():
             return jsonify(error=text), 400
-        return problem(400, '这一步没有完成', text, '返回修改', back_path())
+        extra_ctx = {}
+        if g.get('user'):
+            source = request_back_source(allow_referer=True)
+            if source:
+                try:
+                    extra_ctx = back_context(source)
+                except DirectoryError:
+                    extra_ctx = {}
+        return problem(400, '这一步没有完成', text, '返回修改', back_path(), **extra_ctx)
 
     @app.errorhandler(403)
     def forbidden(error):
@@ -323,16 +391,16 @@ def create_app(config=None, directory=None):
             # Refused before anything ran: the form outlived its session or came from another page.
             return problem(403, '页面已过期', '这个页面放得太久，刚才的提交没有生效。请刷新页面后再试一次。', '刷新页面', back_path())
         if g.get('user'):
-            return problem(403, '当前账号没有这项权限', '需要的话，请联系团队管理员开通。', '查看我的平台', '/account', ('回到入口', '/'))
-        return problem(403, '当前账号没有这项权限', '请登录有权限的账号后再试。', '回到入口', '/')
+            return problem(403, '当前账号没有这项权限', '需要的话，请联系团队管理员开通。', '查看服务状态', '/account', ('回主站', '/'))
+        return problem(403, '当前账号没有这项权限', '请登录有权限的账号后再试。', '回主站', '/')
 
     @app.errorhandler(404)
     @app.errorhandler(405)
     def not_found(error):
         if api_path():
             return jsonify(error='没有这个接口。'), error.code
-        return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回到入口', '/',
-                       ('个人中心', '/account') if g.get('user') else None)
+        return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回主站', '/',
+                       ('账号与安全', '/account') if g.get('user') else None)
 
     @app.errorhandler(500)
     def unexpected(error):
@@ -342,7 +410,7 @@ def create_app(config=None, directory=None):
         if request.method != 'GET':
             return unknown_result(500, '服务器处理时出错了，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
         return problem(500, '页面出了意外', '服务器处理这个页面时出错了。可以重试；一直这样请联系团队管理员。', '重试',
-                       safe_next(request.full_path.rstrip('?')), ('回到入口', '/'), can_use=lambda _: False)
+                       safe_next(request.full_path.rstrip('?')), ('回主站', '/'), can_use=lambda _: False)
 
     @app.get('/')
     def home():
@@ -360,13 +428,18 @@ def create_app(config=None, directory=None):
 
     @app.get('/register')
     def register():
-        return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+'/account'}))
+        source = request_back_source()
+        return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+with_from('/account', source)}))
 
     @app.get('/account/password')
     def change_password():
         # Straight to the identity service's own change-password page, which sends the visitor back here when done.
-        back = safe_next(request.args.get('next') or '/account')
-        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+back}))
+        raw_next = request.args.get('next')
+        source = request_back_source(allow_referer=True, prefixes=('/account', '/network'))
+        back_next = safe_next(raw_next or '/account')
+        if source and raw_next and raw_next != '/' and back_next == '/':
+            back_next = '/account'
+        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+with_from(back_next, source)}))
 
     @app.get('/auth/login')
     def login():
@@ -381,7 +454,7 @@ def create_app(config=None, directory=None):
             # A stale, replayed or expired callback (refresh, back button, a release switch) should not
             # end in a 500. Start one fresh login; the identity session usually returns straight away.
             if session.pop('login_retry', False):
-                return problem(400, '登录没有完成', '登录页面放得太久或被刷新过。请重新点一次登录。', '重新登录',
+                return problem(400, '需要重新登录', '登录页面放得太久或被刷新过，这次没有登录成功。', '重新登录',
                                url_for('login', next=session.get('after_login', '/')))
             session['login_retry'] = True
             return redirect(url_for('login', next=session.get('after_login', '/')))
@@ -399,7 +472,7 @@ def create_app(config=None, directory=None):
         session['csrf'] = secrets.token_urlsafe(24)
         session.permanent = True
         if not app.extensions['publish']():
-            flash('已登录门户，业务平台尚未同步。请稍后查看。')
+            flash('已登录主站，业务平台尚未同步。请稍后查看。')
             if next_path in ('/', '/index.html') and real_name(user):
                 return redirect('/account')
         return redirect(next_path)
@@ -418,7 +491,9 @@ def create_app(config=None, directory=None):
     @app.get('/account')
     @authenticated
     def account():
-        return render_template('account.html', apps=directory.applications())
+        apps = directory.applications()
+        source = request_back_source()
+        return render_template('account.html', apps=apps, **back_context(source, apps))
 
     @app.get('/api/me')
     def me():
@@ -446,21 +521,96 @@ def create_app(config=None, directory=None):
         apps = [a for a in directory.applications() if a['id'] == 'network']
         return render_template('manage.html', apps=apps, users=directory.users(), network_only=True)
 
+    def build_member_detail(target, apps, *, network_only, devices):
+        portal = target.get('attributes', {}).get('portal', {})
+        mine = target['pk'] == g.user['pk']
+        editable = not mine and can_change(target)
+        profile = {
+            'id': ident(target), 'pk': target['pk'], 'name': target['name'],
+            'username': target['username'], 'is_active': bool(target.get('is_active')),
+            'mine': mine, 'editable': editable, 'can_change': can_change(target),
+            'privileged': privileged(target),
+        }
+        detail = {'profile': profile}
+        if not network_only:
+            profile['realname'] = real_name(target)
+            profile['role_label'] = role_label(target, owner_only=owner_only)
+            role_editable = bool(g.owner and target.get('is_active') and not is_owner(target) and editable)
+            detail['roles'] = {
+                'label': profile['role_label'],
+                'editable': role_editable,
+                'owner_only': owner_only,
+                'items': [
+                    {'key': 'portal_admin', 'label': '站务管理员', 'active': portal.get('portal_admin') is True,
+                     'paused': owner_only},
+                    {'key': 'network_admin', 'label': '网络管理员', 'active': portal.get('network_admin') is True,
+                     'paused': owner_only},
+                    {'key': 'amax_role', 'label': 'STARGATE 管理员', 'active': portal.get('amax_role') == 'admin',
+                     'paused': False},
+                ],
+            }
+        services = []
+        for application in apps:
+            access = decision(target, application)
+            grant_state = (portal.get('grants') or {}).get(application['id'], {}).get('state')
+            services.append({
+                'id': application['id'], 'name': site_name(application), 'access': access,
+                'grant': grant_state, 'opt_in': application['id'] in OPT_IN,
+                'can_grant': (can_grant(target, application['id'])
+                              and bool(application.get('integrated') or application.get('access_type') == 'devices')
+                              and access['state'] != 'legacy'),
+            })
+        detail['services'] = services
+        if devices is not None:
+            detail['devices'] = devices
+        if not network_only and g.user.get('attributes', {}).get('portal', {}).get('amax_role') == 'admin':
+            amax = next((a for a in apps if a['id'] == 'amax'), None)
+            if amax and amax.get('url'):
+                detail['compute'] = {'url': amax['url'].rstrip('/') + '/#admin/members'}
+        if not network_only and (editable or can_generate_recovery(target)):
+            detail['account'] = {
+                'can_recovery': can_generate_recovery(target),
+                'can_disable': editable and bool(target.get('is_active')),
+                'can_enable': editable and not target.get('is_active'),
+                'can_delete': editable,
+            }
+        return detail
+
+    @app.get('/manage/members/<member_id>')
+    @authenticated
+    def member_detail(member_id):
+        if not (g.manager or g.network_manager):
+            abort(403)
+        target = directory.by_id(member_id)
+        if target is None:
+            abort(404)
+        network_only = not g.manager
+        apps = directory.applications()
+        if network_only:
+            apps = [a for a in apps if a['id'] == 'network']
+        devices = member_network_summary(app, target) if g.network_manager else None
+        detail = build_member_detail(target, apps, network_only=network_only, devices=devices)
+        list_path = '/manage/network/members' if network_only else '/manage'
+        extra = {'member_devices': devices} if devices is not None else {}
+        return render_template('manage.html', apps=apps, users=[target], network_only=network_only,
+                               single_member=True, list_path=list_path, member=detail, **extra)
+
     def grant_notice(target, application, action, previous):
         """Say what changed, with one 撤销 that submits the previous state (the same request, so the same checks)."""
         name, app_id, optional = target['name'], application['id'], application['id'] in OPT_IN
+        app_name = site_name(application)
         if action == 'allow':
-            text = f'已为 {name} 开通 {application["name"]}。'
+            text = f'已为 {name} 开通 {app_name}。'
         elif optional or action == 'deny':
-            text = f'已{"关闭" if optional else "拦下"} {name} 的 {application["name"]}。'
+            text = f'已关闭 {name} 的 {app_name}。'
         else:
-            text = f'已恢复 {name} 的 {application["name"]}。'
+            text = f'已将 {name} 的 {app_name} 恢复为默认可用。'
         if app_id == 'network' and action != 'allow':
             text = text[:-1] + '，设备和接入码已过期。'
         notice = {'text': text, 'user_pk': str(target['pk']), 'app_id': app_id, 'undo': previous if previous != action else None}
         # Undoing an opening closes the entry again, so it asks the same question the close button asks.
         if notice['undo'] in ('inherit', 'deny') and optional and app_id in CLOSE_NOTES:
-            notice.update(confirm=f'关闭 {name} 的 {application["name"]}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {application["name"]}')
+            notice.update(confirm=f'关闭 {name} 的 {app_name}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {app_name}')
         return notice
 
     @app.post('/manage/grant')
@@ -481,7 +631,7 @@ def create_app(config=None, directory=None):
             raise ValueError('这个旧 Emby 管理员账号暂缓迁移，请继续在 Emby 管理其权限。')
         action = request.form.get('action')
         if action not in ('deny', 'inherit', 'allow'):
-            raise ValueError('请选择开通、拦下或恢复默认。')
+            raise ValueError('请选择开通、关闭或默认可用。')
         if action == 'allow' and app_id not in OPT_IN:
             raise ValueError('这个入口注册即可用，不需要单独开通。')
         previous = (target['attributes']['portal'].get('grants') or {}).get(app_id, {}).get('state') or 'inherit'
@@ -503,7 +653,7 @@ def create_app(config=None, directory=None):
         revoked = action == 'deny' or (action == 'inherit' and app_id in OPT_IN)
         if notify(revoke_user=ident(target) if revoked else None, revoke_app=app_id if revoked else None):
             flash(grant_notice(target, application, action, previous), 'undo')
-        return redirect('/manage' if g.manager else '/manage/network/members')
+        return redirect(manage_return('/manage' if g.manager else '/manage/network/members'))
 
     @app.post('/manage/account')
     @authenticated
@@ -539,7 +689,7 @@ def create_app(config=None, directory=None):
                 message = '账号状态已更新。'
         if notify(revoke_user=ident(target) if deleting or not enabled else None):
             flash(message)
-        return redirect('/manage')
+        return redirect('/manage' if deleting else manage_return('/manage'))
 
     @app.post('/account/logout-all')
     @authenticated
@@ -563,6 +713,7 @@ def create_app(config=None, directory=None):
     def profile():
         # The home page's forms post with fetch and read JSON back, so a mistake stays in the form that was typed into.
         wants_json, home = request.accept_mimetypes.best == 'application/json', request.form.get('next') == '/'
+        source = None if home else request_back_source(allow_referer=True, prefixes=('/account',))
         cohort = request.form.get('cohort', '').strip()
         cohort = cohort[2:] if len(cohort) == 4 and cohort.startswith('20') else cohort
         advisor, real = request.form.get('advisor', '').strip(), request.form.get('real_name', '').strip()
@@ -571,9 +722,10 @@ def create_app(config=None, directory=None):
             if wants_json:
                 return jsonify(errors=errors), 400
             if home:
-                return problem(400, '实名没有保存', next(iter(errors.values())), '回到入口重新填写', '/')
+                return problem(400, '实名没有保存', next(iter(errors.values())), '回主站重新填写', '/')
             typed = {key: request.form.get(field, '') for key, field in (('cohort', 'cohort'), ('advisor', 'advisor'), ('name', 'real_name'))}
-            return render_template('account.html', apps=directory.applications(), rn_typed=typed, rn_errors=errors), 400
+            apps = directory.applications()
+            return render_template('account.html', apps=apps, rn_typed=typed, rn_errors=errors, **back_context(source, apps)), 400
         record = {'cohort': cohort, 'advisor': advisor, 'name': real}
         try:
             directory.update_portal(g.user['pk'], lambda attrs: attrs.update(realname=record),
@@ -581,19 +733,20 @@ def create_app(config=None, directory=None):
         except DirectoryError:
             # A lost reply does not tell us whether the write committed.
             # Avoid another directory request when rendering the error page.
-            message = '无法确认实名是否已保存。请稍后重新打开个人中心核对，再决定是否提交。'
+            message = '无法确认实名是否已保存。请稍后重新打开账号与安全核对，再决定是否提交。'
             if wants_json:
                 return jsonify(error=message, unknown=True), 503
-            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else '/account', can_use=lambda _: False)
+            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else with_from('/account', source), can_use=lambda _: False)
         audit('profile.realname', ident(g.user), {})
+        account_return = with_from('/account', source)
         if not notify():
-            return jsonify(next='/account') if wants_json else redirect('/account')
+            return jsonify(next=account_return) if wants_json else redirect(account_return)
         if home:
             # The static home page shows this once (/api/me), instead of the account page showing it days later.
             session['home_note'] = [f'实名已保存，各平台显示为 {real}。历史任务和文件归属不变。', int(time.time())]
             return jsonify(next='/') if wants_json else redirect('/')
         flash(f'实名已保存（{cohort} 届 · 导师 {advisor}），各平台显示为 {real}。历史任务和文件归属不变。')
-        return redirect('/account')
+        return redirect(account_return)
 
     install_administration(app, authenticated, portal_required, notify, audit)
     install_network(app, authenticated, audit)

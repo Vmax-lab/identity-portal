@@ -220,7 +220,7 @@ class NetworkTests(unittest.TestCase):
     def test_role_matrix_in_api_ui_and_direct_routes(self):
         for role, portal, network, label in [
             ({}, False, False, '成员'),
-            ({'amax_role':'admin'}, False, False, 'AMAX 管理员'),
+            ({'amax_role':'admin'}, False, False, 'STARGATE 管理员'),
             ({'portal_admin':True}, True, False, '站务管理员'),
             ({'network_admin':True}, False, True, '网络管理员'),
             ({'portal_admin':True, 'network_admin':True}, True, True, '站务管理员 · 网络管理员'),
@@ -235,7 +235,7 @@ class NetworkTests(unittest.TestCase):
                 me = self.client.get('/api/me').json['user']
                 self.assertEqual((me['manager'],me['network_manager'],me['role_label']), (portal,network,label))
                 account = self.client.get('/account').text
-                self.assertIn('<span>身份</span><span>'+label+'</span>', account)
+                self.assertIn('<dt>身份</dt><dd>'+label+'</dd>', account)
                 self.assertEqual('href="/manage/network"' in account, network)
                 self.assertEqual('href="/manage"' in account, portal)
                 self.assertEqual(self.client.get('/network').status_code, 403)

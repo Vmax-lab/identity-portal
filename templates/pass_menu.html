@@ -1,9 +1,11 @@
-{# One pass menu for every portal page (home, account and management pages, Tail). dist/index.html repeats this markup
-   statically and tests/test_pass_menu.py keeps the two in step. Import with context: it reads g, can_use and role_label. #}
-{% macro logout_forms(csrf, cls='') %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button{% if cls %} class="{{ cls }}"{% endif %} type="submit">退出本站<span>只退出门户，其他网站已有的登录不受影响</span></button></form>
-<form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ (cls ~ ' danger')|trim }}" type="submit" data-confirm="退出全部网站？所有设备、所有浏览器上的全部网站都会退出，需要重新登录。媒体客户端按授权和账号状态继续处理。">退出全部网站<span>所有设备、所有浏览器上的全部网站都会退出</span></button></form>{% endmacro %}
-{% macro pass_menu(user, csrf, dark=false) %}{% set net = '/manage/network' if g.network_manager else '/network' %}
-<details class="menu{{ ' dark' if dark }}" data-pass-menu><summary aria-label="账号菜单：{{ user.name }}"><span class="ident av" data-ident="{{ user.username }}" aria-hidden="true"></span></summary><div class="menu-panel">
-<p class="menu-who"><b>{{ user.name }}</b><span>@{{ user.username }} · 门户 · {{ role_label(user) }}</span></p>
-<a href="/account">个人中心<span>实名和密码</span></a>{% if g.network_manager or can_use('network') %}<a href="{{ net }}">网络<span>Tail 设备</span></a>{% endif %}{% if g.manager %}<a href="/manage">管理<span>成员和入口</span></a>{% endif %}
-<hr>{{ logout_forms(csrf) }}</div></details>{% endmacro %}
+{# One account menu for every portal page (home, account and management pages, Tail). dist/index.html repeats this markup
+   statically and tests/test_pass_menu.py keeps the two in step. Import with context: it reads g, can_use and role_label.
+   The menu holds one way to sign out; signing out everywhere lives on the account page, where it cannot be hit by mistake. #}
+{% macro logout_here(csrf, cls='', short=false) %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button{% if cls %} class="{{ cls }}"{% endif %} type="submit">退出本站{% if not short %}<span>只退出主站，其他网站已有的登录不受影响。</span>{% endif %}</button></form>{% endmacro %}
+{% macro pass_menu(user, csrf, site='J4RV1S 主站') %}
+<details class="menu" data-menu data-pass-menu><summary aria-label="账号菜单：{{ user.name }}"><span class="who">{{ user.name }}</span><span class="ident av" data-ident="{{ user.username }}" aria-hidden="true"></span></summary><div class="menu-panel">
+<p class="menu-who"><span><b>{{ user.name }}</b> · {{ site }}</span><span>@{{ user.username }} · {{ role_label(user) }}</span></p>
+<a href="/account">账号与安全<span>资料、密码和我的服务</span></a>{% if can_use('network') %}<a href="/network">我的设备<span>Tail 设备接入</span></a>{% else %}<a href="/account#network">我的设备<span>查看 Tail 资格</span></a>{% endif %}
+{% if g.manager or g.network_manager %}<div class="menu-group"><p>管理</p><a href="{{ '/manage' if g.manager else '/manage/network/members' }}">成员管理</a>{% if g.network_manager %}<a href="/manage/network">设备管理</a>{% endif %}</div>{% endif %}
+{% if g.manager %}<div class="menu-group"><p>本站</p><a href="/manage/settings">设置</a></div>{% endif %}
+{{ logout_here(csrf) }}</div></details>{% endmacro %}

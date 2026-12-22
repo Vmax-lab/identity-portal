@@ -1,19 +1,15 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#FBFBF9"><title>Identity Portal · 登录</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/gate.css"><script src="/gate.js" defer></script></head>
-<body><div class="gate" id="gate">
-<div class="inside" aria-hidden="true"><span class="inside-tag" id="inside-tag">门开了</span><p class="inside-title" id="inside-title">欢迎进来。</p></div>
-<div class="leaf leaf-l" aria-hidden="true"><span class="handle"></span></div>
-<div class="leaf leaf-r" aria-hidden="true"><span class="handle"></span></div>
-<span class="seam" aria-hidden="true"></span>
-<header class="gate-head"><span class="brand"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 15.5h8M11 6.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><b>Identity Portal</b></span><span class="gate-note">仅限团队成员</span></header>
-<main class="slot" id="main">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#E4E1DA"><title>登录 · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/gate.css"><script src="/gate.js" defer blocking="render"></script></head>
+<body><div class="gate" id="gate"><div class="wall" aria-hidden="true"><i class="tone"></i><i class="panels"></i><i class="sun"></i></div><div class="floor" aria-hidden="true"></div><div class="grain" aria-hidden="true"></div>
+<header class="gate-head"><b>J4RV1S 主站</b><span>仅限团队成员</span></header>
+<main class="gate-text" id="main">
 {% if reason %}<p class="gate-reason" role="status">{{ reason }}</p>
-{% endif %}<div class="slot-text"><h1>这是一扇内部的门。</h1><p>成员直接登录；新成员用邀请码注册。</p></div>
-<a class="gate-btn primary" href="{{ login_href or '/auth/login' }}" data-door="欢迎回来。" data-tag="正在前往登录"{% if next_label %} aria-describedby="gate-next"{% endif %}>登录</a>
+{% endif %}<h1>登录 J4RV1S</h1>
+<a class="gate-btn" id="enter" href="{{ login_href or '/auth/login' }}"{% if next_label %} aria-describedby="gate-next"{% endif %}>登录</a>
 {% if next_label %}<p class="gate-next" id="gate-next">登录后回到：{{ next_label }}</p>
 {% endif %}
-<div class="or" aria-hidden="true"><span></span>或者<span></span></div>
-<a class="gate-btn" href="/register" data-door="欢迎加入。" data-tag="正在前往注册">用邀请码注册</a>
-<p class="gate-hint">邀请码由团队管理员发放，在注册页填写。<br>忘记密码时，请所有者给你一个 30 分钟有效的重设链接。</p>
+<div class="gate-more"><p>新成员请向站务管理员领取邀请码。</p><a href="/register">用邀请码注册</a>
+<details><summary>忘记密码</summary><p>请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p></details></div>
 </main>
+<div class="gate-door" aria-hidden="true"><span class="gate-cut"><span class="gate-inside"></span><i class="leaf l"></i><i class="leaf r"></i><i class="gj jl"></i><i class="gj jr"></i><i class="gj jt"></i></span><span class="gate-spill"><i></i></span><span class="gate-pool"><i></i></span><span class="gate-you"><svg viewBox="0 0 44 120" width="27" height="74"><path fill-rule="evenodd" d="M20.6 1.5C24 1.5 26.4 4.1 26.3 7.8C26.2 10.7 25.2 13.1 23.7 14.5L23.9 17.6C26.8 19.1 31.4 19.6 33.5 21.9C36 24.9 37.9 33.2 39.7 40.1C40.3 42.3 39.9 43.8 38.7 45.3L33.5 51.6C34 61 35.6 71 36 81.2C34.5 82.1 33.2 82.5 31.6 82.7L30.6 97.2L30.3 110.5C32 111.4 33.2 112.3 33.2 113.7C33.2 114.9 32.3 115.4 30.8 115.4H25.2C24 115.4 23.4 114.7 23.5 113.5L24.1 109.6L22.9 96L22.2 83.3H21.3L19.6 95.7L17.3 108.7L17.4 112.3C17.5 113.5 16.9 114.2 15.7 114.5L9.6 116C8.1 116.3 7.2 115.9 7.1 114.8C7 113.5 8.5 112.6 10.7 111.2L11.5 96.7L12.1 82.5C10.5 82.3 9.3 81.9 8.2 81.3C9.9 71.1 11 61.5 11.2 52.6L10.6 61.7C11.1 63.8 10.9 66.6 10 68C9.3 69 8.2 68.8 7.6 67.7C6.8 66.2 6.4 63.8 6.6 61.5C7 52.2 7 43.9 8.6 35.2C9.5 30.3 10.8 25.2 13.8 23.7C15.9 22.7 16.6 21.3 18.1 20L18.2 16C16.4 14.6 15.2 11.9 15.1 9C15 5 17.2 1.5 20.6 1.5ZM33 34.5L33.3 46.5L36 43.2Z"/></svg><i></i></span></div>
 </div></body></html>

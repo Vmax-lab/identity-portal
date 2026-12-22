@@ -1,33 +1,32 @@
-{% extends 'base.html' %}{% from 'pass_menu.html' import logout_forms with context %}
-{% macro icon(app) %}<span class="ico ico-{{ app.id if app.id in ('amax', 'mission', 'network', 'media') else 'letter' }}" aria-hidden="true">{% if app.id == 'amax' %}<svg width="18" height="18" viewBox="0 0 18 18"><path d="M5 13.5 9 4.5l4 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{% elif app.id == 'mission' %}結{% elif app.id == 'media' %}<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"/></svg>{% elif app.id != 'network' %}{{ app.name[:1]|upper }}{% endif %}</span>{% endmacro %}
-{% block content %}
-<section class="account-heading"><h1>账号</h1><p>你好，{{ user.name }}。一个账号登录所有已接入统一登录的服务；密码只在身份服务里改。</p></section>
-<div class="split">
-<div class="split-side">
-<section class="account-card" aria-labelledby="profile-title"><h2 id="profile-title">个人信息</h2>
-{% set rn = rn_typed or user.attributes.portal.get('realname') or {} %}{% set errs = rn_errors or {} %}{% set first = (['cohort', 'advisor', 'real_name']|select('in', errs)|first) %}<form action="/account/profile" method="post" class="rn-account"><input type="hidden" name="csrf" value="{{ csrf }}"><p class="rn-help">实名：各平台显示你的姓名；届和导师用于团队登记，管理员可见。</p><div class="rn-fields"><label>届<input name="cohort" value="{{ rn.get('cohort', '') }}" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" title="两位年份，例如 23" required{% if errs.cohort %} aria-invalid="true" aria-describedby="rn-err-cohort"{% if first == 'cohort' %} autofocus{% endif %}{% endif %}>{% if errs.cohort %}<span class="rn-err" id="rn-err-cohort">{{ errs.cohort }}</span>{% endif %}</label><label>导师<input name="advisor" value="{{ rn.get('advisor', '') }}" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" required{% if errs.advisor %} aria-invalid="true" aria-describedby="rn-err-advisor"{% if first == 'advisor' %} autofocus{% endif %}{% endif %}>{% if errs.advisor %}<span class="rn-err" id="rn-err-advisor">{{ errs.advisor }}</span>{% endif %}</label><label>姓名<input name="real_name" value="{{ rn.get('name', '') }}" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" required autocomplete="name"{% if errs.real_name %} aria-invalid="true" aria-describedby="rn-err-real_name"{% if first == 'real_name' %} autofocus{% endif %}{% endif %}>{% if errs.real_name %}<span class="rn-err" id="rn-err-real_name">{{ errs.real_name }}</span>{% endif %}</label></div><button class="button button-dark">保存</button></form>
-<div class="kv"><span>用户名</span><span class="mono">{{ user.username }}</span></div>
-<div class="kv"><span>身份</span><span>{{ role_label(user) }}</span></div>
+{% extends 'base.html' %}{% from 'pass_menu.html' import logout_here with context %}{% from 'site_nav.html' import site_name, site_use, opening %}{% block title %}账号与安全{% endblock %}
+{% block content %}{% set src = request.values.get('from') if back %}{% set keep = '?from=' ~ src if src else '' %}{% set portal = user.attributes.portal %}{% set rn = rn_typed or portal.get('realname') or {} %}{% set errs = rn_errors or {} %}{% set first = (['cohort', 'advisor', 'real_name']|select('in', errs)|first) %}
+<div class="room">
+<div class="room-side"><h1>账号与安全</h1>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}
+<div class="whoami"><span class="ident sm" data-ident="{{ user.username }}" aria-hidden="true"></span><span><b>{{ user.name }}</b><span>@{{ user.username }}</span><span>{{ role_label(user) }}</span></span></div>
+<nav class="room-nav" aria-label="本页内容"><a href="#profile">个人资料</a><a href="#security">密码与登录</a><a href="#services">我的服务</a></nav></div>
+<div class="room-main">
+<section class="account-card" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">个人资料</h2>
+<form action="/account/profile" method="post" class="rn-account"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<p class="rn-help">各平台显示你的姓名；届和导师用于团队登记，管理员可见。</p><div class="rn-fields"><label>届<input name="cohort" value="{{ rn.get('cohort', '') }}" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" title="两位年份，例如 23" required{% if errs.cohort %} aria-invalid="true" aria-describedby="rn-err-cohort"{% if first == 'cohort' %} autofocus{% endif %}{% endif %}>{% if errs.cohort %}<span class="rn-err" id="rn-err-cohort">{{ errs.cohort }}</span>{% endif %}</label><label>导师<input name="advisor" value="{{ rn.get('advisor', '') }}" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" required{% if errs.advisor %} aria-invalid="true" aria-describedby="rn-err-advisor"{% if first == 'advisor' %} autofocus{% endif %}{% endif %}>{% if errs.advisor %}<span class="rn-err" id="rn-err-advisor">{{ errs.advisor }}</span>{% endif %}</label><label>姓名<input name="real_name" value="{{ rn.get('name', '') }}" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" required autocomplete="name"{% if errs.real_name %} aria-invalid="true" aria-describedby="rn-err-real_name"{% if first == 'real_name' %} autofocus{% endif %}{% endif %}>{% if errs.real_name %}<span class="rn-err" id="rn-err-real_name">{{ errs.real_name }}</span>{% endif %}</label></div><button class="button button-dark">保存资料</button></form>
+<dl class="kv"><dt>用户名</dt><dd>{{ user.username }}</dd><dt>身份</dt><dd>{{ role_label(user) }}</dd></dl>
 </section>
 <section class="account-card" id="security" aria-labelledby="security-title"><h2 id="security-title">密码与登录</h2>
-<a class="row-link" href="/account/password">修改密码<span>身份服务 ↗</span></a>
-{{ logout_forms(csrf, 'row-link') }}
-<p class="muted">密码统一管理；修改后 www、AMAX 和 mission 需重新登录。Emby 已登录客户端需在 Emby 中退出。忘记密码时，请所有者给你一个 30 分钟有效的重设链接。</p>
+<div class="lines"><div class="line"><div><h3>密码</h3><p>修改后，三个网站和两个命令行都要重新登录。已登录的播放器请在 Emby 中退出。</p></div><a class="button" href="/account/password{{ keep }}">修改密码</a></div>
+<div class="line"><div><h3>这个浏览器</h3><p>只退出主站，其他网站已有的登录不受影响。</p></div>{{ logout_here(csrf, 'button', short=true) }}</div>
+<details class="line-more"><summary>管理其他登录</summary><div class="line"><div><h3>所有设备</h3><p>包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。</p></div><form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button danger" type="submit" data-confirm="撤销所有设备的登录？" data-body="包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。" data-ok="撤销所有登录">撤销所有设备的登录</button></form></div></details></div>
+<p class="muted">忘记密码时，请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p>
 </section>
-</div>
-<div class="split-main">
-<section class="account-card" aria-labelledby="access-title"><div class="section-heading"><h2 id="access-title">我的平台</h2><span>服务访问情况</span></div>
-{% for app in apps %}{% set access=decision(user,app) %}
-<article class="svc-row" id="{{ app.id }}">{{ icon(app) }}<span class="svc-name"><b>{{ app.name }}</b><small>{{ app.description }}</small></span><span class="svc-state"><span class="state-mark" data-state="{{ 'open' if access.allowed or access.state=='legacy' else access.state }}" aria-hidden="true"></span>{{ access.label }}</span>
-{% if access.allowed and access.state!='devices' %}<a class="button" href="{{ app.url }}" target="_blank" rel="noopener noreferrer">进入 ↗</a>
-{% elif app.id=='network' and g.network_manager %}<a class="button" href="/manage/network">管理网络接入</a><p class="svc-note">上方状态显示个人组网资格。管理员可独立管理全部设备。</p>
-{% elif access.state=='devices' %}<a class="button" href="/network">我的设备</a><p class="svc-note">可自助领取一次性接入码，无需另注册账号。</p>
-{% elif access.state=='legacy' %}<a class="button" href="{{ app.url }}" target="_blank" rel="noopener noreferrer">使用原账号进入 Emby ↗</a><p class="svc-note">你的旧 Emby 管理员账号保留原权限与登录方式，暂未迁移到统一登录。</p>
-{% elif access.state in ('denied', 'not_granted') %}<p class="svc-note">{% if not app.integrated %}现有接入方式继续保留，统一账号接入尚未完成。{% elif access.state=='denied' %}管理员拦下了这个入口，首页和 ⌘K 不显示它。{% else %}这个入口需要单独开通，开通前首页和 ⌘K 不显示它。{% endif %}要使用，请联系团队管理员。</p>
-{% elif not app.integrated %}<p class="svc-note">现有接入方式继续保留，统一账号接入尚未完成。</p>
-{% elif access.state=='provisioning' %}<p class="svc-note notice">正在连接媒体账号，稍后即可使用。</p>
-{% else %}<p class="svc-note">请联系负责这个平台的管理员。</p>{% endif %}</article>
+<section class="account-card" id="services" aria-labelledby="access-title"><h2 id="access-title">我的服务</h2>
+{% for app in apps %}{% set access=decision(user,app) %}{% set open = access.allowed or access.state=='legacy' %}
+<article class="svc-row" id="{{ app.id }}">{{ opening(app, 'open' if open else access.state) }}<span class="svc-name"><b>{{ site_name(app) }}</b><small>{{ site_use(app) }}</small></span><span class="svc-state">{% if not open %}<span class="state-mark" data-state="{{ access.state }}" aria-hidden="true"></span>{% endif %}{{ access.label }}</span>
+{% if access.allowed and access.state!='devices' %}<a class="button" href="{{ app.url }}"{% if app.id not in ('amax', 'mission') %} target="_blank" rel="noopener noreferrer">在新标签页打开{% else %}>进入{% endif %}</a>
+{% elif access.state=='devices' %}<a class="button" href="/network{{ keep }}">我的设备</a><p class="svc-note">可自助领取一次性接入码，无需另注册账号。</p>
+{% elif access.state=='legacy' %}<a class="button" href="{{ app.url }}" target="_blank" rel="noopener noreferrer">使用原 Emby 账号</a><p class="svc-note">你的旧 Emby 管理员账号保留原权限与登录方式，暂未迁移到统一登录。</p>
+{% elif access.state in ('denied', 'not_granted') %}<p class="svc-note">{% if not app.integrated %}现有接入方式继续保留，统一账号接入尚未完成。{% elif access.state=='denied' %}此账号暂不能使用 {{ site_name(app) }}。{% else %}尚未开通 {{ site_name(app) }}，需要单独开通。{% endif %}要使用，请联系{{ '网络管理员' if app.id == 'network' else '站务管理员' }}。</p>
+{% elif access.state=='needs_profile' %}<a class="button" href="#profile">补全资料</a><p class="svc-note">填好届、导师和姓名后就能使用。</p>
+{% elif not app.integrated and access.state=='planned' %}<p class="svc-note">现有接入方式继续保留，统一账号接入尚未完成。</p>
+{% elif access.state=='provisioning' %}<form action="/account">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<button class="button">刷新状态</button></form><p class="svc-note">{{ site_name(app) }} 正在开通，稍后即可使用。</p>
+{% else %}<p class="svc-note">{% if access.state=='unavailable' %}暂时无法确认是否可用，请稍后刷新。{% elif access.state=='maintenance' %}服务维护中，恢复后即可进入。{% endif %}需要帮助时，请联系{{ '网络管理员' if app.id == 'network' else '站务管理员' }}。</p>{% endif %}
+{% if app.id=='network' and g.network_manager %}<p class="svc-note">上面是你自己的资格。你是网络管理员，可以<a href="/manage/network">管理全部设备</a>。</p>{% endif %}</article>
 {% endfor %}</section>
-</div>
-</div>
+</div></div>
 {% endblock %}

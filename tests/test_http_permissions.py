@@ -120,7 +120,7 @@ class HttpPermissionTests(unittest.TestCase):
             ('post', {'csrf': 'synthetic-csrf', 'user_pk': str(pk)}) for pk in (1, 2, 3)
         ])
         self.assertIn('生成恢复链接', page.text)
-        self.assertIn('旧密码不会显示', page.text)
+        self.assertIn('由对方设置新密码', page.text)
 
     def test_recovery_is_unavailable_to_non_owner_administrators_and_members(self):
         for actor, expected, target in ((2, 403, '3'), (3, 403, '2')):
@@ -156,7 +156,7 @@ class HttpPermissionTests(unittest.TestCase):
         self.assertIn('https://identity.example/if/flow/portal-recovery/?flow_token=' + RECOVERY_TOKEN, result.text)
         self.assertIn('data-copy="recovery-link"', result.text)
         self.assertIn('链接 30 分钟内有效', result.text)
-        self.assertIn('href="/manage">返回管理</a>', result.text)
+        self.assertIn('href="/manage">返回成员管理</a>', result.text)
         self.assertNotIn('Location', result.headers)
         self.assertEqual(result.headers['Cache-Control'], 'private, no-store')
         with self.client.session_transaction() as session:
