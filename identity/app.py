@@ -53,6 +53,15 @@ GATE_REASONS = {
 }
 GATE_NOTE_SECONDS = 600
 BACK_SOURCES = frozenset({'amax', 'mission'})
+STARGATE_MEMBER_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$', re.ASCII)
+
+
+def stargate_member_link(base_url, member_id):
+    """Build /#admin/members/<id> when member_id matches STARGATE's memberForRoute, else /#admin/members."""
+    root = str(base_url or '').rstrip('/')
+    if isinstance(member_id, str) and member_id.isascii() and STARGATE_MEMBER_ID_RE.fullmatch(member_id):
+        return {'url': f'{root}/#admin/members/{member_id}', 'direct': True}
+    return {'url': f'{root}/#admin/members', 'direct': False}
 
 
 def back_source(value):
@@ -295,7 +304,7 @@ def create_app(config=None, directory=None):
                 'can_change': can_change, 'can_grant': can_grant, 'opt_in': OPT_IN, 'owner_only': owner_only,
                 'role_label': lambda member: role_label(member, owner_only=owner_only),
                 'identity_url': identity_url, 'epoch': epoch, 'close_notes': CLOSE_NOTES,
-                'privileged': privileged}
+                'privileged': privileged, 'stargate_member_link': stargate_member_link}
 
     def api_path():
         return request.path.startswith(('/api/', '/internal/'))
@@ -314,7 +323,7 @@ def create_app(config=None, directory=None):
 
     def manage_return(default):
         target = safe_next(request.form.get('next', ''))
-        return target if target.startswith('/manage/members/') else default
+        return target if re.fullmatch(r'/manage/members/[^/?#]+', target) else default
 
     def referer_back_source(prefixes=('/account', '/network')):
         ref = urlsplit(request.referrer or '')
@@ -566,7 +575,7 @@ def create_app(config=None, directory=None):
         if not network_only and g.user.get('attributes', {}).get('portal', {}).get('amax_role') == 'admin':
             amax = next((a for a in apps if a['id'] == 'amax'), None)
             if amax and amax.get('url'):
-                detail['compute'] = {'url': amax['url'].rstrip('/') + '/#admin/members'}
+                detail['compute'] = stargate_member_link(amax['url'], ident(target))
         if not network_only and (editable or can_generate_recovery(target)):
             detail['account'] = {
                 'can_recovery': can_generate_recovery(target),

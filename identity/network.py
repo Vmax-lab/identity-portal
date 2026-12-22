@@ -214,6 +214,8 @@ def install_network(app, authenticated, audit):
         return app.extensions['back_context'](source) if source else {}
 
     def return_path(*, allow_referer=True):
+        if g.get('network_admin'):
+            return app.extensions['manage_return'](base_path())
         return app.extensions['with_from'](base_path(), page_back_source(allow_referer=allow_referer))
 
     def numeric(value):
