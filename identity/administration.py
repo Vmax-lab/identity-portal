@@ -21,9 +21,9 @@ OPERATIONS = {
     'network.key.create': ('签发接入码', 'device', ''), 'network.key.revoke': ('撤销接入码', 'device', ''),
     'network.node.expire': ('撤销设备接入', 'device', 'warn'), 'network.node.delete': ('删除设备', 'device', 'stop'),
     'network.node.rename': ('设备改名', 'device', ''),
-    'media.applied': ('影音账号已同步', 'entry', 'info'), 'media.failed': ('影音账号同步失败', 'entry', 'stop'),
+    'media.applied': ('Emby 账号已同步', 'entry', 'info'), 'media.failed': ('Emby 账号同步失败', 'entry', 'stop'),
 }
-ACTORS = {'media-agent': '影音同步'}
+ACTORS = {'media-agent': 'Emby 同步'}
 
 
 def describe_events(rows, users, applications):

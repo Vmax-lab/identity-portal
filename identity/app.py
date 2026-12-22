@@ -39,14 +39,14 @@ MEMBER_ASSETS = frozenset({
 
 
 # What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
-CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录主站。', 'media': '此人的影音账号会被停用。'}
+CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录主站。', 'media': '此人的 Emby 账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
 NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', 'Tail'),
                ('/account', '账号与安全'))
 # One plain line on the gate saying why it is showing. Only the category travels, never details.
 GATE_REASONS = {
-    'signed_out': '已退出门户。其他网站已有的登录不受影响。',
+    'signed_out': '已退出主站。其他网站已有的登录不受影响。',
     'signed_out_all': '已退出全部网站。所有设备、所有浏览器上的登录都已结束。',
     'expired': '登录已失效，请重新登录。',
     'disabled': '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。',
@@ -400,7 +400,7 @@ def create_app(config=None, directory=None):
         if api_path():
             return jsonify(error='没有这个接口。'), error.code
         return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回到入口', '/',
-                       ('个人中心', '/account') if g.get('user') else None)
+                       ('账号与安全', '/account') if g.get('user') else None)
 
     @app.errorhandler(500)
     def unexpected(error):
@@ -472,7 +472,7 @@ def create_app(config=None, directory=None):
         session['csrf'] = secrets.token_urlsafe(24)
         session.permanent = True
         if not app.extensions['publish']():
-            flash('已登录门户，业务平台尚未同步。请稍后查看。')
+            flash('已登录主站，业务平台尚未同步。请稍后查看。')
             if next_path in ('/', '/index.html') and real_name(user):
                 return redirect('/account')
         return redirect(next_path)
@@ -733,7 +733,7 @@ def create_app(config=None, directory=None):
         except DirectoryError:
             # A lost reply does not tell us whether the write committed.
             # Avoid another directory request when rendering the error page.
-            message = '无法确认实名是否已保存。请稍后重新打开个人中心核对，再决定是否提交。'
+            message = '无法确认实名是否已保存。请稍后重新打开账号与安全核对，再决定是否提交。'
             if wants_json:
                 return jsonify(error=message, unknown=True), 503
             return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else with_from('/account', source), can_use=lambda _: False)

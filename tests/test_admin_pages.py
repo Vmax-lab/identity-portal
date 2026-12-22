@@ -91,7 +91,7 @@ class AdminPageTests(unittest.TestCase):
         self.assertIn('已为 Member 3 开通 Emby。', media_page)
         undo = next(b for b in Buttons(media_page).buttons if b['text'] == '撤销')
         self.assertEqual((undo['value'], undo['data-confirm'], undo['data-ok']),
-                         ('inherit', '关闭 Member 3 的 Emby？此人的影音账号会被停用。', '关闭 Emby'))
+                         ('inherit', '关闭 Member 3 的 Emby？此人的 Emby 账号会被停用。', '关闭 Emby'))
         self.assertNotIn('TA ', media_page)
         bad = self.post('/manage/grant', user_pk='3', app_id='amax', action='bogus')
         self.assertEqual(bad.status_code, 400)
@@ -172,7 +172,7 @@ class OperationLogTests(unittest.TestCase):
             'Member 1 · 已关闭 · Member 3 · STARGATE', 'Member 1 · 默认可用 · Member 3 · STARGATE',
             'Member 1 · 开通 · Member 3 · Tail', 'Member 1 · 已关闭 · Member 3 · Tail',
             'Member 2 · 撤销设备接入 · 设备 lab-laptop',
-            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', '影音同步 · 影音账号已同步 · Member 3',
+            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', 'Emby 同步 · Emby 账号已同步 · Member 3',
             'Member 1 · 删除账号 · Former member', 'Member 1 · 更换邀请码 · 注册邀请'])
 
     def test_settings_page_shows_words_and_filters(self):

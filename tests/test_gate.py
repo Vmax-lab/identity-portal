@@ -15,7 +15,7 @@ import test_http_permissions as fixtures
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
 REASON = re.compile(r'<p class="gate-reason" role="status">([^<]*)</p>')
-SIGNED_OUT = '已退出门户。其他网站已有的登录不受影响。'
+SIGNED_OUT = '已退出主站。其他网站已有的登录不受影响。'
 SIGNED_OUT_ALL = '已退出全部网站。所有设备、所有浏览器上的登录都已结束。'
 EXPIRED = '登录已失效，请重新登录。'
 DISABLED = '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。'
