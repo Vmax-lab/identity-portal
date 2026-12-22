@@ -20,9 +20,9 @@ from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_d
 from .projection import epoch, request_refresh, status
 from .store import Store
 from .agents import media_api
-from .administration import install_administration
+from .administration import can_generate_recovery, install_administration
 from .client_login import client_api
-from .network import expire_member_network, install_network
+from .network import expire_member_network, install_network, member_network_summary
 
 
 # Only fixed, non-personalized files may skip the live directory. Adding an
@@ -280,7 +280,11 @@ def create_app(config=None, directory=None):
         return render_template('error.html', title=title, message=message, action=action, href=href, extra=extra,
                                tail=bool(g.get('user')) and request.path.startswith(('/network', '/manage/network')), **context), status
 
-    app.extensions.update(problem=problem, back_path=back_path,
+    def manage_return(default):
+        target = safe_next(request.form.get('next', ''))
+        return target if target.startswith('/manage/members/') else default
+
+    app.extensions.update(problem=problem, back_path=back_path, manage_return=manage_return,
                           retry_path=lambda: safe_next(request.full_path.rstrip('?')))
 
     def unknown_result(status, message):
@@ -446,6 +450,80 @@ def create_app(config=None, directory=None):
         apps = [a for a in directory.applications() if a['id'] == 'network']
         return render_template('manage.html', apps=apps, users=directory.users(), network_only=True)
 
+    def build_member_detail(target, apps, *, network_only, devices):
+        portal = target.get('attributes', {}).get('portal', {})
+        mine = target['pk'] == g.user['pk']
+        editable = not mine and can_change(target)
+        profile = {
+            'id': ident(target), 'pk': target['pk'], 'name': target['name'],
+            'username': target['username'], 'is_active': bool(target.get('is_active')),
+            'mine': mine, 'editable': editable, 'can_change': can_change(target),
+            'privileged': privileged(target),
+        }
+        detail = {'profile': profile}
+        if not network_only:
+            profile['realname'] = real_name(target)
+            profile['role_label'] = role_label(target, owner_only=owner_only)
+            role_editable = bool(g.owner and target.get('is_active') and not is_owner(target) and editable)
+            detail['roles'] = {
+                'label': profile['role_label'],
+                'editable': role_editable,
+                'owner_only': owner_only,
+                'items': [
+                    {'key': 'portal_admin', 'label': '站务管理员', 'active': portal.get('portal_admin') is True,
+                     'paused': owner_only},
+                    {'key': 'network_admin', 'label': '网络管理员', 'active': portal.get('network_admin') is True,
+                     'paused': owner_only},
+                    {'key': 'amax_role', 'label': 'STARGATE 管理员', 'active': portal.get('amax_role') == 'admin',
+                     'paused': False},
+                ],
+            }
+        services = []
+        for application in apps:
+            access = decision(target, application)
+            grant_state = (portal.get('grants') or {}).get(application['id'], {}).get('state')
+            services.append({
+                'id': application['id'], 'name': site_name(application), 'access': access,
+                'grant': grant_state, 'opt_in': application['id'] in OPT_IN,
+                'can_grant': (can_grant(target, application['id'])
+                              and bool(application.get('integrated') or application.get('access_type') == 'devices')
+                              and access['state'] != 'legacy'),
+            })
+        detail['services'] = services
+        if devices is not None:
+            detail['devices'] = devices
+        if not network_only and g.user.get('attributes', {}).get('portal', {}).get('amax_role') == 'admin':
+            amax = next((a for a in apps if a['id'] == 'amax'), None)
+            if amax and amax.get('url'):
+                detail['compute'] = {'url': amax['url'].rstrip('/') + '/#admin/members'}
+        if not network_only and (editable or can_generate_recovery(target)):
+            detail['account'] = {
+                'can_recovery': can_generate_recovery(target),
+                'can_disable': editable and bool(target.get('is_active')),
+                'can_enable': editable and not target.get('is_active'),
+                'can_delete': editable,
+            }
+        return detail
+
+    @app.get('/manage/members/<member_id>')
+    @authenticated
+    def member_detail(member_id):
+        if not (g.manager or g.network_manager):
+            abort(403)
+        target = directory.by_id(member_id)
+        if target is None:
+            abort(404)
+        network_only = not g.manager
+        apps = directory.applications()
+        if network_only:
+            apps = [a for a in apps if a['id'] == 'network']
+        devices = member_network_summary(app, target) if g.network_manager else None
+        detail = build_member_detail(target, apps, network_only=network_only, devices=devices)
+        list_path = '/manage/network/members' if network_only else '/manage'
+        extra = {'member_devices': devices} if devices is not None else {}
+        return render_template('manage.html', apps=apps, users=[target], network_only=network_only,
+                               single_member=True, list_path=list_path, member=detail, **extra)
+
     def grant_notice(target, application, action, previous):
         """Say what changed, with one 撤销 that submits the previous state (the same request, so the same checks)."""
         name, app_id, optional = target['name'], application['id'], application['id'] in OPT_IN
@@ -504,7 +582,7 @@ def create_app(config=None, directory=None):
         revoked = action == 'deny' or (action == 'inherit' and app_id in OPT_IN)
         if notify(revoke_user=ident(target) if revoked else None, revoke_app=app_id if revoked else None):
             flash(grant_notice(target, application, action, previous), 'undo')
-        return redirect('/manage' if g.manager else '/manage/network/members')
+        return redirect(manage_return('/manage' if g.manager else '/manage/network/members'))
 
     @app.post('/manage/account')
     @authenticated
@@ -540,7 +618,7 @@ def create_app(config=None, directory=None):
                 message = '账号状态已更新。'
         if notify(revoke_user=ident(target) if deleting or not enabled else None):
             flash(message)
-        return redirect('/manage')
+        return redirect('/manage' if deleting else manage_return('/manage'))
 
     @app.post('/account/logout-all')
     @authenticated

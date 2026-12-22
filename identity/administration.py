@@ -59,13 +59,14 @@ def describe_events(rows, users, applications):
     return events
 
 
+def can_generate_recovery(target):
+    portal = target.get('attributes', {}).get('portal', {})
+    return bool(g.owner and target.get('is_active') and portal.get('id'))
+
+
 def install_administration(app, authenticated, portal_required, publish, audit):
     directory = app.extensions['directory']
     store = app.extensions['workflow']
-
-    def can_generate_recovery(target):
-        portal = target.get('attributes', {}).get('portal', {})
-        return bool(g.owner and target.get('is_active') and portal.get('id'))
 
     @app.context_processor
     def recovery_helpers():
@@ -144,7 +145,7 @@ def install_administration(app, authenticated, portal_required, publish, audit):
             audit('account.roles', attrs['id'], {key: value})
         if publish():
             flash('已更新这项管理权限，其他角色和服务资格不变。')
-        return redirect('/manage')
+        return redirect(app.extensions['manage_return']('/manage'))
 
     @app.post('/manage/recovery')
     @authenticated
