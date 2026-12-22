@@ -40,9 +40,9 @@
 .gate-spill i{clip-path:polygon(calc(var(--c0) - 2.5px) 0,calc(var(--c0) + 2.5px) 0,calc(var(--c0) + 26px - var(--V) * .72) 100%,calc(var(--c0) - 6px - var(--V) * .72) 100%)}
 .gate-pool{filter:blur(5px);opacity:0;transition:opacity .9s ease}
 .gate-pool i{clip-path:polygon(100vw 0,calc(100vw + var(--w)) 0,calc(100vw + var(--V) + (var(--w) - var(--V)) * 1.8) 100%,calc(100vw + var(--V) - var(--V) * 1.8) 100%)}
-.gate-you{position:absolute;left:calc(var(--w) * -.34);bottom:calc(-20 * var(--u));width:24px;height:72px}
-.gate-you svg{position:relative;display:block;overflow:visible;fill:var(--figure);stroke:var(--rim);stroke-width:.7}
-.gate-you i{position:absolute;left:-14px;top:69px;width:52px;height:118px;clip-path:polygon(38% 0,62% 0,64% 100%,0 100%);background:linear-gradient(180deg,rgb(0 0 0 / .42),transparent);filter:blur(2px)}
+.gate-you{position:absolute;left:calc(var(--w) * -.34);bottom:calc(-20 * var(--u));width:27px;height:74px}
+.gate-you svg{position:relative;display:block;overflow:visible;fill:var(--figure);stroke:var(--rim);stroke-width:1.7;paint-order:stroke}
+.gate-you i{position:absolute;left:-13px;top:71px;width:52px;height:118px;clip-path:polygon(38% 0,62% 0,64% 100%,0 100%);background:linear-gradient(180deg,rgb(0 0 0 / .42),transparent);filter:blur(2px)}
 
 /* 登录 in reach: the door gives a little. Clicked: it opens while the browser is already on its way. */
 .gate:has(#enter:is(:hover,:focus-visible)) .leaf.l,.gate.near .leaf.l{transform:translateX(-9%)}

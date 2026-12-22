@@ -37,7 +37,7 @@ class SiteNavTests(unittest.TestCase):
     def test_the_static_home_copy_matches_the_template(self):
         self.login(2)
         page, home = nav(self.client.get('/account').text), nav((DIST / 'index.html').read_text())
-        self.assertEqual(home, page.replace('class="sites-home" href="/"', 'class="sites-home" href="/" aria-current="page"'))
+        self.assertEqual(home, page.replace('<a class="sites-home" href="/">回主站</a>', ''), 'the home page itself has no way home')
 
     def test_rows_that_cannot_be_entered_lead_to_the_reason(self):
         script = (DIST / 'shell.js').read_text()

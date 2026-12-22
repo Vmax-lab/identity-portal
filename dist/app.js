@@ -14,26 +14,23 @@
     for (const card of grid.children) card.style.setProperty('--V', (middle - card.getBoundingClientRect().left).toFixed(1) + 'px');
     stand(at);
   }
-  // You: the figure stands in the hall and walks to the entry that is hovered or focused.
-  function stand(card) {
+  // The entry someone is looking at is brighter; the others step back. The figure only stands there, for scale.
+  function look(card) {
     at = card && card.isConnected ? card : null;
+    hall.classList.toggle('looking', !!at);
+    for (const item of grid.children) item.classList.toggle('at', item === at);
+  }
+  function stand() {
     const cards = [...grid.children], box = figure.offsetParent;
     if (!box || !cards.length) return;
-    const rect = node => node.getBoundingClientRect(), left = rect(box).left;
-    let x;
-    if (at) x = rect(at).left + at.offsetWidth * .5;
-    else {
-      const i = Math.max(0, Math.ceil(cards.length / 2) - 1), next = cards[i + 1];
-      x = next && rect(next).top === rect(cards[i]).top ? (rect(cards[i]).right + rect(next).left) / 2 : rect(cards[i]).right + 48;
-    }
-    figure.style.setProperty('--fx', (x - left - 12).toFixed(1) + 'px');
-    hall.classList.toggle('looking', !!at);
-    for (const item of cards) item.classList.toggle('at', item === at);
+    const rect = node => node.getBoundingClientRect(), i = Math.max(0, Math.ceil(cards.length / 2) - 1), next = cards[i + 1];
+    const x = next && rect(next).top === rect(cards[i]).top ? (rect(cards[i]).right + rect(next).left) / 2 : rect(cards[i]).right + 48;
+    figure.style.setProperty('--fx', (x - rect(box).left - 13).toFixed(1) + 'px');
   }
-  grid.addEventListener('pointerover', event => { if (event.pointerType === 'mouse') stand(event.target.closest('.door')); });
-  grid.addEventListener('pointerleave', () => stand(grid.querySelector('.door:focus-visible')));
-  grid.addEventListener('focusin', event => stand(event.target.closest('.door')));
-  grid.addEventListener('focusout', () => stand(null));
+  grid.addEventListener('pointerover', event => { if (event.pointerType === 'mouse') look(event.target.closest('.door')); });
+  grid.addEventListener('pointerleave', () => look(grid.querySelector('.door:focus-visible')));
+  grid.addEventListener('focusin', event => look(event.target.closest('.door')));
+  grid.addEventListener('focusout', () => look(null));
   // Going in: the link navigates at once; the hall leans towards that opening for as long as the browser needs.
   grid.addEventListener('click', event => {
     const card = event.target.closest('.door');
@@ -153,17 +150,18 @@
     if (!user) return failed('登录已失效，请重新登录。', true);
     // 没有权限的入口（被关闭、或影音和网络还没开通）不在首页出现，只在账号页说明。所有者的决定。
     const apps = data.apps.filter(app => canEnter(app, user) || !['denied', 'not_granted'].includes(app.access.state));
-    const open = apps.filter(app => canEnter(app, user)).length;
+    const waiting = apps.filter(app => !canEnter(app, user));
     const name = user.name || user.username;
     document.querySelectorAll('input[name=csrf]').forEach(field => { field.value = data.csrf; });
 
     $('#who').textContent = name + '。';
     $('#who').classList.toggle('long', [...name].reduce((n, char) => n + (char.charCodeAt(0) > 255 ? 2 : 1), 0) > 14);
-    $('#status-text').textContent = '通行证有效 · ';
+    $('#status-text').textContent = '';
 
     $('#pass-name').textContent = name;
     $('#pass-handle').textContent = `@${user.username} · ${user.role_label}`;
-    $('#doors-sum').textContent = open === apps.length ? `${open} 个入口可进入` : `${open} 个入口可进入`;
+    // Nothing is said while everything is in order.
+    $('#doors-sum').textContent = !user.realname ? '请先补全实名信息。' : waiting.length > 2 ? `${waiting.length} 个入口暂时进不去，原因写在各自的门下。` : waiting.map(app => `${META[app.id]?.title || app.name}：${app.access.label}`).join('；');
     ident($('#ident'), user.username);
     const rn = user.realname || {}, dialog = $('#realname');
     document.querySelectorAll('[data-rn]').forEach(input => { input.value = rn[input.dataset.rn] || ''; });

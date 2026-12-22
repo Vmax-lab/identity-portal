@@ -13,6 +13,7 @@
 .hero h1{margin:0;font-size:calc(50 * var(--u));line-height:1.26;font-weight:300;letter-spacing:.01em}
 .hero h1 span{display:block;overflow-wrap:anywhere}
 .hero h1 .long{font-size:.7em;line-height:1.5}
+.hero-status:empty{display:none}
 .hero-status{margin:calc(14 * var(--u)) 0 0;color:var(--ink-2);font-size:15px}
 .hero-status a{display:inline-flex;align-items:center;min-height:44px;margin-left:8px;text-decoration:underline;text-underline-offset:4px}
 .left-notice{margin:0 0 12px;padding:8px 14px;border-left:2px solid var(--ink);background:var(--surface);color:var(--ink);font-size:14px;max-width:32em}
@@ -24,7 +25,7 @@
   --xl:calc(var(--V) * var(--T));--xr:calc(var(--w) + (var(--V) - var(--w)) * var(--T));--yt:calc((var(--h) - var(--eye)) * var(--T));--yb:calc(var(--h) - var(--eye) * var(--T))}
 .door::after{content:'';position:absolute;top:100%;left:0;width:calc(100% + 60 * var(--u));height:132px}
 .amax{--w:calc(166 * var(--u));--h:calc(516 * var(--u));--x:0px;--c:#5f9dff}
-.mission{--w:calc(230 * var(--u));--h:calc(292 * var(--u));--x:calc(250 * var(--u));--c:#ffe2b4}
+.mission{--w:calc(230 * var(--u));--h:calc(292 * var(--u));--x:calc(250 * var(--u));--c:#ffe2b4;--g1:48%;--g2:31%}
 .tail{--w:calc(180 * var(--u));--h:calc(330 * var(--u));--x:calc(564 * var(--u));--c:#6fdcba}
 .media{--w:calc(412 * var(--u));--h:calc(196 * var(--u));--x:calc(828 * var(--u));--c:#ffb566}
 .cut{position:absolute;inset:0;overflow:hidden;background:var(--reveal);box-shadow:0 0 0 1px rgb(0 0 0 / .14)}
@@ -35,9 +36,10 @@
 .jr{clip-path:polygon(100% 0,var(--xr) var(--yt),var(--xr) var(--yb),100% 100%);background:linear-gradient(270deg,var(--reveal),color-mix(in srgb,var(--c) 62%,var(--reveal)) max(calc(var(--w) - var(--xr)),1px))}
 .jt{clip-path:polygon(0 0,100% 0,var(--xr) var(--yt),var(--xl) var(--yt));background:linear-gradient(180deg,var(--reveal),color-mix(in srgb,var(--c) 30%,var(--reveal)) max(var(--yt),1px))}
 .jb{clip-path:polygon(0 100%,100% 100%,var(--xr) var(--yb),var(--xl) var(--yb));background:linear-gradient(0deg,color-mix(in srgb,var(--c) 46%,var(--floor)),color-mix(in srgb,var(--c) 90%,#fff) calc(var(--h) - var(--yb)))}
-/* The light each opening throws on the floor fans out from the same eye point. */
+/* The light each opening throws on the floor fans out from the same eye point. It is brightest at the threshold and has
+   dropped by the time it reaches the words, so they keep 4.5:1 at every time of day. */
 .pool{position:absolute;top:100%;left:-100vw;width:200vw;height:calc(236 * var(--u));filter:blur(4px);opacity:var(--spill);pointer-events:none}
-.pool i{--k:1.72;position:absolute;inset:0;clip-path:polygon(100vw 0,calc(100vw + var(--w)) 0,calc(100vw + var(--V) + (var(--w) - var(--V)) * var(--k)) 100%,calc(100vw + var(--V) - var(--V) * var(--k)) 100%);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 90%,#fff),color-mix(in srgb,var(--c) 40%,transparent) 34%,transparent 96%)}
+.pool i{--k:1.72;position:absolute;inset:0;clip-path:polygon(100vw 0,calc(100vw + var(--w)) 0,calc(100vw + var(--V) + (var(--w) - var(--V)) * var(--k)) 100%,calc(100vw + var(--V) - var(--V) * var(--k)) 100%);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 90%,#fff),color-mix(in srgb,var(--c) var(--g1,52%),transparent) 8%,color-mix(in srgb,var(--c) var(--g2,34%),transparent) 32%,transparent 96%)}
 .label{position:absolute;z-index:3;top:calc(100% + 24px);left:0;width:calc(100% + 78 * var(--u));display:flex;flex-direction:column}
 .name{font-size:24px;line-height:1.3;font-weight:500;overflow-wrap:anywhere}
 .sub{font-size:14px;color:var(--ink-2)}
@@ -51,11 +53,17 @@
 .limb{left:50%;top:69%;width:560%;aspect-ratio:1;margin-left:-280%;border-radius:50%;background:radial-gradient(closest-side,#010308 97.4%,#0a2658 98.6%,#76b1ff 99.6%,#eef6ff 100%);box-shadow:0 0 8px 1px #9cc7ff,0 -4px 30px 5px rgb(64 128 255 / .75),0 -20px 120px 34px rgb(30 84 220 / .5)}
 .beam{bottom:30.5%;width:1.5px;height:62%;background:linear-gradient(0deg,#fff,rgb(170 205 255 / .5) 30%,transparent);transform:scaleY(.42);transform-origin:50% 100%;transition:transform 1.1s var(--out)}
 .b1{left:28%}.b2{left:52%;transition-delay:.07s}.b3{left:71%;transition-delay:.14s;height:48%}
-/* mission: daylight on paper, a red sun half behind the sliding screen */
-.mission .world{background:linear-gradient(180deg,#fdf7ea,#f7ead2)}
-.disc{left:36%;top:17%;width:50%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 42% 34%,#e44a30,#cc2c1b 74%)}
-.ridge{left:-10%;right:-10%;bottom:0;height:34%;background:radial-gradient(52% 92% at 74% 100%,rgb(74 78 78 / .4),transparent 100%),radial-gradient(60% 66% at 30% 100%,rgb(74 78 78 / .28),transparent 100%)}
-.shoji{left:0;top:0;width:52%;height:100%;border-right:2px solid #6d5a41;background:linear-gradient(90deg,transparent calc(50% - .5px),rgb(109 90 65 / .55) 0 calc(50% + .5px),transparent 0),repeating-linear-gradient(180deg,transparent 0 calc(16.666% - 1px),rgb(109 90 65 / .55) 0 16.666%),linear-gradient(180deg,rgb(255 248 232 / .9),rgb(250 236 208 / .9));transition:transform .9s var(--slide)}
+/* Mission: the shop curtain is out, which means open. 結 is cut in two by the slit and only reads whole when the halves hang
+   together. Behind it paper, wooden bars, and leaves out in the daylight. */
+.mission .world{background:linear-gradient(180deg,#e9d3a8,#fdf3de 30%,#f8e6c4)}
+.leaves{inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 260' preserveAspectRatio='xMaxYMid slice'%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='2.6'/%3E%3C/filter%3E%3Cg filter='url(%23b)' fill='%235b513f' opacity='.42'%3E%3Cpath d='M196 128C150 146 96 150 34 210' fill='none' stroke='%235b513f' stroke-width='3'/%3E%3Cpath d='M150 142C132 170 120 196 116 232' fill='none' stroke='%235b513f' stroke-width='2.4'/%3E%3Cpath transform='translate(178 134) rotate(120)' d='M0 0C12 -6 28 -6 40 0 28 4 12 4 0 0z'/%3E%3Cpath transform='translate(160 138) rotate(210)' d='M0 0C14 -7 32 -7 46 0 32 5 14 5 0 0z'/%3E%3Cpath transform='translate(140 146) rotate(95)' d='M0 0C13 -7 31 -7 44 0 31 5 13 5 0 0z'/%3E%3Cpath transform='translate(120 150) rotate(200)' d='M0 0C14 -7 34 -7 48 0 34 5 14 5 0 0z'/%3E%3Cpath transform='translate(104 156) rotate(120)' d='M0 0C13 -6 29 -6 42 0 29 4 13 4 0 0z'/%3E%3Cpath transform='translate(84 170) rotate(215)' d='M0 0C13 -7 31 -7 44 0 31 5 13 5 0 0z'/%3E%3Cpath transform='translate(70 180) rotate(100)' d='M0 0C12 -6 28 -6 40 0 28 4 12 4 0 0z'/%3E%3Cpath transform='translate(50 196) rotate(190)' d='M0 0C11 -6 27 -6 38 0 27 4 11 4 0 0z'/%3E%3Cpath transform='translate(134 176) rotate(60)' d='M0 0C11 -6 27 -6 38 0 27 4 11 4 0 0z'/%3E%3Cpath transform='translate(126 196) rotate(150)' d='M0 0C13 -6 29 -6 42 0 29 4 13 4 0 0z'/%3E%3Cpath transform='translate(120 214) rotate(70)' d='M0 0C11 -6 25 -6 36 0 25 4 11 4 0 0z'/%3E%3Cpath transform='translate(118 228) rotate(130)' d='M0 0C10 -5 24 -5 34 0 24 4 10 4 0 0z'/%3E%3Cpath transform='translate(36 208) rotate(140)' d='M0 0C11 -6 25 -6 36 0 25 4 11 4 0 0z'/%3E%3C/g%3E%3C/svg%3E") 100% 50%/cover}
+.shoji{inset:0;background:linear-gradient(90deg,transparent calc(33.33% - .5px),rgb(109 90 65 / .5) 0 calc(33.33% + .5px),transparent 0 calc(66.66% - .5px),rgb(109 90 65 / .5) 0 calc(66.66% + .5px),transparent 0),repeating-linear-gradient(180deg,transparent 0 calc(16.666% - 1px),rgb(109 90 65 / .5) 0 16.666%)}
+.noren{position:absolute;left:0;right:0;top:7%;height:43%;display:flex;gap:1.5px;padding:0 1.5%;filter:drop-shadow(0 calc(5 * var(--u)) calc(5 * var(--u)) rgb(70 30 10 / .38))}
+.noren::before{content:'';position:absolute;left:0;right:0;top:calc(-3 * var(--u));height:calc(4 * var(--u));background:linear-gradient(#8a6a45,#4b3420)}
+.noren i{position:relative;flex:1;height:100%;transform-origin:50% 0;background:linear-gradient(90deg,rgb(60 6 0 / .3),transparent 22% 62%,rgb(255 190 150 / .2) 78%,rgb(60 6 0 / .22)),linear-gradient(180deg,#c33620,#d5442b 60%,#bf3019);transition:transform 1.1s var(--out)}
+.noren i:nth-child(1){height:98%}.noren i:nth-child(3){height:101%}.noren i:nth-child(4){height:97%}
+.noren i:is(:nth-child(2),:nth-child(3))::after{content:'';position:absolute;inset:16% 0 18%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 100'%3E%3Cg fill='none' stroke='%23FFF1DA' stroke-width='6.4' stroke-linecap='square'%3E%3Cpath d='M27 9 14 26 30 30'/%3E%3Cpath d='M39 22 12 49 41 46'/%3E%3Cpath d='m34 38 8 13'/%3E%3Cpath d='M27 49v43'/%3E%3Cpath d='m15 63-5 19M38 63l5 17'/%3E%3C/g%3E%3C/svg%3E") 78% 50%/auto 100% no-repeat}
+.noren i:nth-child(3)::after{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 100'%3E%3Cg fill='none' stroke='%23FFF1DA' stroke-width='6.4' stroke-linecap='square'%3E%3Cpath d='M6 25h38M25 9v38M10 47h30'/%3E%3Cpath d='M11 62h28v28H11z' stroke-linejoin='miter'/%3E%3C/g%3E%3C/svg%3E") 22% 50%/auto 100% no-repeat}
 /* Tail: a private passage, frame after frame, with a lamp at the far end */
 .tail .world{background:#0b2a24}
 .fr{left:50%;top:58%;width:100%;height:100%;border:var(--fb,calc(9 * var(--u))) solid;transform:translate(-50%,-58%) scale(var(--s));opacity:.62;transition:opacity .4s ease}
@@ -65,7 +73,7 @@
 .media .world{background:linear-gradient(180deg,#170c05,#241307)}
 .scr{left:13%;top:15%;width:74%;height:56%;background:radial-gradient(circle calc(20 * var(--s1,var(--u))) at 68% 44%,#fff6e2 0 96%,transparent),linear-gradient(180deg,#ffe2b2 0,#f6a95c 58%,#8a4a22 59%,#4c2612);box-shadow:0 0 calc(54 * var(--u)) calc(9 * var(--u)) rgb(255 170 88 / .5)}
 .cone{left:0;top:0;width:100%;height:100%;clip-path:polygon(50% 100%,13% 15%,87% 15%);background:linear-gradient(0deg,rgb(255 220 170 / .34),rgb(255 210 150 / .05));opacity:.5;transition:opacity .6s ease}
-.seats{left:0;right:0;bottom:-3%;height:21%;background:radial-gradient(50% 100% at 50% 100%,#070302 96%,transparent) 0 0/calc(27 * var(--u)) 100%}
+.seats{left:-1%;right:-1%;bottom:-2%;height:32%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 412 64' preserveAspectRatio='xMidYMax slice'%3E%3Cg transform='translate(40 40.9) rotate(-2) scale(0.74)' fill='%238a5024' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(40 42) rotate(-2) scale(0.74)' fill='%23170b05' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(93 43.9) rotate(3) scale(0.72)' fill='%238a5024' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(93 45) rotate(3) scale(0.72)' fill='%23170b05' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(203 41.9) rotate(0) scale(0.76)' fill='%238a5024' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(203 43) rotate(0) scale(0.76)' fill='%23170b05' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(263 44.9) rotate(-3) scale(0.7)' fill='%238a5024' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(263 46) rotate(-3) scale(0.7)' fill='%23170b05' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(350 42.9) rotate(2) scale(0.74)' fill='%238a5024' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Ccircle cx='1.6' cy='-28' r='3.2'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(350 44) rotate(2) scale(0.74)' fill='%23170b05' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Ccircle cx='1.6' cy='-28' r='3.2'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(15 58.9) rotate(3) scale(1)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(15 60) rotate(3) scale(1)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(67 61.9) rotate(-2) scale(1.05)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(67 63) rotate(-2) scale(1.05)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(121 56.9) rotate(2) scale(0.98)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(121 58) rotate(2) scale(0.98)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(162 59.9) rotate(-4) scale(1.06)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Ccircle cx='1.6' cy='-28' r='3.2'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(162 61) rotate(-4) scale(1.06)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Ccircle cx='1.6' cy='-28' r='3.2'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(232 57.9) rotate(1) scale(1.03)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(232 59) rotate(1) scale(1.03)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(301 62.9) rotate(4) scale(1.08)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(301 64) rotate(4) scale(1.08)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cellipse cx='.4' cy='-20' rx='7.2' ry='8'/%3E%3Cpath d='M-7-19C-8-10-7-8-5-6H6C8-9 8-12 7.4-19z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(327 58.9) rotate(-5) scale(0.98)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(327 60) rotate(-5) scale(0.98)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-6.6-21C-7-29 6-31 7-21z'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(395 59.9) rotate(2) scale(1.05)' fill='%23d98a44' opacity='0.5'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3Cg transform='translate(395 61) rotate(2) scale(1.05)' fill='%23080403' opacity='1'%3E%3Cellipse cy='-19' rx='6.1' ry='7.6'/%3E%3Cpath d='M-3-14C-3-8-5-7.5-9-5.6-15-3.5-17.5 1-18 12V44H18V12C17.5 0 14.5-4 9-5.8 5-7.2 3-8 3-14z'/%3E%3C/g%3E%3C/svg%3E") 50% 100%/cover no-repeat}
 
 /* Any other entry: a small door further out on the floor */
 .more-sec{position:relative;z-index:3;margin-top:calc(var(--fl) - 72px + 148px);padding-bottom:8px}
@@ -83,19 +91,25 @@
 .door[data-state=unavailable] .slab{background:repeating-linear-gradient(135deg,var(--joint) 0 2px,transparent 2px 9px),var(--wall-lo)}
 .door:is([data-state=provisioning],[data-state=needs_profile]) .slab{background:linear-gradient(90deg,transparent calc(50% - 1px),var(--c) 0 calc(50% + 1px),transparent 0),radial-gradient(40% 70% at 50% 60%,color-mix(in srgb,var(--c) 26%,transparent),transparent),var(--wall-lo)}
 
-/* Looking at one opening: it does its one small thing and the others step back. */
-.cut::after{content:'';position:absolute;inset:0;background:#000;opacity:0;transition:opacity .45s ease}
-.looking .door:not(.at) .cut::after{opacity:.34}
+/* Looking at one opening: its light reaches further across the floor and the others step back. Inside, one small thing
+   answers. Nobody walks and nothing repeats. */
+.cut::after{content:'';position:absolute;inset:0;background:#000;opacity:0;transition:opacity .4s ease}
+.looking .door:not(.at) .cut::after{opacity:.3}
+.pool{transition:opacity .4s ease}
+.pool i{transform:scaleY(.86);transform-origin:50% 0;transition:transform .6s var(--out)}
+.at .pool{opacity:calc(var(--spill) * 1.18)}
+.at .pool i{transform:none}
+.looking .door:not(.at) .pool{opacity:calc(var(--spill) * .5)}
 .at .go{transform:translateX(5px)}
-.at .beam{transform:none}
-.at .shoji{transform:translateX(-86%)}
-.at .fr{opacity:1}.at .f2{transition-delay:.06s}.at .f3{transition-delay:.12s}.at .f4{transition-delay:.18s}.at .f5{transition-delay:.24s}
-.at .cone{opacity:1}
+.at .beam{transform:scaleY(.72)}
+.at .noren i{transform:skewX(1.4deg)}.at .noren i:nth-child(n+3){transform:skewX(-1.4deg)}
+.at .fr{opacity:.86}
+.at .cone{opacity:.85}
 
 /* You */
-.figure{position:absolute;z-index:4;left:0;bottom:calc(-13 * var(--u));width:24px;height:72px;transform:translateX(var(--fx,calc(510 * var(--u))));transition:transform 1s var(--out);pointer-events:none}
-.figure svg{position:relative;display:block;overflow:visible;fill:var(--figure);stroke:var(--rim);stroke-width:.7;transform:scale(calc(var(--k2,1)));transform-origin:50% 100%}
-.figure i{position:absolute;left:-14px;top:69px;width:52px;height:132px;clip-path:polygon(38% 0,62% 0,100% 100%,0 100%);background:linear-gradient(180deg,rgb(0 0 0 / .5),transparent);filter:blur(2px)}
+.figure{position:absolute;z-index:4;left:0;bottom:calc(-13 * var(--u));width:27px;height:74px;transform:translateX(var(--fx,calc(510 * var(--u))));pointer-events:none}
+.figure svg{position:relative;display:block;overflow:visible;fill:var(--figure);stroke:var(--rim);stroke-width:1.7;paint-order:stroke;transform:scale(var(--k2,1));transform-origin:50% 100%}
+.figure i{position:absolute;left:-13px;top:71px;width:54px;height:128px;clip-path:polygon(36% 0,62% 0,100% 100%,2% 100%);background:linear-gradient(180deg,rgb(0 0 0 / .5),transparent);filter:blur(2px)}
 
 /* Pass: a card resting in a niche above the wide screen */
 .pass-stage{position:absolute;z-index:3;right:var(--m);top:calc(104 * var(--u));width:calc(max(388px,412 * var(--u)));padding:16px 18px 0;height:246px;perspective:1400px;background:linear-gradient(180deg,rgb(0 0 0 / .36),rgb(0 0 0 / .1) 70%),var(--wall-lo);box-shadow:inset 0 10px 22px -8px rgb(0 0 0 / .45),inset 0 -9px 0 var(--wall-hi),0 1px 0 var(--joint-hi)}
@@ -132,7 +146,7 @@ a.back-row:hover,button.back-row:hover{text-decoration:underline;text-underline-
 .back-rn button{flex:none;min-height:44px;padding:0 14px;border-radius:3px;border:0;background:var(--ink);color:var(--on-ink);font-size:13px}
 .back-form .rn-err{flex-basis:100%;margin-top:4px}
 
-.home-foot{margin-top:auto;padding-top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;font-size:13px;color:var(--ink-2)}
+.home-foot{margin-top:auto;padding-top:20px;font-size:13px;color:var(--ink-2)}
 
 /* First visit: the lights come on, left to right. Everything can be clicked from the start. */
 .lighting .world,.lighting .pool{animation:lit .7s ease both}
@@ -180,6 +194,7 @@ a.back-row:hover,button.back-row:hover{text-decoration:underline;text-underline-
   .hall .topbar-in{padding:0 16px 0 20px}
   .home-main{gap:0;padding-bottom:20px}
   .hall .hero,.hall[data-lead=tall] .hero,.hall:not([data-lead]) .hero{position:static;max-width:none}
+  .hero{padding-top:10px}
   .hero h1{font-size:30px;line-height:1.3}
   .hero h1 span{display:inline}
   .hero h1 .long{display:block;font-size:.8em}
@@ -189,8 +204,8 @@ a.back-row:hover,button.back-row:hover{text-decoration:underline;text-underline-
   .doors .door{margin-top:var(--up);margin-bottom:94px}
   .amax{--w:66px;--h:176px;--up:0px}.mission{--w:112px;--h:132px;--up:44px}.tail{--w:78px;--h:138px;--up:20px}.media{--w:100%;--h:78px;--up:80px}  .media{--w:calc((100vw - 56px) / 2)}
   .door::after{width:calc((100vw - 56px) / 2);height:88px}
-  .pool{height:92px}
-  .tail{--fb:4px}.media{--s1:.42px}.seats{background-size:14px 100%}.lamp{box-shadow:0 0 16px 4px rgb(120 240 204 / .4)}
+  .pool{height:92px}.pool i{--g1:42%;--g2:24%}.mission .pool i{--g1:17%;--g2:7%}
+  .tail{--fb:4px}.media{--s1:.42px}
   .label{top:calc(100% + 10px);width:calc((100vw - 56px) / 2)}
   .name{font-size:19px;line-height:1.35}
   .sub{font-size:13px;line-height:1.5}
@@ -205,7 +220,6 @@ a.back-row:hover,button.back-row:hover{text-decoration:underline;text-underline-
   .back-rn input{padding:0 8px;font-size:13px}
   .back-rn label:first-child{flex-basis:44px}
   .back-form{padding-bottom:4px}
-  .foot-key{display:none}
 }
 @media (max-width:380px){.topbar .top-unknown{display:none}}
 @media (prefers-reduced-motion:reduce){
