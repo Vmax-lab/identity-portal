@@ -314,7 +314,7 @@ def create_app(config=None, directory=None):
 
     def manage_return(default):
         target = safe_next(request.form.get('next', ''))
-        return target if target.startswith('/manage/members/') else default
+        return target if re.fullmatch(r'/manage/members/[^/?#]+', target) else default
 
     def referer_back_source(prefixes=('/account', '/network')):
         ref = urlsplit(request.referrer or '')
