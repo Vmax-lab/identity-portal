@@ -346,7 +346,7 @@ def create_app(config=None, directory=None):
     def unknown_result(status, message):
         # A write that failed part-way: say plainly that the outcome is unknown and send the visitor to check first.
         # The menu must not ask the directory again while drawing this page.
-        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回到入口', '/'), can_use=lambda _: False)
+        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回主站', '/'), can_use=lambda _: False)
 
     @app.errorhandler(DirectoryError)
     def directory_error(error):
@@ -363,7 +363,7 @@ def create_app(config=None, directory=None):
         g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         if request.method != 'GET':
             return unknown_result(503, unknown)
-        return problem(503, '账号服务暂时连不上', public_message(error), '重试', g.retry, ('回到入口', '/'), can_use=lambda _: False)
+        return problem(503, '暂时无法确认账号状态', public_message(error), '重试', g.retry, ('回主站', '/'), can_use=lambda _: False)
 
     @app.errorhandler(ValueError)
     def input_error(error):
@@ -391,15 +391,15 @@ def create_app(config=None, directory=None):
             # Refused before anything ran: the form outlived its session or came from another page.
             return problem(403, '页面已过期', '这个页面放得太久，刚才的提交没有生效。请刷新页面后再试一次。', '刷新页面', back_path())
         if g.get('user'):
-            return problem(403, '当前账号没有这项权限', '需要的话，请联系团队管理员开通。', '查看我的平台', '/account', ('回到入口', '/'))
-        return problem(403, '当前账号没有这项权限', '请登录有权限的账号后再试。', '回到入口', '/')
+            return problem(403, '当前账号没有这项权限', '需要的话，请联系团队管理员开通。', '查看服务状态', '/account', ('回主站', '/'))
+        return problem(403, '当前账号没有这项权限', '请登录有权限的账号后再试。', '回主站', '/')
 
     @app.errorhandler(404)
     @app.errorhandler(405)
     def not_found(error):
         if api_path():
             return jsonify(error='没有这个接口。'), error.code
-        return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回到入口', '/',
+        return problem(error.code, '没有这个页面', '地址可能写错了，或者这个页面已经不在了。', '回主站', '/',
                        ('账号与安全', '/account') if g.get('user') else None)
 
     @app.errorhandler(500)
@@ -410,7 +410,7 @@ def create_app(config=None, directory=None):
         if request.method != 'GET':
             return unknown_result(500, '服务器处理时出错了，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
         return problem(500, '页面出了意外', '服务器处理这个页面时出错了。可以重试；一直这样请联系团队管理员。', '重试',
-                       safe_next(request.full_path.rstrip('?')), ('回到入口', '/'), can_use=lambda _: False)
+                       safe_next(request.full_path.rstrip('?')), ('回主站', '/'), can_use=lambda _: False)
 
     @app.get('/')
     def home():
@@ -454,7 +454,7 @@ def create_app(config=None, directory=None):
             # A stale, replayed or expired callback (refresh, back button, a release switch) should not
             # end in a 500. Start one fresh login; the identity session usually returns straight away.
             if session.pop('login_retry', False):
-                return problem(400, '登录没有完成', '登录页面放得太久或被刷新过。请重新点一次登录。', '重新登录',
+                return problem(400, '需要重新登录', '登录页面放得太久或被刷新过，这次没有登录成功。', '重新登录',
                                url_for('login', next=session.get('after_login', '/')))
             session['login_retry'] = True
             return redirect(url_for('login', next=session.get('after_login', '/')))
@@ -722,7 +722,7 @@ def create_app(config=None, directory=None):
             if wants_json:
                 return jsonify(errors=errors), 400
             if home:
-                return problem(400, '实名没有保存', next(iter(errors.values())), '回到入口重新填写', '/')
+                return problem(400, '实名没有保存', next(iter(errors.values())), '回主站重新填写', '/')
             typed = {key: request.form.get(field, '') for key, field in (('cohort', 'cohort'), ('advisor', 'advisor'), ('name', 'real_name'))}
             apps = directory.applications()
             return render_template('account.html', apps=apps, rn_typed=typed, rn_errors=errors, **back_context(source, apps)), 400

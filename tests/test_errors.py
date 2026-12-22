@@ -41,13 +41,13 @@ class ErrorPageTests(unittest.TestCase):
     def test_each_category_has_its_own_title_and_next_step(self):
         self.login(2)
         page = self.client.get('/manage')
-        self.assertEqual((page.status_code,) + card(page), (403, '当前账号没有这项权限', '查看我的平台', '/account'))
-        self.assertIn('href="/">回到入口</a>', page.text)
+        self.assertEqual((page.status_code,) + card(page), (403, '当前账号没有这项权限', '查看服务状态', '/account'))
+        self.assertIn('href="/">回主站</a>', page.text)
         page = self.client.get('/no-such-page')
-        self.assertEqual((page.status_code,) + card(page), (404, '没有这个页面', '回到入口', '/'))
+        self.assertEqual((page.status_code,) + card(page), (404, '没有这个页面', '回主站', '/'))
         # A form address opened in the browser (POST-only) lands on the same card.
         page = self.client.get('/account/profile')
-        self.assertEqual((page.status_code,) + card(page), (404, '没有这个页面', '回到入口', '/'))
+        self.assertEqual((page.status_code,) + card(page), (404, '没有这个页面', '回主站', '/'))
         self.assertIn('href="/account">账号与安全</a>', page.text)
         # Refused before anything ran: the page says the submission did not take effect.
         page = self.client.post('/account/profile', data={'csrf': 'old', 'cohort': '23'}, headers={'Referer': 'http://localhost/account'})
@@ -65,7 +65,7 @@ class ErrorPageTests(unittest.TestCase):
         def unavailable(pk): raise DirectoryError('账号服务暂时无法连接，请稍后重试。', 503)
         self.directory.user = unavailable
         page = self.client.get('/account')
-        self.assertEqual((page.status_code,) + card(page), (503, '账号服务暂时连不上', '重试', '/account'))
+        self.assertEqual((page.status_code,) + card(page), (503, '暂时无法确认账号状态', '重试', '/account'))
         self.directory.user = original
         def lost(*args, **kwargs): raise DirectoryError('账号服务暂时无法连接，请稍后重试。')
         # The directory is fully down by now: the card must still draw without asking it again.
@@ -188,7 +188,7 @@ class RealNameFormTests(unittest.TestCase):
         self.assertIn('无法确认实名是否已保存', response.json['error'])
         # Without the script the home form still lands on a plain card with a way back.
         page = self.post('/account/profile', next='/', cohort='3', advisor='甲丙', real_name='李四')
-        self.assertEqual((page.status_code,) + card(page), (400, '实名没有保存', '回到入口重新填写', '/'))
+        self.assertEqual((page.status_code,) + card(page), (400, '实名没有保存', '回主站重新填写', '/'))
 
     def test_real_name_saved_from_home_is_confirmed_there_once(self):
         del self.directory.members[2]['attributes']['portal']['realname']
