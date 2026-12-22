@@ -51,7 +51,7 @@ a{color:inherit;text-decoration:none}
 button,input,textarea,select{font:inherit;color:inherit}
 button,a,summary{touch-action:manipulation}
 button,summary{cursor:pointer}
-kbd{font-family:var(--mono);font-size:12px;padding:3px 6px;border-radius:3px;background:none;border:1px solid rgb(var(--ink-rgb) / .28);color:inherit;line-height:1.2}
+kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;padding:3px 6px;border-radius:3px;background:none;border:1px solid rgb(var(--ink-rgb) / .28);color:inherit;line-height:1.2}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 [hidden]{display:none!important}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
