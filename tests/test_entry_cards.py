@@ -1,5 +1,5 @@
 """Entry cards: an entry that can't be entered says why with its own mark, keeps readable words and drops the arrow;
-phones get compact cards and a summary line; the pass's back has labelled fields; 「修改密码」 goes straight to the
+phones see all four openings at once and every width has the summary line; the pass's back has labelled fields; 「修改密码」 goes straight to the
 identity service and back; the account page tells a member whom to ask about a blocked entry, while home and ⌘K keep
 hiding it (owner decision)."""
 from pathlib import Path
@@ -26,8 +26,14 @@ def rules(css, media=None):
     return {selector.strip(): body.strip() for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css)}
 
 
-def tokens(css):
-    return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(':root'):css.index('}', css.index(':root'))]))
+TIMES = ('day', 'dawn', 'dusk', 'night')
+
+
+def tokens(css, time='day'):
+    """The colours of one time of day: the defaults (day), with that theme's own values on top."""
+    def block(start):
+        return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(start):css.index('}', css.index(start))]))
+    return {**block(':root'), **(block(f'[data-time={time}]{{') if time != 'day' else {})}
 
 
 def luminance(color):
@@ -62,32 +68,35 @@ class EntryCardTests(unittest.TestCase):
         self.assertIn("card.dataset.state = ok ? 'open' : app.access.state;", self.script)
         self.assertIn("stateLine(meta, app.access.state, app.access.label || '未开通');", self.script)
         self.assertIn("mark.setAttribute('aria-hidden', 'true');", self.script)
-        # Only the illustration fades: nothing dims the whole card, its label or its words.
+        # A closed door has no light in it or on the floor. Nothing dims the label or its words.
         home = rules(self.css)
         self.assertNotIn('.door.off', home)
-        self.assertIn('opacity:.4', home['.door.off .stage'])
+        self.assertIn('display:none', home['.door.off .world,.door.off .pool,.door.off .go'])
+        self.assertEqual(home['.door.off .slab'], 'display:block')
+        self.assertIn('repeating-linear-gradient', home['.door[data-state=unavailable] .slab'])
         for selector, body in home.items():
-            if '.off' in selector and 'opacity' in body:
-                self.assertRegex(selector, r'\.stage$', selector)
+            self.assertFalse('.off' in selector and 'opacity' in body, selector)
 
     def test_cards_that_cannot_be_entered_have_no_arrow(self):
-        self.assertIn('display:none', rules(self.css)['.door.off .burst,.door.off .go'])
+        self.assertIn('display:none', rules(self.css)['.door.off .world,.door.off .pool,.door.off .go'])
         self.directory.members[3]['attributes']['portal']['grants'] = {'media': {'state': 'allow', 'revision': 'g1'}}
         self.login(3)
         page = self.client.get('/account')
         rows = dict(re.findall(r'<article class="svc-row" id="(\w+)">(.*?)</article>', page.text, re.S))
         self.assertIn('正在开通', rows['media'])
-        self.assertNotIn('↗', rows['media'])
-        self.assertIn('进入 ↗', rows['amax'])
+        self.assertNotIn('>进入</a>', rows['media'])
+        self.assertNotIn('在新标签页打开', rows['media'])
+        self.assertIn('>进入</a>', rows['amax'])
 
-    def test_phones_get_compact_cards_with_their_skin_and_a_summary_line(self):
-        phone = rules(self.css, '(max-width:640px)')
-        height = int(re.search(r'height:(\d+)px', phone['.door']).group(1))
-        self.assertTrue(112 <= height <= 128, height)
-        self.assertEqual(phone['.door .stage'], 'display:none')
-        self.assertFalse([s for s in phone if '.skin' in s], 'phones must keep the card skin')
-        self.assertEqual(phone['.doors-sum'], 'display:inline')
-        self.assertEqual(rules(self.css)['.doors-sum'], 'display:none')
+    def test_phones_show_all_four_openings_and_the_summary_line_at_every_width(self):
+        phone, phone_css = rules(self.css, '(max-width:640px)'), self.css[self.css.index('@media (max-width:640px)'):]
+        self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))', phone['.doors'])
+        below = int(re.search(r'margin-bottom:(\d+)px', phone['.doors .door']).group(1))
+        rows = [max(int(v) for v in re.findall(r'--h:(\d+)px', phone_css[phone_css.index(a + '{'):phone_css.index('}', phone_css.index(b + '{'))])) for a, b in (('.amax', '.mission'), ('.tail', '.media'))]
+        ups = [int(re.search(re.escape(name) + r'\{[^}]*--up:(\d+)px', phone_css).group(1)) for name in ('.amax', '.tail')]
+        # Header and greeting (142), both rows of openings and the words under them (72) fit a 667 px screen.
+        self.assertLessEqual(142 + sum(rows) + sum(ups) + below + 72, 667)
+        self.assertNotIn('.doors-sum', rules(self.css) | phone, 'the summary line is not hidden anywhere')
         self.assertIn('<span class="doors-sum" id="doors-sum"></span>', self.home)
         self.assertIn("$('#doors-sum').textContent = ", self.script)
 
@@ -96,11 +105,9 @@ class EntryCardTests(unittest.TestCase):
         for label, name in (('届', 'cohort'), ('导师', 'advisor'), ('姓名', 'real_name')):
             self.assertRegex(back, f'<label>{label}<input name="{name}"[^>]*></label>')
         self.assertNotIn('placeholder=', back)
-        for media in (None, '(max-width:640px)'):
-            for selector in ('.back-rn input', '.back-rn button'):
-                body = rules(self.css, media).get(selector)
-                if body:
-                    self.assertIn('min-height:44px', body, (media, selector))
+        for selector in ('.back-rn input', '.back-rn button'):
+            self.assertIn('min-height:44px', rules(self.css)[selector], selector)
+            self.assertNotIn('height', rules(self.css, '(max-width:640px)').get(selector, ''), selector)
 
     def test_change_password_goes_straight_to_the_identity_service_and_back(self):
         self.login(2)
@@ -114,7 +121,7 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual(parse_qs(target.query), {'next': [back]}, path)
         self.assertIn('<a class="back-row" href="/account/password?next=/">修改密码', self.home)
         self.assertIn("label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname)", self.shell)
-        self.assertIn('<a class="row-link" href="/account/password">修改密码', self.client.get('/account').text)
+        self.assertIn('<a class="button" href="/account/password">修改密码', self.client.get('/account').text)
 
     def test_account_page_names_whom_to_ask_about_a_blocked_entry(self):
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
@@ -123,11 +130,11 @@ class EntryCardTests(unittest.TestCase):
         rows = dict(re.findall(r'<article class="svc-row" id="(\w+)">(.*?)</article>', page.text, re.S))
         self.assertIn('data-state="denied"', rows['amax'])
         self.assertIn('管理员已拒绝访问', rows['amax'])
-        self.assertIn('管理员拦下了这个入口，首页和 ⌘K 不显示它。要使用，请联系团队管理员。', rows['amax'])
+        self.assertIn('此账号暂不能使用 STARGATE。要使用，请联系站务管理员。', rows['amax'])
         # Network is not on unified accounts yet: its existing ways in still work, so that note stays and gains the contact.
-        self.assertIn('现有接入方式继续保留，统一账号接入尚未完成。要使用，请联系团队管理员。', rows['network'])
+        self.assertIn('现有接入方式继续保留，统一账号接入尚未完成。要使用，请联系网络管理员。', rows['network'])
         self.assertNotIn('单独开通', rows['network'])
-        self.assertIn('这个入口需要单独开通，开通前首页和 ⌘K 不显示它。要使用，请联系团队管理员。', rows['media'])
+        self.assertIn('尚未开通 Emby，需要单独开通。要使用，请联系站务管理员。', rows['media'])
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
         # Owner decision: blocked and not-yet-granted entries stay off home and ⌘K; only the account page explains.
@@ -140,21 +147,23 @@ class EntryCardTests(unittest.TestCase):
         self.assertEqual((amax['access']['allowed'], amax['access']['state']), (False, 'denied'))
 
     def test_greys_used_for_words_meet_aa(self):
-        base, gate = tokens(self.shared), tokens((DIST / 'gate.css').read_text())
-        tail = tokens((DIST / 'tail.css').read_text())
-        self.assertGreaterEqual(contrast(base['muted-2'], base['bg']), 4.5)
-        self.assertGreaterEqual(contrast(gate['muted-2'], gate['bg']), 4.5)
-        for background in ('bg', 'panel', 'paper'):
-            self.assertGreaterEqual(contrast(tail['faint'], tail[background]), 4.5, background)
+        hall = tokens((DIST / 'tail.css').read_text())
+        # Every time of day: quiet words on a page or a card, and the words that stand on the wall and on the floor.
+        for time in TIMES:
+            base = tokens(self.shared, time)
+            for words, ground in (('ink', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
+                                  ('danger', 'surface'), ('danger-ink', 'danger-bg'), ('ok-ink', 'ok-bg'), ('ok', 'surface'), ('on-ink', 'danger'),
+                                  ('ink-2', 'wall'), ('ink-2', 'wall-lo'), ('ink-2', 'floor'), ('ink-2', 'floor-lo')):
+                self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (time, words, ground))
+        # Tail's corridor keeps its own green at every time of day.
+        for words in ('hall-ink', 'hall-mute'):
+            for ground in ('hall', 'hall-hi', 'hall-lo'):
+                self.assertGreaterEqual(contrast(hall[words], hall[ground]), 4.5, (words, ground))
         # --faint stays for lines and dots only: no rule on the portal pages writes words in it.
-        for name in ('styles.css', 'home.css', 'gate.css', 'account.css'):
+        for name in ('styles.css', 'home.css', 'gate.css', 'account.css', 'tail.css'):
             for selector, body in rules((DIST / name).read_text()).items():
                 if 'color:var(--faint)' in body.replace(' ', ''):
                     self.fail(f'{name}: {selector} writes text in --faint')
-        # Card words on every skin, at full strength now that the card no longer fades.
-        for meta, skin in (('muted-2', 'surface'), ('amax-meta', 'amax-bg'), ('mi-sub', 'mi-bg'), ('tl-sub', 'tl-bg'),
-                           ('md-meta', 'md-bg'), ('muted', 'surface'), ('amax-sub', 'amax-bg'), ('md-sub', 'md-bg')):
-            self.assertGreaterEqual(contrast(base[meta], base[skin]), 4.5, (meta, skin))
 
 
 if __name__ == '__main__':

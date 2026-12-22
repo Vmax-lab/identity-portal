@@ -235,7 +235,7 @@ class NetworkTests(unittest.TestCase):
                 me = self.client.get('/api/me').json['user']
                 self.assertEqual((me['manager'],me['network_manager'],me['role_label']), (portal,network,label))
                 account = self.client.get('/account').text
-                self.assertIn('<span>身份</span><span>'+label+'</span>', account)
+                self.assertIn('<dt>身份</dt><dd>'+label+'</dd>', account)
                 self.assertEqual('href="/manage/network"' in account, network)
                 self.assertEqual('href="/manage"' in account, portal)
                 self.assertEqual(self.client.get('/network').status_code, 403)

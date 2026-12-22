@@ -1,9 +1,8 @@
 {% extends 'tail-base.html' %}{% block title %}设备接入码{% endblock %}
-{% block nav %}<a class="back" href="{{ network_path }}">← 设备列表</a><span class="rule" aria-hidden="true"></span><span class="badge">TAIL</span><span class="here">{{ '签发接入码' if manager else '接入新设备' }}</span>{% endblock %}
-{% block content %}<div class="add"><section class="steps"><h1>接入码已生成</h1>
+{% block content %}<a class="back-to" href="{{ network_path }}">返回设备列表</a><div class="add"><section class="steps"><h1>接入码已生成</h1>
 <div class="step"><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 1 步，已完成</span></span><div class="step-b"><h2>选好设备：{{ {"win": "Windows", "mobile": "手机 / 平板"}.get(os, "Linux / macOS") }}</h2></div></div>
 <div class="step"><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 2 步，已完成</span></span><div class="step-b"><h2>生成接入码</h2><p>一小时内有效，到 <time datetime="{{ expiry }}" data-time>{{ expiry[11:16] }} UTC</time> 失效，只能接入一台设备。</p></div></div>
-<div class="step"><span class="num now">3</span><div class="step-b"><h2>在新设备上运行，然后回到列表</h2><p>新设备出现在列表最上面、亮绿灯，就接好了。</p></div></div></section>
+<div class="step"><span class="num now">3</span><div class="step-b"><h2>在新设备上运行，然后回到列表</h2><p>新设备出现在列表最上面，门亮着，就接好了。</p></div></div></section>
 <section class="printer" aria-label="接入码"><div class="slot-bar" aria-hidden="true"></div><div class="slot"><div class="ticket">
 <div class="t-head"><span class="cap">接入码 · 只显示这一次</span><span class="timer" role="timer" aria-label="剩余有效时间" data-deadline="{{ expiry }}">60:00</span></div>
 <p class="code">{% for i in range(0, key|length, 4) %}<span>{{ key[i:i+4] }}</span>{% endfor %}</p>

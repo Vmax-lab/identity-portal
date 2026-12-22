@@ -161,7 +161,7 @@ class PublisherHttpTests(unittest.TestCase):
         self.login(3)
         self.app.extensions['publish'] = Mock(return_value=False)
         with patch.object(self.directory, 'pages', return_value=[], create=True):
-            self.assertIn('退出尚未同步', self.post('/account/logout-all').text)
+            self.assertIn('还有站点没退出', self.post('/account/logout-all').text)
         self.assertEqual(self.client.get('/account').status_code, 401)
 
     def test_cli_requires_completed_publication_after_ldap(self):

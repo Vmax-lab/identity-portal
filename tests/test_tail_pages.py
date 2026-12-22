@@ -68,8 +68,7 @@ class TailPageTests(unittest.TestCase):
         tear = rules(css)['.tear']
         self.assertIn('font-size:13px', tear)
         self.assertIn('color:var(--ink)', tear)
-        self.assertIn('color:var(--rust)', rules(css)['.num.now'])  # the current step's number stays AA on the page
-        self.assertGreaterEqual(contrast(tokens(css)['rust'], tokens(css)['bg']), 4.5)
+        self.assertIn('box-shadow:inset 0 0 0 2px var(--ink)', rules(css)['.num.now'])  # the current step stands out without colour
         narrow = rules(css, 'max-width:360px')
         self.assertEqual((narrow['.slot-bar'], narrow['.slot']), ('margin:0', 'margin:-22px 0 0;padding:0 0 24px'))
         self.assertEqual(rules(css, 'max-width:860px')['.add'], 'grid-template-columns:minmax(0,1fr);gap:32px')
@@ -106,13 +105,16 @@ class TailPageTests(unittest.TestCase):
         self.assertNotIn(('POST', 'node/20/expire', None), self.network.calls)
 
     def test_tail_uses_the_portal_fonts(self):
-        css = (DIST / 'tail.css').read_text()
-        self.assertNotIn('Plex', css)
+        # Tail loads the portal's shared styles first and declares no fonts of its own.
+        page = (DIST.parent / 'templates/tail-base.html').read_text()
+        self.assertLess(page.index('href="/styles.css"'), page.index('href="/tail.css"'))
+        self.assertNotIn('@font-face', (DIST / 'tail.css').read_text())
+        css = (DIST / 'styles.css').read_text()
         families = set(re.findall(r"font-family:'([^']+)'", css))
         self.assertEqual(families, {'Instrument Sans', 'JetBrains Mono'})
         for font in re.findall(r'url\(([^)]+\.woff2)\)', css):
-            self.assertIn('/' + font, PUBLIC_ASSETS | MEMBER_ASSETS)
-            self.assertTrue((DIST / font).is_file(), font)
+            self.assertIn(font, PUBLIC_ASSETS | MEMBER_ASSETS)
+            self.assertTrue((DIST / font.lstrip('/')).is_file(), font)
         self.assertEqual(sorted(p.name for p in (DIST / 'fonts').glob('*plex*')), [])
 
 

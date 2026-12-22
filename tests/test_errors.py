@@ -139,7 +139,7 @@ class TailErrorTests(unittest.TestCase):
         self.assertIn('<link rel="stylesheet" href="/tail.css">', page.text)
         page = self.post('/network/node', id='1', action='expire')
         self.assertEqual((page.status_code,) + card(page), (503, '设备操作结果未确认', '回到设备列表核对', '/network'))
-        self.assertIn('class="head tail-error"', page.text)
+        self.assertIn('<section class="state"', page.text)
         # Revoking a member's devices from the management pages: the portal frame, back to where it was done.
         self.login(1)
         del self.network.call  # back to the fake's own method
@@ -151,7 +151,8 @@ class TailErrorTests(unittest.TestCase):
         page = self.client.post('/manage/grant', data={'csrf': 'synthetic-csrf', 'user_pk': '2', 'app_id': 'network', 'action': 'deny'},
                                 headers={'Origin': 'http://localhost', 'Referer': 'http://localhost/manage?user=2'})
         self.assertEqual((page.status_code,) + card(page), (503, '设备撤销结果未确认', '回去核对', '/manage?user=2'))
-        self.assertIn('class="account-card error-card"', page.text)
+        self.assertIn('<section class="state"', page.text)
+        self.assertNotIn('/tail.css', page.text)
 
 
 class RealNameFormTests(unittest.TestCase):

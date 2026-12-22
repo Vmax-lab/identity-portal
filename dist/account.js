@@ -1,4 +1,4 @@
-// Account pages: local times, press-and-hold delete, reveal and copy one-time secrets, list search and filters.
+// Account pages: one member at a time, local times, press-and-hold delete, reveal and copy one-time secrets, list search and filters.
 document.querySelectorAll('time[data-timestamp]').forEach(node => {
   const date = new Date(Number(node.dataset.timestamp) * 1000), pad = n => String(n).padStart(2, '0');
   if (isNaN(date)) return;
@@ -47,8 +47,9 @@ document.querySelectorAll('[data-copy]').forEach(button => {
 document.querySelectorAll('[data-find]').forEach(tools => {
   const list = document.getElementById(tools.dataset.find), none = document.querySelector(`[data-find-none="${tools.dataset.find}"]`);
   if (!list) return;
-  const view = {flag: '', text: ''};
+  const key = `find-${tools.dataset.find}`, view = {flag: '', text: '', ...JSON.parse(sessionStorage.getItem(key) || '{}')};
   const apply = () => {
+    sessionStorage.setItem(key, JSON.stringify(view));
     let shown = 0;
     for (const item of list.querySelectorAll('[data-text]')) {
       const match = (!view.flag || item.dataset.flags.split(' ').includes(view.flag)) && item.dataset.text.includes(view.text);
@@ -57,15 +58,62 @@ document.querySelectorAll('[data-find]').forEach(tools => {
     }
     if (none) none.hidden = shown > 0;
   };
-  const chips = tools.querySelectorAll('[data-flag]');
+  const chips = tools.querySelectorAll('[data-flag]'), field = tools.querySelector('input[type=search]');
   chips.forEach(chip => chip.addEventListener('click', () => {
     chips.forEach(other => other.setAttribute('aria-pressed', other === chip));
     view.flag = chip.dataset.flag;
     apply();
   }));
-  tools.querySelector('input[type=search]')?.addEventListener('input', event => {
-    view.text = event.target.value.trim().toLowerCase();
+  field?.addEventListener('input', () => { view.text = field.value.trim().toLowerCase(); apply(); });
+  // Coming back from an action or a person keeps the filter (this tab only).
+  if (view.flag || view.text) {
+    chips.forEach(chip => chip.setAttribute('aria-pressed', chip.dataset.flag === view.flag));
+    if (field) field.value = view.text;
     apply();
-  });
+  }
   tools.hidden = false;
 });
+
+// Members: the list, and one person. The address keeps who is open (#m-<number>), so back, reload and the page that
+// follows an action all return to the same person. Phones show the list first and put the scroll position back.
+const people = document.querySelector('[data-people]');
+if (people) {
+  const rows = [...people.querySelectorAll('.mrow')], narrow = matchMedia('(max-width:900px)');
+  const id = link => link.getAttribute('href').slice(1);
+  let last = sessionStorage.getItem('people-open'), y = 0;
+  const show = (target, focus) => {
+    for (const person of people.querySelectorAll('.person')) person.hidden = person.id !== target;
+    for (const row of rows) row.toggleAttribute('aria-current', id(row) === target);
+    people.toggleAttribute('data-open', !!target);
+    if (target) {
+      sessionStorage.setItem('people-open', last = target);
+      if (narrow.matches) scrollTo(0, 0);
+      if (focus) document.getElementById(target).querySelector('h2').focus({preventScroll: true});
+    } else if (focus) {
+      scrollTo(0, y);
+      rows.find(row => id(row) === last)?.focus({preventScroll: true});
+    }
+  };
+  const named = () => rows.some(row => '#' + id(row) === location.hash) ? location.hash.slice(1) : '';
+  // Wide screens always have somebody open; the first visit opens the first person in the list.
+  const fallback = () => narrow.matches ? '' : rows.some(row => id(row) === last) ? last : rows[0] ? id(rows[0]) : '';
+  people.addEventListener('click', event => {
+    const row = event.target.closest('.mrow'), back = event.target.closest('.people-back');
+    if (!row && !back || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    if (row) {
+      if (!named()) y = scrollY;
+      history[narrow.matches && !named() ? 'pushState' : 'replaceState']({list: true}, '', '#' + id(row));
+      show(id(row), narrow.matches || !event.detail);
+    } else if (history.state?.list) history.back();
+    else { history.replaceState(null, '', location.pathname); show('', true); }
+  });
+  addEventListener('popstate', () => show(named() || fallback(), true));
+  narrow.addEventListener('change', () => show(named() || fallback()));
+  // An action answers with this page again, without the person in the address: put it back.
+  people.addEventListener('submit', () => sessionStorage.setItem('people-back', '1'));
+  if (!named() && sessionStorage.getItem('people-back') && rows.some(row => id(row) === last)) history.replaceState(null, '', '#' + last);
+  sessionStorage.removeItem('people-back');
+  people.dataset.live = '';
+  show(named() || fallback());
+}

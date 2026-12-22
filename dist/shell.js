@@ -3,20 +3,36 @@
   const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (!mac) document.querySelectorAll('[data-hotkey]').forEach(node => { node.textContent = 'Ctrl K'; });
 
+  // The building tells the time: which light is on the wall, and where the patch of sun has got to.
+  const root = document.documentElement;
+  const light = () => {
+    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, time = h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night';
+    const p = time === 'night' ? .42 : (h - 5) / 14;
+    root.dataset.time = time;
+    root.style.setProperty('--sx', (p * 74 - 10).toFixed(2) + 'vw');
+    root.style.setProperty('--sk', (p * 72 - 38).toFixed(2) + 'deg');
+    const theme = document.querySelector('meta[name=theme-color]');
+    if (theme && !theme.hasAttribute('data-fixed')) theme.content = getComputedStyle(root).getPropertyValue('--wall-hi').trim();
+  };
+  light();
+  setInterval(() => { if (!document.hidden) light(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) light(); });
+
   let pending;
   const me = () => pending ||= fetch('/api/me', {credentials: 'same-origin', cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); });
   const META = {
-    amax: {title: 'AMAX', sub: 'GPU 服务器与计算任务'},
-    mission: {title: 'mission', sub: '团队任务与协作'},
-    network: {title: 'Tail', sub: '虚拟局域网 · 设备接入'},
-    media: {title: '影音', sub: '电影与剧集'},
+    amax: {title: 'STARGATE', sub: '算力与任务', also: 'gpu 服务器'},
+    mission: {title: 'Mission', sub: '团队协作', also: 'yui 結 任务'},
+    network: {title: 'Tail', sub: '设备接入', also: '网络 虚拟局域网'},
+    media: {title: 'Emby', sub: '影音', also: '电影 剧集'},
   };
   // 网络管理员管理全部设备，不需要自己开通虚拟局域网也能进。
   const canEnter = (app, user) => app.access.allowed || app.access.state === 'legacy' || (app.id === 'network' && !!user?.network_manager);
   const link = (app, user) => {
     if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);
-    if (app.id === 'network') return user?.network_manager ? '/manage/network' : '/network';
+    // Tail means one's own devices; everyone's devices are a separate item for network managers.
+    if (app.id === 'network') return app.access.allowed ? '/network' : '/manage/network';
     return /^https?:\/\//i.test(app.url) ? app.url : '/account#' + encodeURIComponent(app.id);
   };
 
@@ -34,8 +50,6 @@
 
   // ⌘K palette
   const SVG = {
-    amax: '<svg width="14" height="14" viewBox="0 0 18 18"><path d="M5 13.5 9 4.5l4 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    media: '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M4 2.5v9l7.5-4.5z" fill="currentColor"/></svg>',
     lock: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="6" width="8" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 6V4.5a2 2 0 0 1 4 0V6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
     people: '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 12c.6-2.2 2.4-3.4 4.5-3.4s3.9 1.2 4.5 3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
     pass: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="3" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 6h3M4 8.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
@@ -48,12 +62,12 @@
     const user = data?.user, apps = user ? data.apps : [];
     const out = apps.filter(app => canEnter(app, user)).map(app => ({
       group: '入口', label: META[app.id]?.title || app.name, desc: META[app.id]?.sub || app.description || '',
-      href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: app.id + ' ' + app.name}));
+      href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: [app.id, app.name, META[app.id]?.also].join(' ')}));
     out.push({group: '操作', label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname), icon: 'lock', keys: 'password'});
     if (apps.some(app => app.id === 'network' && canEnter(app, user)))
-      out.push({group: '操作', label: '给新设备生成接入码', hint: '虚拟局域网', href: user.network_manager ? '/manage/network/new' : '/network/new', icon: 'network', keys: 'tail network device key'});
-    if (user?.manager) out.push({group: '操作', label: '管理成员', hint: '站务管理', href: '/manage', icon: 'people', keys: 'manage members admin'});
-    out.push({group: '操作', label: '个人中心', hint: '账号', href: '/account', icon: 'pass', keys: 'account profile'});
+      out.push({group: '操作', label: '给新设备生成接入码', hint: 'Tail', href: user.network_manager ? '/manage/network/new' : '/network/new', icon: 'network', keys: 'tail network device key'});
+    if (user?.manager) out.push({group: '操作', label: '成员管理', hint: '站务管理', href: '/manage', icon: 'people', keys: 'manage members admin'});
+    out.push({group: '操作', label: '账号与安全', hint: '资料、密码和我的服务', href: '/account', icon: 'pass', keys: 'account profile 个人中心'});
     return out;
   }
 
@@ -72,8 +86,8 @@
     node.className = 'ico ico-' + item.icon;
     node.setAttribute('aria-hidden', 'true');
     if (SVG[item.icon]) node.innerHTML = SVG[item.icon];
-    else if (item.icon === 'mission') node.textContent = '結';
-    else if (item.icon !== 'network') node.textContent = item.letter;
+    else if (META[item.icon]) { const opening = document.createElement('span'); opening.className = 'ap ap-' + item.icon; node.append(opening); }
+    else node.textContent = item.letter;
     return node;
   }
 
@@ -170,14 +184,34 @@
       event.preventDefault();
       dialog?.open ? dialog.close() : open();
     } else if (event.key === 'Escape') {
-      document.querySelectorAll('details.menu[open]').forEach(menu => { menu.open = false; menu.querySelector('summary').focus(); });
+      document.querySelectorAll('details[data-menu][open]').forEach(menu => { menu.open = false; menu.querySelector('summary').focus(); });
     }
   });
 
-  // Account menu: close when clicking elsewhere.
-  document.addEventListener('click', event => {
-    document.querySelectorAll('details.menu[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
-  });
+  // The two menus in the header: one open at a time; a click or the focus going elsewhere closes them.
+  const leave = target => document.querySelectorAll('details[data-menu][open]').forEach(menu => { if (!menu.contains(target)) menu.open = false; });
+  document.addEventListener('click', event => leave(event.target));
+  document.addEventListener('focusin', event => leave(event.target));
+
+  // Site switcher: the same decision as the home page says where a row leads. Not known yet: the row keeps its link to
+  // the entry's own status on the account page.
+  document.querySelectorAll('.sites-menu').forEach(menu => menu.addEventListener('toggle', async () => {
+    if (!menu.open || menu.dataset.ready) return;
+    let data = null;
+    try { data = await me(); } catch {}
+    if (!data?.user) return;
+    menu.dataset.ready = '1';
+    for (const row of menu.querySelectorAll('[data-site]')) {
+      const app = data.apps.find(item => item.id === row.dataset.site), state = row.querySelector('.s-state');
+      if (row.hasAttribute('aria-current')) { row.addEventListener('click', event => { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); }); continue; }
+      if (!app) continue;
+      const ok = canEnter(app, data.user);
+      row.classList.toggle('shut', !ok);
+      row.href = link(app, data.user);
+      state.textContent = ok ? '' : '查看原因';
+      if (ok && app.id === 'media') { row.target = '_blank'; row.rel = 'noopener'; state.textContent = '新标签页'; }
+    }
+  }));
 
   // Confirmations: one dialog for the portal and Tail, the same single question as before. data-confirm on the
   // button or form is the question; data-body (else the text after the first ？) says what happens; the confirm

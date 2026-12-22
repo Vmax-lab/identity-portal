@@ -2,44 +2,76 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   const {me, META, canEnter, link, ident} = window.J4;
-  const grid = $('#door-grid'), pass = $('#pass'), front = $('#pass-front'), back = $('#pass-back');
+  const grid = $('#door-grid'), more = $('#door-more'), pass = $('#pass'), front = $('#pass-front'), back = $('#pass-back');
   const hour = new Date().getHours();
   $('#greeting').textContent = (hour >= 5 && hour < 11 ? '早上好' : hour >= 11 && hour < 13 ? '中午好' : hour >= 13 && hour < 18 ? '下午好' : '晚上好') + '，';
 
-  // No hover on touch screens: open each door once as it crosses the middle of the screen.
-  const io = matchMedia('(hover: none)').matches && 'IntersectionObserver' in window && new IntersectionObserver(entries => {
-    for (const entry of entries) if (entry.isIntersecting) {
-      io.unobserve(entry.target);
-      entry.target.classList.add('hot');
-      setTimeout(() => entry.target.classList.remove('hot'), 1800);
+  // The hall is drawn from one eye point, so each opening needs to know how far it stands from the middle.
+  const hall = $('#hall'), figure = $('#figure'), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let at = null;
+  function lay() {
+    const middle = hall.getBoundingClientRect().left + hall.clientWidth / 2;
+    for (const card of grid.children) card.style.setProperty('--V', (middle - card.getBoundingClientRect().left).toFixed(1) + 'px');
+    stand(at);
+  }
+  // You: the figure stands in the hall and walks to the entry that is hovered or focused.
+  function stand(card) {
+    at = card && card.isConnected ? card : null;
+    const cards = [...grid.children], box = figure.offsetParent;
+    if (!box || !cards.length) return;
+    const rect = node => node.getBoundingClientRect(), left = rect(box).left;
+    let x;
+    if (at) x = rect(at).left + at.offsetWidth * .5;
+    else {
+      const i = Math.max(0, Math.ceil(cards.length / 2) - 1), next = cards[i + 1];
+      x = next && rect(next).top === rect(cards[i]).top ? (rect(cards[i]).right + rect(next).left) / 2 : rect(cards[i]).right + 48;
     }
-  }, {rootMargin: '-50% 0px -50% 0px'});
-  const watch = card => io && io.observe(card);
-  grid.querySelectorAll('.door').forEach(watch);
+    figure.style.setProperty('--fx', (x - left - 12).toFixed(1) + 'px');
+    hall.classList.toggle('looking', !!at);
+    for (const item of cards) item.classList.toggle('at', item === at);
+  }
+  grid.addEventListener('pointerover', event => { if (event.pointerType === 'mouse') stand(event.target.closest('.door')); });
+  grid.addEventListener('pointerleave', () => stand(grid.querySelector('.door:focus-visible')));
+  grid.addEventListener('focusin', event => stand(event.target.closest('.door')));
+  grid.addEventListener('focusout', () => stand(null));
+  // Going in: the link navigates at once; the hall leans towards that opening for as long as the browser needs.
+  grid.addEventListener('click', event => {
+    const card = event.target.closest('.door');
+    if (!card || card.classList.contains('off') || event.defaultPrevented || still.matches || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const from = hall.getBoundingClientRect(), to = card.querySelector('.cut').getBoundingClientRect();
+    hall.style.transformOrigin = `${to.left + to.width / 2 - from.left}px ${to.top + to.height * .62 - from.top}px`;
+    card.classList.add('entering');
+    hall.classList.add('going');
+  });
+  addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    hall.classList.remove('going');
+    grid.querySelectorAll('.entering').forEach(card => card.classList.remove('entering'));
+  });
+  addEventListener('resize', lay);
+  // The lights come on once per visit, not every time someone comes back to the hall.
+  try {
+    if (!sessionStorage.getItem('hall-lit')) { hall.classList.add('lighting'); sessionStorage.setItem('hall-lit', '1'); }
+  } catch {}
+  lay();
 
   function flip(on) {
-    // 翻转期间藏起扫光：它单独合成，不跟随卡面隐藏背面，会透出镜像。
-    pass.classList.add('turning');
-    clearTimeout(flip.timer);
-    flip.timer = setTimeout(() => pass.classList.remove('turning'), 950);
     pass.classList.toggle('flipped', on);
     front.inert = on;
     back.inert = !on;
-    $('#flip').textContent = on ? '翻回正面' : '翻面 · 账号设置';
   }
   document.querySelectorAll('[data-flip]').forEach(button => button.addEventListener('click', () => {
     const on = !pass.classList.contains('flipped');
     flip(on);
-    const target = pass.contains(button) ? (on ? back : front).querySelector('[data-flip]') : on && back.querySelector('[data-rn]');
-    if (target) target.focus({preventScroll: true});
+    (on ? back : front).querySelector('[data-flip]').focus({preventScroll: true});
   }));
 
   function preview() {
     const form = $('#realname form'), value = key => form.querySelector(`[data-rn="${key}"]`).value.trim();
     let cohort = value('cohort');
     if (/^20\d\d$/.test(cohort)) cohort = cohort.slice(2);
-    $('[data-rn-preview]').textContent = value('name') || '姓名';
-    $('[data-rn-registry]').textContent = ` · 登记为 ${cohort || '届'} 届 · 导师 ${value('advisor') || '导师'}`;
+    $('[data-rn-preview]').textContent = value('name') || '你填写的姓名';
+    $('[data-rn-registry]').textContent = cohort && value('advisor') ? ` · 登记为 ${cohort} 届 · 导师 ${value('advisor')}` : '';
   }
   $('#realname form').addEventListener('input', preview);
 
@@ -94,9 +126,7 @@
       if (!response.ok) return;
       const {online, total} = await response.json();
       if (!Number.isInteger(online) || !Number.isInteger(total)) return;
-      const dot = document.createElement('i');
-      if (!online) dot.className = 'idle';
-      meta.replaceChildren(dot, `${online} / ${total} 台在线`);
+      meta.textContent = `${online} / ${total} 台在线`;
     } catch {}
   }
 
@@ -112,33 +142,28 @@
   function door(app) {
     const card = $('#door-generic').content.firstElementChild.cloneNode(true);
     card.dataset.appId = app.id;
-    card.querySelector('.mark').textContent = Array.from(app.name || '?')[0].toUpperCase();
-    card.querySelector('.name').textContent = app.name;
-    card.querySelector('.sub').textContent = app.description || '';
+    card.querySelector('.name').textContent = META[app.id]?.title || app.name;
+    card.querySelector('.sub').textContent = META[app.id]?.sub || app.description || '';
     try { card.querySelector('.meta').textContent = new URL(app.url).host; } catch {}
-    watch(card);
     return card;
   }
 
   function render(data) {
     const user = data.user;
     if (!user) return failed('登录已失效，请重新登录。', true);
-    // 没有权限的入口（被拦下、或影音和网络还没开通）不在首页出现。
+    // 没有权限的入口（被关闭、或影音和网络还没开通）不在首页出现，只在账号页说明。所有者的决定。
     const apps = data.apps.filter(app => canEnter(app, user) || !['denied', 'not_granted'].includes(app.access.state));
     const open = apps.filter(app => canEnter(app, user)).length;
     const name = user.name || user.username;
     document.querySelectorAll('input[name=csrf]').forEach(field => { field.value = data.csrf; });
 
     $('#who').textContent = name + '。';
-    $('#status-text').textContent = `通行证有效 · ${open} 个入口已开放`;
-    $('#app-num').textContent = (apps.length <= 10 ? '零一二三四五六七八九十'[apps.length] : apps.length) + '个';
+    $('#who').classList.toggle('long', [...name].reduce((n, char) => n + (char.charCodeAt(0) > 255 ? 2 : 1), 0) > 14);
+    $('#status-text').textContent = '通行证有效 · ';
 
     $('#pass-name').textContent = name;
     $('#pass-handle').textContent = `@${user.username} · ${user.role_label}`;
-    const count = $('#pass-count'), lines = [`${open} 个入口`, open === apps.length ? '全部开放' : `${apps.length - open} 个未开通`];
-    count.replaceChildren(lines[0], document.createElement('br'), lines[1]);
-    // Phones hide the pass's count, so the same summary sits above the cards there.
-    $('#doors-sum').textContent = open === apps.length ? `${open} 个入口全部可进入` : `${open} 个可进入 · ${apps.length - open} 个暂不能进入`;
+    $('#doors-sum').textContent = open === apps.length ? `${open} 个入口可进入` : `${open} 个入口可进入`;
     ident($('#ident'), user.username);
     const rn = user.realname || {}, dialog = $('#realname');
     document.querySelectorAll('[data-rn]').forEach(input => { input.value = rn[input.dataset.rn] || ''; });
@@ -150,16 +175,18 @@
     }
     document.querySelectorAll('[data-flip]').forEach(button => { button.disabled = false; });
 
-    $('#manage-link').hidden = !user.manager;
     $('#account-link').hidden = true;
-    const menu = $('#account-menu'), network = data.apps.find(app => app.id === 'network');
+    const menu = $('#account-menu'), network = data.apps.find(app => app.id === 'network'), devices = $('#menu-devices');
     ident($('#menu-ident'), user.username);
     menu.querySelector('summary').setAttribute('aria-label', '账号菜单：' + name);
-    $('#menu-name').textContent = name;
-    $('#menu-role').textContent = `@${user.username} · 门户 · ${user.role_label}`;
-    $('#menu-network').hidden = !(network && canEnter(network, user));
-    if (network) $('#menu-network').href = link(network, user);
-    $('#menu-manage').hidden = !user.manager;
+    $('#menu-who').textContent = $('#menu-name').textContent = name;
+    $('#menu-role').textContent = `@${user.username} · ${user.role_label}`;
+    // 「我的设备」 is always one's own devices; managing everyone's is its own item.
+    if (network?.access.allowed) { devices.href = '/network'; devices.querySelector('span').textContent = 'Tail 设备接入'; }
+    $('#menu-admin').hidden = !user.manager && !user.network_manager;
+    if (!user.manager) $('#menu-manage').href = '/manage/network/members';
+    $('#menu-network').hidden = !user.network_manager;
+    $('#menu-site').hidden = !user.manager;
     menu.hidden = false;
     // A one-time confirmation the portal left for this page (real name saved here).
     if (data.notice) {
@@ -168,12 +195,14 @@
     }
     leftNotice(data.apps);
 
+    // The four sites that have their own opening stand in the hall; anything else is a small door on the floor.
     const ids = new Set(apps.map(app => app.id));
+    more.replaceChildren();
     for (const card of [...grid.children]) if (!ids.has(card.dataset.appId)) card.remove();
     for (const app of apps) {
-      const card = grid.querySelector(`[data-app-id="${CSS.escape(app.id)}"]`) || door(app);
+      const known = grid.querySelector(`[data-app-id="${CSS.escape(app.id)}"]`), card = known || door(app);
       const meta = card.querySelector('.meta'), enter = card.querySelector('.enter'), ok = canEnter(app, user);
-      grid.append(card);
+      (known ? grid : more).append(card);
       card.href = link(app, user);
       card.classList.toggle('off', !ok);
       card.dataset.state = ok ? 'open' : app.access.state;
@@ -183,16 +212,18 @@
         card.onclick = event => { event.preventDefault(); $('#realname').showModal(); };
       } else if (!ok) {
         stateLine(meta, app.access.state, app.access.label || '未开通');
-        enter.textContent = '查看';
+        enter.textContent = '查看原因';
       } else if (app.access.state === 'legacy') {
         meta.textContent = app.access.label;
       } else if (app.id === 'network') {
-        enter.textContent = user.network_manager ? '管理设备' : '我的设备';
+        enter.textContent = app.access.allowed ? '我的设备' : '管理设备';
         tailMeta(meta);
       }
-      if (!META[app.id]) card.querySelector('.name').textContent = app.name;
+      if (app.id === 'media' && ok) { card.target = '_blank'; card.rel = 'noopener'; }
     }
-    $('#door-count').textContent = apps.length;
+    hall.dataset.lead = grid.firstElementChild?.dataset.appId === 'amax' ? 'tall' : 'plain';
+    more.hidden = !more.children.length;
+    lay();
   }
 
   // Back from another site's own sign-out page: say once which site was signed out. Only these ids count, and the
@@ -221,9 +252,11 @@
     again.textContent = login ? '重新登录' : '重试';
     $('#status-text').append(' ', again);
     $('#who').textContent = '欢迎回来。';
+    $('#doors-sum').textContent = '';
     $('#pass-stage').hidden = true;
     if (login) {
       $('#doors').hidden = true;
+      more.hidden = true;
       Object.assign($('#account-link'), {href: '/auth/login', textContent: '登录'});
     } else {
       $('#account-link').hidden = true;
