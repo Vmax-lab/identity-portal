@@ -373,7 +373,7 @@ def create_app(config=None, directory=None):
             return jsonify(error='暂时无法确认登录状态，请稍后重试。'), 503
         g.identity_unknown, g.retry = True, '/'
         if request.endpoint == 'logout':
-            return problem(503, '暂时无法退出', '请稍后回到主站，再试一次。', '回主站', '/')
+            return problem(503, '暂时无法退出，请稍后再试', '回到主站后，可以从账号菜单再次退出。', '回主站', '/')
         return problem(503, '暂时无法确认登录状态', '请稍后重试。', '回主站', '/')
 
     @app.errorhandler(DirectoryError)

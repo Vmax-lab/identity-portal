@@ -2,7 +2,7 @@
    statically and tests/test_pass_menu.py keeps the two in step. Import with context: it reads g, can_use and role_label.
    The menu holds one way to sign out; signing out everywhere lives on the account page, where it cannot be hit by mistake. #}
 {% macro logout_note() %}{{ '主站、STARGATE 和 Mission 会一起退出。其他设备、命令行和正在跑的任务不受影响。' if g.logout_together else '只退出主站，其他网站已有的登录不受影响。' }}{% endmacro %}
-{% macro logout_here(csrf, cls='', short=false) %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button{% if cls %} class="{{ cls }}"{% endif %} type="submit">{{ '退出这一次登录' if g.logout_together else '退出本站' }}{% if not short %}<span>{{ logout_note() }}</span>{% endif %}</button></form>{% endmacro %}
+{% macro logout_here(csrf, cls='', short=false) %}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button{% if cls %} class="{{ cls }}"{% endif %} type="submit">{{ '退出登录' if g.logout_together else '退出本站' }}{% if not short %}<span>{{ logout_note() }}</span>{% endif %}</button></form>{% endmacro %}
 {% macro pass_menu(user, csrf, site='J4RV1S 主站') %}
 <details class="menu" data-menu data-pass-menu><summary aria-label="账号菜单：{{ user.name }}"><span class="who">{{ user.name }}</span><span class="ident av" data-ident="{{ user.username }}" aria-hidden="true"></span></summary><div class="menu-panel">
 <p class="menu-who"><span><b>{{ user.name }}</b> · {{ site }}</span><span>@{{ user.username }} · {{ role_label(user) }}</span></p>

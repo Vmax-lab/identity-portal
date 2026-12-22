@@ -186,7 +186,7 @@
     $('#menu-network').hidden = !user.network_manager;
     $('#menu-site').hidden = !user.manager;
     const logout = menu.querySelector('form[action="/auth/logout"] button');
-    logout.firstChild.nodeValue = data.logout_together ? '退出这一次登录' : '退出本站';
+    logout.firstChild.nodeValue = data.logout_together ? '退出登录' : '退出本站';
     logout.querySelector('span').textContent = data.logout_together
       ? '主站、STARGATE 和 Mission 会一起退出。其他设备、命令行和正在跑的任务不受影响。'
       : '只退出主站，其他网站已有的登录不受影响。';

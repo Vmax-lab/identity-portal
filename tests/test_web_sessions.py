@@ -49,7 +49,10 @@ class WebSessionTests(unittest.TestCase):
     def test_linked_logout_and_public_result(self):
         self.assertEqual(self.callback().location, '/')
         self.assertTrue(self.client.get('/api/me').json.get('logout_together'))
-        self.assertIn('这一次登录', self.client.get('/account').text)
+        account = self.client.get('/account').text
+        self.assertIn('>退出登录<span>主站、STARGATE 和 Mission 会一起退出。', account)
+        self.assertIn('>退出登录</button>', account)
+        self.assertNotIn('退出这一次登录', account)
         self.assertEqual(self.client.post('/auth/logout').status_code, 403)
         self.assertIn(self.client.get('/auth/logout').status_code, (404, 405))
         self.assertEqual(self.client.get('/account').status_code, 200)
@@ -57,7 +60,8 @@ class WebSessionTests(unittest.TestCase):
         self.assertEqual(reply.location, 'https://identity.example/application/o/portal/end-session/?client_id=test')
         page = self.client.get('/signed-out')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('这一次登录', page.text)
+        self.assertIn('<h1 id="state-title">已退出登录</h1>', page.text)
+        self.assertIn('主站、STARGATE 和 Mission 已一起退出。其他设备、命令行和正在跑的任务不受影响。', page.text)
         self.assertNotIn('也退出', page.text)
         self.assertEqual(page.headers['Cache-Control'], 'private, no-store')
         self.assertIsNone(self.client.get('/api/me').json['user'])
@@ -65,7 +69,7 @@ class WebSessionTests(unittest.TestCase):
     def test_result_shows_remaining_login_without_ending_it(self):
         self.callback()
         page = self.client.get('/signed-out?sid=untrusted&next=//outside.invalid')
-        self.assertIn('Member 2', page.text)
+        self.assertIn('主站还登录着 <strong><bdi>Member 2</bdi></strong>', page.text)
         self.assertIn('也退出', page.text)
         self.assertNotIn('untrusted', page.text)
         self.assertNotIn('outside.invalid', page.text)
@@ -276,7 +280,7 @@ class WebSessionTests(unittest.TestCase):
                           BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END""")
         for response in (locked, self.logout()):
             self.assertEqual(response.status_code, 503)
-            self.assertIn('暂时无法退出', response.text)
+            self.assertIn('暂时无法退出，请稍后再试', response.text)
             self.assertNotIn('已退出', response.text)
             self.assertNotIn('synthetic failure', response.text)
             self.assertIsNone(response.location)
