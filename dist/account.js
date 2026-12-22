@@ -79,8 +79,24 @@ document.querySelectorAll('[data-find]').forEach(tools => {
 const people = document.querySelector('[data-people]');
 if (people) {
   const rows = [...people.querySelectorAll('.mrow')], narrow = matchMedia('(max-width:900px)');
-  const id = link => link.getAttribute('href').slice(1);
+  const id = link => link.dataset.person;
   let last = sessionStorage.getItem('people-open'), y = 0;
+  // A person's Tail devices come from that person's own page, once, when they are first opened. Failing to read them is
+  // said in place and never looks like "no devices"; the link to that page stays.
+  const devices = async person => {
+    const box = person.querySelector('[data-load]');
+    if (!box) return;
+    const list = box.querySelector('.devs'), note = text => { const p = Object.assign(document.createElement('p'), {textContent: text}); (list.querySelector('.line>div') || list).replaceChildren(p); };
+    const url = box.dataset.load;
+    delete box.dataset.load;
+    note('正在读取…');
+    try {
+      const answer = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
+      const read = answer.ok && new DOMParser().parseFromString(await answer.text(), 'text/html').querySelector(`#${box.id} .devs`);
+      if (!read) throw 0;
+      list.replaceWith(document.importNode(read, true));
+    } catch { note('暂时读不到。不代表没有设备，请稍后重试。'); box.dataset.load = url; }
+  };
   const show = (target, focus) => {
     for (const person of people.querySelectorAll('.person')) person.hidden = person.id !== target;
     for (const row of rows) row.toggleAttribute('aria-current', id(row) === target);
@@ -89,6 +105,7 @@ if (people) {
       sessionStorage.setItem('people-open', last = target);
       if (narrow.matches) scrollTo(0, 0);
       if (focus) document.getElementById(target).querySelector('h2').focus({preventScroll: true});
+      devices(document.getElementById(target));
     } else if (focus) {
       scrollTo(0, y);
       rows.find(row => id(row) === last)?.focus({preventScroll: true});

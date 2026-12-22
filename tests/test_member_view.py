@@ -1,0 +1,84 @@
+"""What a member's own page and the return links show: device states in words, never an unread list as "none",
+one person's address from the list, and the source marker kept on every step of a trip from another site."""
+import unittest
+
+import test_back_source as back_fixtures
+import test_member_page as fixtures
+from identity.network import NetworkError
+
+
+class MemberViewTests(unittest.TestCase):
+    setUp = fixtures.MemberPageTests.setUp
+    tearDown = fixtures.MemberPageTests.tearDown
+    login = fixtures.MemberPageTests.login
+
+    def block(self, page):
+        return page.split('<h3>Tail 设备</h3>')[1].split('</section>')[0]
+
+    def test_devices_of_one_person_with_what_can_be_done(self):
+        self.login(1)
+        page = self.client.get('/manage/members/id2').text
+        block = self.block(page)
+        self.assertIn('My device', block)
+        self.assertIn('撤销接入', block)
+        self.assertIn('还有 1 个没用掉的接入码', block)
+        self.assertIn('href="/manage/network"', block)
+        self.assertNotIn('data-load', page)
+        self.assertIn('class="people-back" href="/manage"', page)
+        self.assertNotIn('class="people-side"', page)
+        self.assertIn('name="next" value="/manage/members/id2"', page)
+
+    def test_an_unread_list_never_looks_like_no_devices(self):
+        self.login(1)
+        self.network.nodes, self.network.keys = [], []
+        self.assertIn('暂无设备', self.block(self.client.get('/manage/members/id2').text))
+
+        def fail(*_, **__):
+            raise NetworkError('offline')
+        self.network.call = fail
+        block = self.block(self.client.get('/manage/members/id2').text)
+        self.assertIn('暂时读不到', block)
+        self.assertIn('不代表没有设备', block)
+        self.assertNotIn('暂无设备', block)
+        self.assertNotIn('0 ', block)
+
+    def test_unlinked_person_is_said_so(self):
+        self.login(1)
+        self.assertIn('未关联', self.block(self.client.get('/manage/members/id3').text))
+
+    def test_list_rows_lead_to_the_person_and_say_where_to_read_devices(self):
+        self.login(1)
+        page = self.client.get('/manage').text
+        self.assertIn('href="/manage/members/id2" data-person="m-2"', page)
+        self.assertIn('data-load="/manage/members/id2"', page)
+        self.assertNotIn('name="next" value="/manage/members/', page)
+
+
+class ReturnLinkTests(unittest.TestCase):
+    """Every page of the trip shows the way back and passes the marker on."""
+    setUp = back_fixtures.BackSourceTests.setUp
+    tearDown = back_fixtures.BackSourceTests.tearDown
+    login = back_fixtures.BackSourceTests.login
+
+    def test_account_and_device_pages_keep_the_marker(self):
+        self.login(2)
+        page = self.client.get('/account?from=mission').text
+        self.assertIn('>返回 Mission</a>', page)
+        self.assertIn('href="/account/password?from=mission"', page)
+        self.assertIn('<input type="hidden" name="from" value="mission">', page)
+        for path, onward in (('/network', '/network/new?from=mission'), ('/network/new', '/network?from=mission')):
+            page = self.client.get(path + '?from=mission').text
+            self.assertIn('>返回 Mission</a>', page, path)
+            self.assertIn(f'href="{onward}"', page, path)
+
+    def test_without_a_source_nothing_is_added(self):
+        self.login(2)
+        for path in ('/account', '/account?from=elsewhere', '/network', '/network/new'):
+            page = self.client.get(path).text
+            self.assertNotIn('?from=', page, path)
+            self.assertNotIn('name="from"', page, path)
+            self.assertNotIn('>返回 Mission</a>', page, path)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -115,11 +115,11 @@ class AdminPageTests(unittest.TestCase):
         self.assertIn('data-find="members"', page)
         chips = dict(re.findall(r'data-flag="(\w*)" aria-pressed="\w+">(\S+ <b>\d+</b>)', page))
         self.assertEqual(chips, {'': '全部 <b>3</b>', 'unnamed': '未实名 <b>1</b>', 'off': '已停用 <b>1</b>', 'admin': '管理员 <b>2</b>'})
-        cards = re.findall(r'<a class="mrow[^"]*" href="#m-\d+" data-text="([^"]*)" data-flags="([^"]*)">', page)
+        cards = re.findall(r'<a class="mrow[^"]*" href="/manage/members/[^"]+" data-person="m-\d+" data-text="([^"]*)" data-flags="([^"]*)">', page)
         self.assertEqual([flags.split() for _, flags in cards], [['admin'], ['off', 'admin'], ['unnamed']])
         self.assertIn('member3', cards[2][0])
         # Every row leads to that person's own details, by the account's number and never by name.
-        self.assertEqual(re.findall(r'<a class="mrow[^"]*" href="#m-(\d+)"', page), re.findall(r'<article class="person" id="m-(\d+)"', page))
+        self.assertEqual(re.findall(r'<a class="mrow[^"]*" href="/manage/members/[^"]+" data-person="m-(\d+)"', page), re.findall(r'<article class="person" id="m-(\d+)"', page))
         # The recovery explanation stands next to each button that makes a link, and nowhere else.
         self.assertEqual(page.count('30 分钟'), page.count('>生成恢复链接</button>'))
         script = (ROOT / 'dist/account.js').read_text()
