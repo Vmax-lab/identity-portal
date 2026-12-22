@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% from 'pass_menu.html' import logout_here with context %}{% from 'site_nav.html' import site_name, site_use, opening %}{% block title %}账号与安全{% endblock %}
+{% extends 'base.html' %}{% from 'pass_menu.html' import logout_here, logout_note with context %}{% from 'site_nav.html' import site_name, site_use, opening %}{% block title %}账号与安全{% endblock %}
 {% block content %}{% set src = request.values.get('from') if back %}{% set keep = '?from=' ~ src if src else '' %}{% set portal = user.attributes.portal %}{% set rn = rn_typed or portal.get('realname') or {} %}{% set errs = rn_errors or {} %}{% set first = (['cohort', 'advisor', 'real_name']|select('in', errs)|first) %}
 <div class="room">
 <div class="room-side"><h1>账号与安全</h1>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}
@@ -11,7 +11,7 @@
 </section>
 <section class="account-card" id="security" aria-labelledby="security-title"><h2 id="security-title">密码与登录</h2>
 <div class="lines"><div class="line"><div><h3>密码</h3><p>修改后，三个网站和两个命令行都要重新登录。已登录的播放器请在 Emby 中退出。</p></div><a class="button" href="/account/password{{ keep }}">修改密码</a></div>
-<div class="line"><div><h3>这个浏览器</h3><p>只退出主站，其他网站已有的登录不受影响。</p></div>{{ logout_here(csrf, 'button', short=true) }}</div>
+<div class="line"><div><h3>{{ '这一次登录' if g.logout_together else '这个浏览器' }}</h3><p>{{ logout_note() }}</p></div>{{ logout_here(csrf, 'button', short=true) }}</div>
 <details class="line-more"><summary>管理其他登录</summary><div class="line"><div><h3>所有设备</h3><p>包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。</p></div><form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button danger" type="submit" data-confirm="撤销所有设备的登录？" data-body="包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。" data-ok="撤销所有登录">撤销所有设备的登录</button></form></div></details></div>
 <p class="muted">忘记密码时，请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p>
 </section>

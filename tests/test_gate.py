@@ -69,7 +69,9 @@ class GateTests(unittest.TestCase):
         self.assertEqual(after_login('?' + urlencode({'next': '/network'})), '/network')
         for hostile in ('//evil.example', 'https://evil.example/', '/\\evil.example', '/\t/evil.example'):
             self.assertEqual(after_login('?' + urlencode({'next': hostile})), '/', hostile)
-        token = {'userinfo': {'portal_pk': 2, 'team_id': 'id2'}, 'id_token': 'synthetic'}
+        self.app.extensions['publish']()
+        token = {'userinfo': {'portal_pk': 2, 'team_id': 'id2', 'sid': 'test-login',
+                              'auth_time': int(time.time())}, 'id_token': 'synthetic'}
         for asked, landing in (('', '/'), ('?' + urlencode({'next': '/manage'}), '/manage')):
             after_login(asked)
             with patch.object(self.oidc(), 'authorize_access_token', return_value=token):

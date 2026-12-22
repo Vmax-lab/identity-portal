@@ -7,6 +7,7 @@ errors and password-change re-login, and is omitted whenever no valid source is 
 from contextlib import contextmanager
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
+import time
 import unittest
 
 from flask import template_rendered
@@ -179,7 +180,9 @@ class BackSourceTests(unittest.TestCase):
         oidc = self.app.extensions['authlib.integrations.flask_client'].identity
         with patch.object(oidc, 'authorize_redirect', return_value=('', 302)):
             self.assertEqual(self.client.get('/auth/login?next=%2Faccount%3Ffrom%3Dmission').status_code, 302)
-        token = {'userinfo': {'portal_pk': 2, 'team_id': 'id2'}, 'id_token': 'synthetic'}
+        self.app.extensions['publish']()
+        token = {'userinfo': {'portal_pk': 2, 'team_id': 'id2', 'sid': 'test-login',
+                              'auth_time': int(time.time())}, 'id_token': 'synthetic'}
         with patch.object(oidc, 'authorize_access_token', return_value=token):
             cb = self.client.get('/auth/callback?code=c&state=s')
         self.assertEqual((cb.status_code, cb.location), (302, '/account?from=mission'))

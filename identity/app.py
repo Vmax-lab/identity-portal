@@ -18,7 +18,8 @@ from .directory import Directory, DirectoryError, public_message
 from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_decision,
                      is_owner, privileged, real_name, role_label, site_name, utc_now)
 from .projection import epoch, request_refresh, status
-from .store import Store
+from . import web_sessions as web
+from .store import SessionUnavailable, Store, linked
 from .agents import media_api
 from .administration import can_generate_recovery, install_administration
 from .client_login import client_api
@@ -144,10 +145,15 @@ def create_app(config=None, directory=None):
     app.config.update(SECRET_KEY=config['session_secret'], MAX_CONTENT_LENGTH=16384,
                       SESSION_COOKIE_NAME='__Host-portal_session' if origin.startswith('https:') else 'portal_session',
                       SESSION_COOKIE_SECURE=origin.startswith('https:'), SESSION_COOKIE_HTTPONLY=True,
-                      SESSION_COOKIE_SAMESITE='Lax', PERMANENT_SESSION_LIFETIME=86400*30)
+                      SESSION_COOKIE_SAMESITE='Lax', PERMANENT_SESSION_LIFETIME=web.LIFETIME)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     directory = directory or Directory(config.get('directory_url') or identity_url, config['directory_token'])
-    store = Store(config['database'])
+    store = Store(config['database'], config.get('projection'))
+
+    def joint_logout_enabled():
+        # Temporary until all three clients and providers have switched.
+        return config.get('one_sign_out') is True
+
     app.extensions.update(directory=directory, workflow=store, portal_config=config)
     app.register_blueprint(media_api())
     app.register_blueprint(client_api())
@@ -235,6 +241,9 @@ def create_app(config=None, directory=None):
         g.owner_only = owner_only
         g.manager = can_manage(g.user, owner_only=owner_only)
         g.network_manager = can_manage_network(g.user, owner_only=owner_only)
+        g.logout_together = bool(g.user and joint_logout_enabled() and linked(session.get('sid')))
+        if request.endpoint == 'signed_out':
+            return
         if g.user and not real_name(g.user) and request.method == 'GET' and request.path.startswith(('/account', '/manage', '/network')):
             return redirect('/')
         if not g.user:
@@ -262,7 +271,7 @@ def create_app(config=None, directory=None):
         elif g.get('asset') == 'public':
             response.headers['Cache-Control'] = 'public, no-cache'
         elif request.endpoint == 'static' or request.path == '/' or request.path.startswith((
-                '/account', '/manage', '/network', '/api/', '/auth/', '/internal/', '/register')):
+                '/account', '/manage', '/network', '/api/', '/auth/', '/internal/', '/register', '/signed-out')):
             response.headers['Cache-Control'] = 'private, no-store'
         return response
 
@@ -356,6 +365,16 @@ def create_app(config=None, directory=None):
         # A write that failed part-way: say plainly that the outcome is unknown and send the visitor to check first.
         # The menu must not ask the directory again while drawing this page.
         return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回主站', '/'), can_use=lambda _: False)
+
+    @app.errorhandler(SessionUnavailable)
+    def session_unavailable(error):
+        app.logger.warning('Session storage unavailable on %s (%s)', request.endpoint, type(error.__cause__).__name__)
+        if api_path():
+            return jsonify(error='暂时无法确认登录状态，请稍后重试。'), 503
+        g.identity_unknown, g.retry = True, '/'
+        if request.endpoint == 'logout':
+            return problem(503, '暂时无法退出，请稍后再试', '回到主站后，可以从账号菜单再次退出。', '回主站', '/')
+        return problem(503, '暂时无法确认登录状态', '请稍后重试。', '回主站', '/')
 
     @app.errorhandler(DirectoryError)
     def directory_error(error):
@@ -473,11 +492,23 @@ def create_app(config=None, directory=None):
         user = directory.user(claims['portal_pk'])
         if not user['is_active'] or ident(user) != claims['team_id']:
             abort(403)
-        next_path = session.pop('after_login', '/')
-        store.remove_session(session.get('sid'))
+        # Authlib verified the ID token and nonce. Persist neither the token
+        # nor a raw provider session id. An unlinked new login is never issued.
+        sid, auth_time = claims.get('sid'), claims.get('auth_time')
+        if (not token.get('id_token') or not isinstance(sid, str) or not sid.strip() or not sid.isprintable()
+                or type(auth_time) is not int or auth_time <= 0):
+            abort(403)
+        local_id = store.sign_in(user['pk'], epoch(user), web.digest(sid), auth_time,
+                                 session.get('sid'), together=joint_logout_enabled())
+        if not local_id:
+            if session.pop('login_retry', False):
+                return problem(400, '需要重新登录', '这一次登录已失效，请重新验证身份。', '重新登录',
+                               url_for('login', next=session.get('after_login', '/')))
+            session['login_retry'] = True
+            return oidc.authorize_redirect(origin+'/auth/callback', prompt='login')
+        next_path = session.get('after_login', '/')
         session.clear()
-        token['identity_epoch'] = epoch(user)
-        session['sid'] = store.create_session(user['pk'], token)
+        session['sid'] = local_id
         session['csrf'] = secrets.token_urlsafe(24)
         session.permanent = True
         if not app.extensions['publish']():
@@ -488,14 +519,16 @@ def create_app(config=None, directory=None):
 
     @app.post('/auth/logout')
     def logout():
-        record = store.session(session.get('sid'))
-        store.remove_session(session.get('sid'))
+        ended_together = store.sign_out(session.get('sid'), together=joint_logout_enabled())
         session.clear()
+        if ended_together:
+            return redirect(identity_url+'/application/o/portal/end-session/?'+urlencode({'client_id': config['client_id']}))
         session['gate_note'] = ['signed_out', int(time.time())]
-        parameters = {'client_id': config['client_id']}
-        if record and record['token'].get('id_token'):
-            parameters.update(id_token_hint=record['token']['id_token'], post_logout_redirect_uri=origin+'/')
-        return redirect(identity_url+'/application/o/portal/end-session/?'+urlencode(parameters))
+        return redirect('/')
+
+    @app.get('/signed-out')
+    def signed_out():
+        return render_template('signed_out.html')
 
     @app.get('/account')
     @authenticated
@@ -509,7 +542,8 @@ def create_app(config=None, directory=None):
         # A one-line confirmation the static home page shows once (for now: real name saved from the home page).
         note = session.pop('home_note', None)
         notice = note[0] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else None
-        return jsonify(notice=notice, user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
+        return jsonify(notice=notice, logout_together=g.logout_together,
+                       user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
                              'network_manager': g.network_manager, 'role_label': role_label(g.user, owner_only=owner_only),
                              'realname': real_name(g.user)},
                        csrf=session['csrf'], apps=[{'id': a['id'], 'name': a['name'], 'description': a.get('description', ''),
