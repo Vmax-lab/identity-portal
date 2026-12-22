@@ -220,7 +220,7 @@ class NetworkTests(unittest.TestCase):
     def test_role_matrix_in_api_ui_and_direct_routes(self):
         for role, portal, network, label in [
             ({}, False, False, '成员'),
-            ({'amax_role':'admin'}, False, False, 'AMAX 管理员'),
+            ({'amax_role':'admin'}, False, False, 'STARGATE 管理员'),
             ({'portal_admin':True}, True, False, '站务管理员'),
             ({'network_admin':True}, False, True, '网络管理员'),
             ({'portal_admin':True, 'network_admin':True}, True, True, '站务管理员 · 网络管理员'),

@@ -43,8 +43,19 @@ def media_deadline(attrs, applied, now):
         pass
     return None
 
-# 影音和虚拟局域网要管理员单独开通；其余入口注册即可用，管理员可以拦下。
+# Emby 和 Tail 要管理员单独开通；其余入口默认可用，管理员可以关闭。
 OPT_IN = {'media', 'network'}
+SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}
+
+
+def site_name(application, fallback=None):
+    """Canonical display name for fixed first-party sites; custom catalog entries keep their own name."""
+    if isinstance(application, dict):
+        app_id = application.get('id')
+        fallback = application.get('name', app_id) if fallback is None else fallback
+    else:
+        app_id = application
+    return SITE_NAMES.get(app_id, fallback if fallback is not None else app_id)
 
 
 def real_name(user):
@@ -132,7 +143,7 @@ def role_label(user, *, owner_only=False):
         if can_manage_network(user, owner_only=owner_only):
             labels.append('网络管理员')
     if user['attributes']['portal'].get('amax_role') == 'admin':
-        labels.append('AMAX 管理员')
+        labels.append('STARGATE 管理员')
     return ' · '.join(labels) or '成员'
 
 

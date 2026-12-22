@@ -67,7 +67,7 @@ class AdminPageTests(unittest.TestCase):
         self.assertEqual((mission['默认可用'].get('value'), mission['已关闭']['type']), ('inherit', 'button'))
         self.assertEqual((network['未开通'].get('value'), media['已开通'].get('value')), ('inherit', 'allow'))
         # Confirmations stay where they were: closing Tail or media asks once, blocking an entry never did.
-        self.assertEqual(network['未开通']['data-confirm'], '关闭 Member 3 的 Tail？设备和接入码会过期，成员需重新登录门户。')
+        self.assertEqual(network['未开通']['data-confirm'], '关闭 Member 3 的 Tail？设备和接入码会过期，成员需重新登录主站。')
         self.assertEqual(network['未开通']['data-ok'], '关闭 Tail')
         for button in (amax['已关闭'], mission['默认可用'], media['已开通'], network['已开通']):
             self.assertNotIn('data-confirm', button)
@@ -76,18 +76,27 @@ class AdminPageTests(unittest.TestCase):
         self.login(1)
         self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='amax', action='deny').status_code, 302)
         page = self.client.get('/manage')
-        self.assertIn('已拦下 Member 3 的 Compute。', page.text)
+        self.assertIn('已关闭 Member 3 的 STARGATE。', page.text)
+        self.assertNotIn('拦下', page.text)
         undo = next(b for b in Buttons(page.text).buttons if b['text'] == '撤销')
         self.assertEqual((undo['form']['action'], undo['form']['fields'], undo['value']),
                          ('/manage/grant', {'csrf': 'synthetic-csrf', 'user_pk': '3', 'app_id': 'amax'}, 'inherit'))
         self.assertNotIn('data-confirm', undo)
         self.post('/manage/grant', user_pk='3', app_id='amax', action=undo['value'])
         self.assertNotIn('amax', self.directory.members[3]['attributes']['portal']['grants'])
-        self.assertIn('已恢复 Member 3 的 Compute。', self.client.get('/manage').text)
+        self.assertIn('已将 Member 3 的 STARGATE 恢复为默认可用。', self.client.get('/manage').text)
         # Undoing an opening closes again, so it asks the question the close button asks; nothing more.
         self.post('/manage/grant', user_pk='3', app_id='media', action='allow')
-        undo = next(b for b in Buttons(self.client.get('/manage').text).buttons if b['text'] == '撤销')
-        self.assertEqual((undo['value'], undo['data-confirm']), ('inherit', '关闭 Member 3 的 Media？TA 的影音账号会被停用。'))
+        media_page = self.client.get('/manage').text
+        self.assertIn('已为 Member 3 开通 Emby。', media_page)
+        undo = next(b for b in Buttons(media_page).buttons if b['text'] == '撤销')
+        self.assertEqual((undo['value'], undo['data-confirm'], undo['data-ok']),
+                         ('inherit', '关闭 Member 3 的 Emby？此人的 Emby 账号会被停用。', '关闭 Emby'))
+        self.assertNotIn('TA ', media_page)
+        bad = self.post('/manage/grant', user_pk='3', app_id='amax', action='bogus')
+        self.assertEqual(bad.status_code, 400)
+        self.assertNotIn('拦下', bad.text)
+        self.assertIn('默认可用', bad.text)
 
     def test_no_undo_when_the_platforms_have_not_caught_up(self):
         self.login(1)
@@ -147,7 +156,10 @@ class OperationLogTests(unittest.TestCase):
         lines = [e['line'] for e in describe_events([
             row('id1', 'grant.allow', 'id3', '{"app": "media"}'),
             row('id1', 'grant.inherit', 'id3', '{"app": "media"}'),
+            row('id1', 'grant.deny', 'id3', '{"app": "amax"}'),
             row('id1', 'grant.inherit', 'id3', '{"app": "amax"}'),
+            row('id1', 'grant.allow', 'id3', '{"app": "network"}'),
+            row('id1', 'grant.inherit', 'id3', '{"app": "network"}'),
             row('id2', 'network.node.expire', '46', '{"name": "lab-laptop"}'),
             row('id2', 'network.node.delete', '47'),
             row('id2', 'network.key.create', '63', '{"group": "101"}'),
@@ -156,19 +168,28 @@ class OperationLogTests(unittest.TestCase):
             row('id1', 'invitation.rotate', 'team'),
         ], users, apps)]
         self.assertEqual(lines, [
-            'Member 1 · 开通入口 · Member 3 · Media', 'Member 1 · 关闭入口 · Member 3 · Media',
-            'Member 1 · 恢复入口 · Member 3 · Compute', 'Member 2 · 撤销设备接入 · 设备 lab-laptop',
-            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', '影音同步 · 影音账号已同步 · Member 3',
+            'Member 1 · 开通 · Member 3 · Emby', 'Member 1 · 已关闭 · Member 3 · Emby',
+            'Member 1 · 已关闭 · Member 3 · STARGATE', 'Member 1 · 默认可用 · Member 3 · STARGATE',
+            'Member 1 · 开通 · Member 3 · Tail', 'Member 1 · 已关闭 · Member 3 · Tail',
+            'Member 2 · 撤销设备接入 · 设备 lab-laptop',
+            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', 'Emby 同步 · Emby 账号已同步 · Member 3',
             'Member 1 · 删除账号 · Former member', 'Member 1 · 更换邀请码 · 注册邀请'])
 
     def test_settings_page_shows_words_and_filters(self):
         self.login(1)
+        # An existing historical audit row keeps its raw DB payload while displaying the new site name and verb.
+        self.app.extensions['workflow'].audit('id1', 'grant.deny', 'id3', {'app': 'amax'})
         self.post('/manage/grant', user_pk='3', app_id='media', action='allow')
         page = self.client.get('/manage/settings').text
-        self.assertIn('Member 1 · 开通入口 · Member 3 · Media', page)
+        self.assertIn('Member 1 · 开通 · Member 3 · Emby', page)
+        self.assertIn('Member 1 · 已关闭 · Member 3 · STARGATE', page)
         self.assertNotIn('grant.allow', page)
+        self.assertNotIn('拦下', page)
         self.assertIn('data-find="log"', page)
-        self.assertEqual(re.findall(r'data-flags="(\w+)"><time', page), ['entry'])
+        self.assertEqual(re.findall(r'data-flags="(\w+)"><time', page), ['entry', 'entry'])
+        with self.app.extensions['workflow'].connect() as db:
+            raw = db.execute("SELECT operation, detail FROM audit WHERE operation='grant.deny'").fetchone()
+            self.assertEqual(tuple(raw), ('grant.deny', '{"app": "amax"}'))
 
 
 class ConfirmationTests(unittest.TestCase):

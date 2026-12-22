@@ -48,7 +48,7 @@ class ErrorPageTests(unittest.TestCase):
         # A form address opened in the browser (POST-only) lands on the same card.
         page = self.client.get('/account/profile')
         self.assertEqual((page.status_code,) + card(page), (404, '没有这个页面', '回到入口', '/'))
-        self.assertIn('href="/account">个人中心</a>', page.text)
+        self.assertIn('href="/account">账号与安全</a>', page.text)
         # Refused before anything ran: the page says the submission did not take effect.
         page = self.client.post('/account/profile', data={'csrf': 'old', 'cohort': '23'}, headers={'Referer': 'http://localhost/account'})
         self.assertEqual((page.status_code,) + card(page), (403, '页面已过期', '刷新页面', '/account'))

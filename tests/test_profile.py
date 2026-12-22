@@ -59,7 +59,7 @@ class ProfileTests(unittest.TestCase):
         with patch.object(self.directory, 'call', side_effect=lose_reply):
             response = self.save()
         self.assertEqual(response.status_code, 503)
-        self.assertIn('重新打开个人中心核对', response.text)
+        self.assertIn('重新打开账号与安全核对', response.text)
         self.assertEqual(len(self.directory.calls), 1)
         self.publish.assert_not_called()
         user = self.client.get('/api/me').json['user']
