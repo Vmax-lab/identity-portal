@@ -241,7 +241,8 @@
   }
 
   // Signed out while the page was open: the entry cards go, the header offers 登录. Identity unknown (the directory
-  // did not answer) is not a sign-out: the cards stay usable and the header says so, with a retry.
+  // did not answer) is not a sign-out: the links stay usable and the header says so, with a retry, but no door
+  // is drawn lit: nobody can say yet who may go in.
   function failed(text, login) {
     const status = $('#status'), again = document.createElement('a');
     status.classList.add('is-error');
@@ -259,6 +260,7 @@
     } else {
       $('#account-link').hidden = true;
       $('#top-unknown').hidden = false;
+      for (const card of grid.children) { card.classList.add('off'); card.dataset.state = 'unavailable'; }
     }
   }
 

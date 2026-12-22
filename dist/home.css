@@ -224,6 +224,6 @@ a.back-row:hover,button.back-row:hover{text-decoration:underline;text-underline-
 @media (max-width:380px){.topbar .top-unknown{display:none}}
 @media (prefers-reduced-motion:reduce){
   .lighting :is(.world,.pool),.rn-dialog[open]{animation:none}
-  .hall *{transition-duration:.01s!important;transition-delay:0s!important}
+  .hall *,.hall *::after{transition-duration:.01s!important;transition-delay:0s!important}
   .hall.going{transform:none}
 }

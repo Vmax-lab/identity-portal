@@ -1,4 +1,5 @@
-// The gate shows the light of the hour and opens when 登录 is used. The link itself navigates; nothing waits for the door.
+// Signed-out pages show the light of the hour too. On the gate, 登录 also opens the door; the link itself navigates and
+// nothing waits for it.
 (() => {
   const root = document.documentElement, gate = document.getElementById('gate'), enter = document.getElementById('enter');
   const light = () => {
@@ -12,6 +13,7 @@
   };
   light();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) light(); });
+  if (!gate) return;
   enter.addEventListener('click', event => { if (!(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) gate.classList.add('open'); });
   addEventListener('pageshow', event => { if (event.persisted) gate.classList.remove('open'); });
 })();
