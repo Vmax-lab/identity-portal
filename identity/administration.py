@@ -6,12 +6,12 @@ import secrets
 from urllib.parse import urlsplit
 from flask import abort, flash, g, redirect, render_template, request
 
-from .policy import OPT_IN
+from .policy import OPT_IN, site_name
 
 # Operation log wording. Every operation the code records has a label here (tests/test_admin_pages.py checks);
 # kind drives the log's filter chips, tone the dot colour.
 OPERATIONS = {
-    'grant.allow': ('开通入口', 'entry', ''), 'grant.deny': ('拦下入口', 'entry', 'warn'), 'grant.inherit': ('恢复入口', 'entry', ''),
+    'grant.allow': ('开通', 'entry', ''), 'grant.deny': ('已关闭', 'entry', 'warn'), 'grant.inherit': ('默认可用', 'entry', ''),
     'account.delete': ('删除账号', 'account', 'stop'), 'account.enabled': ('更改账号状态', 'account', 'stop'),
     'account.roles': ('更改管理员身份', 'account', ''), 'account.recovery': ('生成恢复链接', 'account', ''),
     'profile.realname': ('登记实名', 'account', ''), 'profile.name': ('修改显示名', 'account', ''),
@@ -29,7 +29,7 @@ ACTORS = {'media-agent': '影音同步'}
 def describe_events(rows, users, applications):
     """Turn audit rows into one readable line each: who · what · whom (· which entry), never codes or bare numbers."""
     names = {u.get('attributes', {}).get('portal', {}).get('id'): u['name'] for u in users}
-    apps = {a['id']: a['name'] for a in applications}
+    apps = {a['id']: site_name(a) for a in applications}
     events = []
     for row in rows:
         try:
@@ -40,20 +40,20 @@ def describe_events(rows, users, applications):
         operation, target = row['operation'], str(row['target'])
         label, kind, tone = OPERATIONS.get(operation, ('其他操作', 'other', 'info'))
         if operation == 'grant.inherit' and detail.get('app') in OPT_IN:
-            label = '关闭入口'
+            label = '已关闭'
         if operation.startswith('network.node.'):
             whom = '设备 ' + str(detail['name']) if detail.get('name') else '设备 #' + target
         elif operation.startswith('network.key.'):
             whom = '接入码 #' + target
         elif operation == 'application.update':
-            whom = apps.get(target, target)
+            whom = apps.get(target) or site_name(target)
         elif operation.startswith('invitation.'):
             whom = '注册邀请'
         else:
             whom = names.get(target) or detail.get('name') or '已删除的账号'
         parts = [ACTORS.get(row['actor']) or names.get(row['actor'], '已删除的账号'), label, whom]
         if operation.startswith('grant.') and detail.get('app'):
-            parts.append(apps.get(detail['app'], detail['app']))
+            parts.append(apps.get(detail['app']) or site_name(detail['app']))
         line = ' · '.join(parts)
         events.append({'at': row['at'], 'line': line, 'kind': kind, 'tone': tone, 'text': line.lower()})
     return events

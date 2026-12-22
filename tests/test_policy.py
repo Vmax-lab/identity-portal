@@ -1,7 +1,7 @@
 import unittest
 import time
 from identity.policy import (decision, can_manage, can_manage_network, desired_decision,
-                             is_owner, provisioning_revision)
+                             is_owner, provisioning_revision, role_label, site_name)
 
 
 class AccessTests(unittest.TestCase):
@@ -119,6 +119,15 @@ class AccessTests(unittest.TestCase):
         self.app['mode'] = 'default'
         self.assertEqual(decision(self.user, self.app)['state'], 'legacy')
         self.assertFalse(desired_decision(self.user, self.app)['allowed'])
+
+    def test_role_label_and_site_names_use_unified_names(self):
+        self.user['attributes']['portal']['amax_role'] = 'admin'
+        self.assertEqual(role_label(self.user), 'STARGATE 管理员')
+        self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
+        self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')
+        self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'Emby')
+        self.assertEqual(site_name({'id': 'network', 'name': 'Network'}), 'Tail')
+        self.assertEqual(site_name({'id': 'custom', 'name': 'Lab'}), 'Lab')
 
 
 if __name__ == "__main__":

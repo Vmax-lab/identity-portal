@@ -77,8 +77,8 @@ class GateTests(unittest.TestCase):
             self.assertEqual((response.status_code, response.location), (302, landing))
 
     def test_gate_names_where_signing_in_returns_to(self):
-        for path, label in (('/network', '网络'), ('/manage/network/members', '网络管理'), ('/manage', '管理'),
-                            ('/account', '个人中心'), ('/somewhere', '刚才打开的页面')):
+        for path, label in (('/network', 'Tail'), ('/manage/network/members', '网络管理'), ('/manage', '管理'),
+                            ('/account', '账号与安全'), ('/somewhere', '刚才打开的页面')):
             page = self.client.get(path)
             self.assertEqual(page.status_code, 401, path)
             self.assertIn('href="/auth/login?' + urlencode({'next': path}).replace('&', '&amp;') + '"', page.text)

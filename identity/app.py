@@ -16,7 +16,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .directory import Directory, DirectoryError, public_message
 from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_decision,
-                     is_owner, privileged, real_name, role_label, utc_now)
+                     is_owner, privileged, real_name, role_label, site_name, utc_now)
 from .projection import epoch, request_refresh, status
 from .store import Store
 from .agents import media_api
@@ -39,11 +39,11 @@ MEMBER_ASSETS = frozenset({
 
 
 # What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
-CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录门户。', 'media': 'TA 的影音账号会被停用。'}
+CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录主站。', 'media': '此人的影音账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
-NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', '网络'),
-               ('/account', '个人中心'))
+NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', 'Tail'),
+               ('/account', '账号与安全'))
 # One plain line on the gate saying why it is showing. Only the category travels, never details.
 GATE_REASONS = {
     'signed_out': '已退出门户。其他网站已有的登录不受影响。',
@@ -449,18 +449,19 @@ def create_app(config=None, directory=None):
     def grant_notice(target, application, action, previous):
         """Say what changed, with one 撤销 that submits the previous state (the same request, so the same checks)."""
         name, app_id, optional = target['name'], application['id'], application['id'] in OPT_IN
+        app_name = site_name(application)
         if action == 'allow':
-            text = f'已为 {name} 开通 {application["name"]}。'
+            text = f'已为 {name} 开通 {app_name}。'
         elif optional or action == 'deny':
-            text = f'已{"关闭" if optional else "拦下"} {name} 的 {application["name"]}。'
+            text = f'已关闭 {name} 的 {app_name}。'
         else:
-            text = f'已恢复 {name} 的 {application["name"]}。'
+            text = f'已将 {name} 的 {app_name} 恢复为默认可用。'
         if app_id == 'network' and action != 'allow':
             text = text[:-1] + '，设备和接入码已过期。'
         notice = {'text': text, 'user_pk': str(target['pk']), 'app_id': app_id, 'undo': previous if previous != action else None}
         # Undoing an opening closes the entry again, so it asks the same question the close button asks.
         if notice['undo'] in ('inherit', 'deny') and optional and app_id in CLOSE_NOTES:
-            notice.update(confirm=f'关闭 {name} 的 {application["name"]}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {application["name"]}')
+            notice.update(confirm=f'关闭 {name} 的 {app_name}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {app_name}')
         return notice
 
     @app.post('/manage/grant')
@@ -481,7 +482,7 @@ def create_app(config=None, directory=None):
             raise ValueError('这个旧 Emby 管理员账号暂缓迁移，请继续在 Emby 管理其权限。')
         action = request.form.get('action')
         if action not in ('deny', 'inherit', 'allow'):
-            raise ValueError('请选择开通、拦下或恢复默认。')
+            raise ValueError('请选择开通、关闭或默认可用。')
         if action == 'allow' and app_id not in OPT_IN:
             raise ValueError('这个入口注册即可用，不需要单独开通。')
         previous = (target['attributes']['portal'].get('grants') or {}).get(app_id, {}).get('state') or 'inherit'
