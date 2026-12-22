@@ -10,7 +10,7 @@ import test_http_permissions as fixtures
 from test_network import FakeNetwork
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
-LOCAL = '只退出主站，其他网站已有的登录不受影响'
+LOCAL = '只退出主站，其他网站已有的登录不受影响。'
 CONFIRM, SCOPE = '撤销所有设备的登录？', '包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。'
 
 
