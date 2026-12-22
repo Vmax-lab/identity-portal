@@ -6,7 +6,7 @@ import secrets
 import time
 from functools import wraps
 from pathlib import Path
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
@@ -52,6 +52,38 @@ GATE_REASONS = {
     'disabled': '这个账号已停用或已删除，暂时登录不了。需要恢复请联系团队管理员。',
 }
 GATE_NOTE_SECONDS = 600
+BACK_SOURCES = frozenset({'amax', 'mission'})
+
+
+def back_source(value):
+    """Accept only the fixed source-site enum (mission or amax), never a URL or other value."""
+    return value if isinstance(value, str) and value in BACK_SOURCES else None
+
+
+def with_from(path, source):
+    """Preserve a valid source marker on a local portal path without accepting external addresses."""
+    source = back_source(source)
+    if not source:
+        return path
+    parts = urlsplit(path)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != 'from']
+    query.append(('from', source))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def resolve_back(source, applications):
+    """Build template back={name, url} strictly from the configured catalog URL + /resume."""
+    source = back_source(source)
+    if not source:
+        return None
+    application = next((a for a in applications if a.get('id') == source), None)
+    if not application:
+        return None
+    parts = urlsplit(str(application.get('url') or '').strip())
+    if parts.scheme not in ('http', 'https') or not parts.netloc or parts.username or parts.password:
+        return None
+    base = f'{parts.scheme}://{parts.netloc}' + parts.path.rstrip('/')
+    return {'name': site_name(source), 'url': base + '/resume'}
 
 
 def safe_next(value):
@@ -284,7 +316,31 @@ def create_app(config=None, directory=None):
         target = safe_next(request.form.get('next', ''))
         return target if target.startswith('/manage/members/') else default
 
+    def referer_back_source(prefixes=('/account', '/network')):
+        ref = urlsplit(request.referrer or '')
+        if not ref.path or (ref.netloc and ref.netloc != urlsplit(origin).netloc):
+            return None
+        if not any(ref.path == prefix or ref.path.startswith(prefix + '/') for prefix in prefixes):
+            return None
+        values = parse_qs(ref.query).get('from') or []
+        return back_source(values[0]) if values else None
+
+    def request_back_source(*, allow_referer=False, prefixes=('/account', '/network')):
+        source = back_source(request.args.get('from'))
+        if source:
+            return source
+        if request.method != 'GET':
+            source = back_source(request.form.get('from'))
+            if source:
+                return source
+        return referer_back_source(prefixes) if allow_referer else None
+
+    def back_context(source, applications=None):
+        back = resolve_back(source, directory.applications() if applications is None else applications)
+        return {'back': back} if back else {}
+
     app.extensions.update(problem=problem, back_path=back_path, manage_return=manage_return,
+                          back_source=request_back_source, back_context=back_context, with_from=with_from,
                           retry_path=lambda: safe_next(request.full_path.rstrip('?')))
 
     def unknown_result(status, message):
@@ -319,7 +375,15 @@ def create_app(config=None, directory=None):
             text = '这一步没有完成，请检查填写的内容后再试。'
         if api_path():
             return jsonify(error=text), 400
-        return problem(400, '这一步没有完成', text, '返回修改', back_path())
+        extra_ctx = {}
+        if g.get('user'):
+            source = request_back_source(allow_referer=True)
+            if source:
+                try:
+                    extra_ctx = back_context(source)
+                except DirectoryError:
+                    extra_ctx = {}
+        return problem(400, '这一步没有完成', text, '返回修改', back_path(), **extra_ctx)
 
     @app.errorhandler(403)
     def forbidden(error):
@@ -364,13 +428,18 @@ def create_app(config=None, directory=None):
 
     @app.get('/register')
     def register():
-        return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+'/account'}))
+        source = request_back_source()
+        return redirect(identity_url+'/if/flow/portal-enrollment/?'+urlencode({'next': origin+with_from('/account', source)}))
 
     @app.get('/account/password')
     def change_password():
         # Straight to the identity service's own change-password page, which sends the visitor back here when done.
-        back = safe_next(request.args.get('next') or '/account')
-        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+back}))
+        raw_next = request.args.get('next')
+        source = request_back_source(allow_referer=True, prefixes=('/account', '/network'))
+        back_next = safe_next(raw_next or '/account')
+        if source and raw_next and raw_next != '/' and back_next == '/':
+            back_next = '/account'
+        return redirect(identity_url+'/if/flow/default-password-change/?'+urlencode({'next': origin+with_from(back_next, source)}))
 
     @app.get('/auth/login')
     def login():
@@ -422,7 +491,9 @@ def create_app(config=None, directory=None):
     @app.get('/account')
     @authenticated
     def account():
-        return render_template('account.html', apps=directory.applications())
+        apps = directory.applications()
+        source = request_back_source()
+        return render_template('account.html', apps=apps, **back_context(source, apps))
 
     @app.get('/api/me')
     def me():
@@ -642,6 +713,7 @@ def create_app(config=None, directory=None):
     def profile():
         # The home page's forms post with fetch and read JSON back, so a mistake stays in the form that was typed into.
         wants_json, home = request.accept_mimetypes.best == 'application/json', request.form.get('next') == '/'
+        source = None if home else request_back_source(allow_referer=True, prefixes=('/account',))
         cohort = request.form.get('cohort', '').strip()
         cohort = cohort[2:] if len(cohort) == 4 and cohort.startswith('20') else cohort
         advisor, real = request.form.get('advisor', '').strip(), request.form.get('real_name', '').strip()
@@ -652,7 +724,8 @@ def create_app(config=None, directory=None):
             if home:
                 return problem(400, '实名没有保存', next(iter(errors.values())), '回到入口重新填写', '/')
             typed = {key: request.form.get(field, '') for key, field in (('cohort', 'cohort'), ('advisor', 'advisor'), ('name', 'real_name'))}
-            return render_template('account.html', apps=directory.applications(), rn_typed=typed, rn_errors=errors), 400
+            apps = directory.applications()
+            return render_template('account.html', apps=apps, rn_typed=typed, rn_errors=errors, **back_context(source, apps)), 400
         record = {'cohort': cohort, 'advisor': advisor, 'name': real}
         try:
             directory.update_portal(g.user['pk'], lambda attrs: attrs.update(realname=record),
@@ -663,16 +736,17 @@ def create_app(config=None, directory=None):
             message = '无法确认实名是否已保存。请稍后重新打开个人中心核对，再决定是否提交。'
             if wants_json:
                 return jsonify(error=message, unknown=True), 503
-            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else '/account', can_use=lambda _: False)
+            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else with_from('/account', source), can_use=lambda _: False)
         audit('profile.realname', ident(g.user), {})
+        account_return = with_from('/account', source)
         if not notify():
-            return jsonify(next='/account') if wants_json else redirect('/account')
+            return jsonify(next=account_return) if wants_json else redirect(account_return)
         if home:
             # The static home page shows this once (/api/me), instead of the account page showing it days later.
             session['home_note'] = [f'实名已保存，各平台显示为 {real}。历史任务和文件归属不变。', int(time.time())]
             return jsonify(next='/') if wants_json else redirect('/')
         flash(f'实名已保存（{cohort} 届 · 导师 {advisor}），各平台显示为 {real}。历史任务和文件归属不变。')
-        return redirect('/account')
+        return redirect(account_return)
 
     install_administration(app, authenticated, portal_required, notify, audit)
     install_network(app, authenticated, audit)
