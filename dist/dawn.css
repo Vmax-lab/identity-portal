@@ -1,0 +1,60 @@
+/* The dawn the home page and the gate stand in: colours, the layered picture and how it arrives.
+   Colour and words come first; the picture fades in once all of it is decoded (dawn.js). Without the script it is simply
+   there. Motion uses transform and opacity only. */
+:root.dawn{
+  --ink:#F4EFE8;--ink-rgb:244 239 232;--ink-2:#D8D3CE;--muted:#B3B0B2;--muted-2:#A5A3A8;--faint:#5E606B;
+  --bg:#06070C;--bg-rgb:6 7 12;--surface:#10131D;--surface-2:#161A26;--on-ink:#0A0C14;
+  --line:#2A2E3D;--line-2:#1F2331;--line-3:#474C5E;--chip:#1C2130;--cell:rgb(var(--ink-rgb) / .1);
+  --ok:#6CC49A;--ok-bg:#142A23;--ok-ink:#A6DFC3;--warn:#E2AD5E;--danger:#EC8B80;--danger-ink:#F3ADA5;--danger-bg:#37201F;--danger-line:#6B3F3A;
+  --shade:rgb(0 0 0 / .7);
+  --g:clamp(20px,4.45vw,96px);--ease:cubic-bezier(.16,1,.3,1);--walk:cubic-bezier(.3,.16,.2,1);--dark:5 6 11;
+  color-scheme:dark}
+.dawn body{background:var(--bg);-webkit-font-smoothing:antialiased}
+
+.bar{position:relative;z-index:5;display:flex;align-items:center;gap:8px 26px;min-height:80px;padding:0 var(--g)}
+.mark{display:flex;align-items:center;gap:12px;min-height:44px;margin-right:auto;font-size:19px;font-weight:600;letter-spacing:.035em}
+.mark svg{flex:none}
+
+/* The stage keeps the picture's own proportions and covers the window; every layer fills it exactly. Under it lies the same
+   morning in plain colour, its horizon (--hz) where the picture will have it. */
+.dawn-sky{position:absolute;inset:0;z-index:0;overflow:hidden;container-type:size;pointer-events:none;background:#06090E;--hz:56%;--glow:#A3756A;--haze:#7C5F6B;--air:#3B3E58;--high:#131A2C}
+.dawn-sky::before,.stage{--h:max(62.5cqw,100cqh);--w:calc(var(--h) * 1.6);position:absolute;top:calc((100cqh - var(--h)) * .62);left:calc((100cqw - var(--w)) / 2);width:var(--w);height:var(--h)}
+.dawn-sky::before{content:'';background:linear-gradient(180deg,#07090F,var(--high) 26%,var(--air) calc(var(--hz) - 12%),var(--haze) calc(var(--hz) - 3%),var(--glow) var(--hz),#0C101B calc(var(--hz) + 3.5%),#07090F 80%)}
+[data-scene=t]{--hz:54%}[data-scene=s]{--hz:62%;--glow:#34508C;--haze:#16254A;--air:#070A12;--high:#05070B}
+.stage{transform-origin:var(--ox,50%) var(--oy,56%);--s:17% 40%;--m:50% 58%;--t:84% 56%}
+.ember{position:absolute;inset:0;opacity:0;transition:opacity .9s var(--ease);--sun:70%;background:radial-gradient(32% 26% at var(--sun) var(--hz),rgb(138 52 36 / .40),rgb(138 52 36 / .16) 48%,rgb(138 52 36 / 0))}
+[data-scene=sm] .ember{--sun:88%}
+.far+.ember{background:radial-gradient(17% 8% at var(--sun) var(--hz),rgb(176 66 34 / .22),rgb(176 66 34 / .09) 50%,rgb(176 66 34 / 0))}
+.layer,.layer img{position:absolute;inset:0;display:block;width:100%;height:100%}
+.dawn-sky>i{position:absolute;inset:0}
+/* Film grain over everything: it breaks up the last faint steps a screen would show in a dark gradient. */
+.dawn-sky>.fine{background:url(/dawn/grain.png) 0 0/128px 128px}
+@media (min-resolution:1.5dppx){.dawn-sky>.fine{background-size:64px 64px}}
+
+/* Arrival: the picture comes up as one, never a layer seen through another; near things settle further than far ones, and
+   the plume lights last. */
+.js .stage{opacity:0}
+.js .layer{transition:transform 1.5s var(--ease)}
+.js .near{transform:translateY(26px)}
+.js .far{transform:translateY(12px)}
+.js .plume{opacity:0;transform:translateY(22px);transition:opacity 1.5s ease-out .3s,transform 1.9s var(--ease) .3s}
+.js .ready .stage{opacity:1;transition:opacity .9s ease-out}
+.js .ready .layer{opacity:1;transform:none}
+
+@media (max-aspect-ratio:1/1){
+  .dawn-sky{--hz:53%}
+  .dawn-sky::before,.stage{--h:max(200cqw,100cqh);--w:calc(var(--h) / 2);top:calc((100cqh - var(--h)) * .5)}
+  .dawn-sky::before{background:linear-gradient(180deg,#07090F,var(--high) calc(var(--hz) - 36%),var(--air) calc(var(--hz) - 17%),var(--haze) calc(var(--hz) - 6%),var(--glow) var(--hz),#10131D calc(var(--hz) + 6%),#07090F 94%)}
+  [data-scene=sm]{--hz:66%}[data-scene=mt]{--hz:35%}[data-scene=st]{--hz:66%}[data-scene=s]{--hz:70%}[data-scene=m]{--hz:52%}[data-scene=t]{--hz:43%}
+  .ember{--sun:80%}
+  .far+.ember{display:none}
+  .sky+.ember{background:radial-gradient(70% 17% at var(--sun) var(--hz),rgb(120 40 30 / .34),rgb(138 52 36 / 0))}
+  .stage{--s:60% 22%;--m:42% 58%;--t:66% 76%}
+}
+@media (max-height:480px) and (min-aspect-ratio:1/1){
+  .dawn-sky::before,.stage{top:calc((100cqh - var(--h)) * .36)}
+  [data-scene=s]::before,[data-scene=s] .stage{top:calc((100cqh - var(--h)) * .8)}
+  .dawn-sky::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgb(var(--dark) / .82),rgb(var(--dark) / .66) 22%,rgb(var(--dark) / .3) 36%,rgb(var(--dark) / 0) 50%)}
+}
+@media (max-width:640px){.bar{min-height:64px;gap:6px}.mark{font-size:17px;gap:10px}.mark svg{width:27px;height:27px}}
+@media (prefers-reduced-motion:reduce){.js .layer,.js .ready :is(.stage,.layer){transition:none;transform:none}}

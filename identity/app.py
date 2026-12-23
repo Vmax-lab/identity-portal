@@ -26,10 +26,15 @@ from .client_login import client_api
 from .network import expire_member_network, install_network, member_network_summary
 
 
+# The home page's picture (art/dawn): one scene for every mix of platforms, s = STARGATE, m = Mission, t = Tail.
+SCENES = {'smt': ('sky', 'plume', 'sea', 'far', 'near'), 'sm': ('sky', 'plume', 'far', 'near'), 'mt': ('sky', 'sea', 'far', 'near'),
+          'st': ('sky', 'plume', 'sea'), 's': ('sky', 'plume'), 'm': ('sky', 'far', 'near'), 't': ('sky', 'sea', 'far')}
+LANDS = {'amax': 's', 'mission': 'm', 'network': 't'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
 PUBLIC_ASSETS = frozenset({
-    '/styles.css', '/account.css', '/favicon.svg', '/gate.css', '/gate.js',
+    '/styles.css', '/account.css', '/favicon.svg', '/gate.css', '/gate.js', '/dawn.css', '/dawn.js', '/dawn/grain.png',
+    *(f'/dawn/{scene}{shape}-{layer}.avif' for scene, layers in SCENES.items() for shape in ('', '-tall') for layer in layers),
     '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
 })
@@ -204,7 +209,7 @@ def create_app(config=None, directory=None):
         target = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         target = '/' if target in ('/', '/index.html') else target
         login = '/auth/login' + ('?' + urlencode({'next': target}) if target != '/' else '')
-        return render_template('gate.html', reason=GATE_REASONS.get(reason), login_href=login,
+        return render_template('gate.html', gate_layers=SCENES['smt'], reason=GATE_REASONS.get(reason), login_href=login,
                                next_label=None if target == '/' else next_label(urlsplit(target).path))
 
     @app.before_request
@@ -220,7 +225,7 @@ def create_app(config=None, directory=None):
             if request.path in MEMBER_ASSETS:
                 g.asset = 'member'
                 if not store.has_session(session.get('sid')):
-                    return render_template('gate.html'), 401
+                    return render_template('gate.html', gate_layers=SCENES['smt']), 401
                 return
         if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.blueprint not in ('media_agent', 'client_login'):
             supplied = request.form.get('csrf') or request.headers.get('X-CSRF-Token', '')
@@ -270,7 +275,7 @@ def create_app(config=None, directory=None):
             response.headers['Cache-Control'] = 'private, no-cache' if response.status_code < 400 else 'private, no-store'
         elif g.get('asset') == 'public':
             response.headers['Cache-Control'] = 'public, no-cache'
-        elif request.endpoint == 'static' or request.path == '/' or request.path.startswith((
+        elif request.endpoint == 'static' or request.path in ('/', '/index.html') or request.path.startswith((
                 '/account', '/manage', '/network', '/api/', '/auth/', '/internal/', '/register', '/signed-out')):
             response.headers['Cache-Control'] = 'private, no-store'
         return response
@@ -440,9 +445,42 @@ def create_app(config=None, directory=None):
         return problem(500, '页面出了意外', '服务器处理这个页面时出错了。可以重试；一直这样请联系团队管理员。', '重试',
                        safe_next(request.full_path.rstrip('?')), ('回主站', '/'), can_use=lambda _: False)
 
+    def entry(application):
+        """One way in on the home page, or None: what someone may not open is explained on the account page only."""
+        app_id, access = application['id'], decision(g.user, application)
+        # A network manager looks after everyone's devices without needing Tail for themselves.
+        opens = access['allowed'] or access['state'] == 'legacy' or (app_id == 'network' and g.network_manager)
+        if not opens and access['state'] in ('denied', 'not_granted'):
+            return None
+        href = f'/account#{app_id}'
+        if opens and app_id == 'network':
+            href = '/network' if access['allowed'] else '/manage/network'
+        elif opens and re.match(r'https?://', application.get('url') or '', re.I):
+            href = application['url']
+        return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
+
     @app.get('/')
+    @app.get('/index.html')
     def home():
-        return app.send_static_file('index.html')
+        entries = {item['id']: item for item in map(entry, directory.applications()) if item}
+        lands = [{'key': key, 'app': entries[app_id], 'href': entries[app_id]['href'], 'shut': entries[app_id]['shut']}
+                 for app_id, key in LANDS.items() if app_id in entries]
+        # Coming back from a platform, its own landscape is the one that is lit.
+        came = urlsplit(request.referrer or '')
+        source = back_source(request.args.get('from')) or (
+            'network' if came.netloc == request.host and came.path.startswith(('/network', '/manage/network')) else None)
+        scene = ''.join(land['key'] for land in lands) or 'smt'
+        # Said once: a real name just saved here, and which site's own sign-out led here.
+        note, left = session.pop('home_note', None), back_source(request.args.get('left'))
+        notes = [note[0]] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else []
+        if left in entries:
+            notes.append(f'已退出 {site_name(left)} · 其他网站仍保持登录')
+        hour = (time.gmtime().tm_hour + 8) % 24
+        return render_template(
+            'home.html', scene=scene, layers=SCENES[scene], lands=lands, notes=notes, needs_name=not real_name(g.user),
+            others=[item for app_id, item in entries.items() if app_id not in LANDS],
+            lit=LANDS[source] if source in entries else None,
+            greeting='早上好' if 5 <= hour < 11 else '中午好' if 11 <= hour < 13 else '下午好' if 13 <= hour < 18 else '晚上好')
 
     @app.get('/robots.txt')
     def robots():
@@ -539,10 +577,7 @@ def create_app(config=None, directory=None):
 
     @app.get('/api/me')
     def me():
-        # A one-line confirmation the static home page shows once (for now: real name saved from the home page).
-        note = session.pop('home_note', None)
-        notice = note[0] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else None
-        return jsonify(notice=notice, logout_together=g.logout_together,
+        return jsonify(logout_together=g.logout_together,
                        user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
                              'network_manager': g.network_manager, 'role_label': role_label(g.user, owner_only=owner_only),
                              'realname': real_name(g.user)},
@@ -785,7 +820,7 @@ def create_app(config=None, directory=None):
         if not notify():
             return jsonify(next=account_return) if wants_json else redirect(account_return)
         if home:
-            # The static home page shows this once (/api/me), instead of the account page showing it days later.
+            # The home page shows this once, instead of the account page showing it days later.
             session['home_note'] = [f'实名已保存，各平台显示为 {real}。历史任务和文件归属不变。', int(time.time())]
             return jsonify(next='/') if wants_json else redirect('/')
         flash(f'实名已保存（{cohort} 届 · 导师 {advisor}），各平台显示为 {real}。历史任务和文件归属不变。')

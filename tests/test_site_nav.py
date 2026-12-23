@@ -34,10 +34,11 @@ class SiteNavTests(unittest.TestCase):
             self.assertEqual(re.findall(r'data-site="(\w+)" aria-current="page"', block), [here], path)
             self.assertNotRegex(block, r'https?://', 'rows are pointed at the sites by the script, from the portal\'s own list')
 
-    def test_the_static_home_copy_matches_the_template(self):
+    def test_home_itself_has_only_its_mark_at_the_top_left(self):
         self.login(2)
-        page, home = nav(self.client.get('/account').text), nav((DIST / 'index.html').read_text())
-        self.assertEqual(home, page.replace('<a class="sites-home" href="/">回主站</a>', ''), 'the home page itself has no way home')
+        text = self.client.get('/').text
+        self.assertNotIn('class="sites"', text)
+        self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')
 
     def test_rows_that_cannot_be_entered_lead_to_the_reason(self):
         script = (DIST / 'shell.js').read_text()

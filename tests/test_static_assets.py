@@ -62,12 +62,12 @@ class StaticAssetTests(unittest.TestCase):
         self.sign_in()
         root = Path(self.app.static_folder)
         with self.client.get('/') as response:
-            paths = set(re.findall(r'(?:src|href)="(/[^"]+\.(?:woff2|css|js|svg))"', response.text))
+            paths = set(re.findall(r'(?:src|href|srcset)="(/[^"]+\.(?:woff2|css|js|svg|avif))"', response.text))
         for path in list(paths):
             if path.endswith('.css'):
                 css = (root / path[1:]).read_text()
                 paths.update(urljoin(path, font) for font in re.findall(r'url\(([^)]+\.woff2)\)', css))
-        self.assertTrue({'/home.css', '/shell.js', '/app.js', '/styles.css'} <= paths)
+        self.assertTrue({'/home.css', '/dawn.css', '/dawn.js', '/shell.js', '/app.js', '/styles.css'} <= paths)
         with patch.object(self.directory, 'user', side_effect=AssertionError), \
                 patch.object(self.directory, 'applications', side_effect=AssertionError):
             for path in paths:
@@ -120,6 +120,6 @@ class StaticAssetTests(unittest.TestCase):
         self.directory.members[3]['is_active'] = False
         with self.client.get('/index.html') as response:
             self.assertIn('/gate.css', response.text)
-            self.assertNotIn('door-grid', response.text)
+            self.assertNotIn('class="lands"', response.text)
         self.assertEqual(self.client.get('/app.js').status_code, 401)
         self.assertIsNone(self.client.get('/api/me').json['user'])

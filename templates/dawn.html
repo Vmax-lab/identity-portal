@@ -1,0 +1,10 @@
+{# The picture behind the home page and the gate. art/dawn/scene.py draws it; the layers lie exactly on top of each other and
+   only ever move by transform. A tall window gets its own composition, not a cut of the wide one. Each landscape's own light
+   sits right behind its nearest layer, so it lights the air and leaves the dark foreground dark. The ember keeps the sun red, not olive, while it is dimmed. #}
+{% macro mark() %}<a class="mark" href="/"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M1.5 20.5h27" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12.6 17.6a6.4 6.4 0 0 1 12.8 0z" fill="#FFC890"/></svg><span>J4RV1S</span></a>{% endmacro %}
+{% macro picture(scene, layers, lands=()) %}{% set behind = {'plume': 's', 'near': 'm', 'far': 't'} %}<div class="dawn-sky" id="dawn" data-scene="{{ scene }}" aria-hidden="true"><div class="stage">
+{% for layer in layers %}{% for land in lands if land.key == behind.get(layer) %}<i class="light" data-land="{{ land.key }}"></i>
+{% endfor %}<picture class="layer {{ layer }}"><source media="(max-aspect-ratio: 1/1)" srcset="/dawn/{{ scene }}-tall-{{ layer }}.avif"><img src="/dawn/{{ scene }}-{{ layer }}.avif" alt="" decoding="async" fetchpriority="high" draggable="false"></picture>
+{% if layer in ('sky', 'far') %}<i class="ember"></i>
+{% endif %}{% endfor %}</div>
+{% for land in lands %}{% if land.shut %}<i class="shut" data-place="{{ loop.index }}"></i>{% endif %}{% if lands|length > 1 %}<i class="veil" data-land="{{ land.key }}" data-place="{{ loop.index }}"></i>{% endif %}{% endfor %}<i class="fine"></i></div>{% endmacro %}

@@ -18,9 +18,11 @@ python3.12 -m venv .venv
 ## 目录
 
 - `identity/` 提供身份接入、权限判断、账号和应用服务。
-- `dist/` 与 `templates/` 提供静态资源和页面。画面是同一栋楼：每个站是墙上的一个洞口，亮着就能进，关着就进不去；颜色随早、中、傍晚、夜里变（`data-time`）。
+- `dist/` 与 `templates/` 提供静态资源和页面。首页和登录前的入口是同一个清晨：一道地平线，光弧升空是 STARGATE，雾里的山是 Mission，有灯的海是 Tail；一个人能进哪几个，画面就由哪几处景组成（`templates/dawn.html`、`dist/dawn.css`、`dist/dawn.js`）。
+  其余页面暂时还是旧的墙面和洞口，颜色随早、中、傍晚、夜里变（`data-time`）。
   `dist/styles.css` 是公共部分，`home.css`、`gate.css`、`account.css`、`tail.css` 各管一类页面。
-- 顶栏和账号菜单的模板是 `templates/site_nav.html` 和 `templates/pass_menu.html`，静态首页 `dist/index.html` 抄了一份，测试保证两边一致。
+- `art/dawn/` 是画这些景的脚本，网站运行时不需要。改画面后重跑：`python3 -m venv 目录 && 目录/bin/pip install numpy scipy numba pillow && 目录/bin/python art/dawn/scene.py [场景名…]`，结果写进 `dist/dawn/`。场景名是 `s`、`m`、`t` 的组合，手机竖版加 `-tall`。
+- 顶栏和账号菜单的模板是 `templates/site_nav.html` 和 `templates/pass_menu.html`。
 - `tests/` 使用合成数据覆盖身份、权限、网络与恢复行为。
 - `deploy/` 提供可按环境填写的部署示例。
 

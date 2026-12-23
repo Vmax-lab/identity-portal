@@ -196,19 +196,21 @@ class RealNameFormTests(unittest.TestCase):
         response = self.client.post('/account/profile', headers={'Accept': 'application/json', 'Origin': 'http://localhost'},
                                     data={'csrf': 'synthetic-csrf', 'next': '/', 'cohort': '2024', 'advisor': '甲丙', 'real_name': '李四'})
         self.assertEqual((response.status_code, response.json), (200, {'next': '/'}))
-        self.assertEqual(self.client.get('/api/me').json['notice'], '实名已保存，各平台显示为 李四。历史任务和文件归属不变。')
-        self.assertIsNone(self.client.get('/api/me').json['notice'])
+        saved = '<p class="note" role="status">实名已保存，各平台显示为 李四。历史任务和文件归属不变。</p>'
+        self.assertIn(saved, self.client.get('/').text)
+        self.assertNotIn('class="note"', self.client.get('/').text)
         # The account page keeps its own confirmation on the page it returns to.
         response = self.post('/account/profile', cohort='24', advisor='甲丙', real_name='李五')
         self.assertEqual(response.headers['Location'], '/account')
-        self.assertIsNone(self.client.get('/api/me').json['notice'])
+        self.assertNotIn('class="note"', self.client.get('/').text)
 
     def test_home_markup_matches_the_server_rules(self):
-        home, script = (DIST / 'index.html').read_text(), (DIST / 'app.js').read_text()
+        del self.directory.members[2]['attributes']['portal']['realname']
+        self.login(2)
+        home, script = self.client.get('/').text, (DIST / 'app.js').read_text()
         dialog = home[home.index('<dialog class="rn-dialog"'):home.index('</dialog>')]
         for slot in ('cohort', 'advisor', 'real_name', '*'):
             self.assertIn(f'data-err-for="{slot}"', dialog)
-        self.assertIn('data-err-for="*"', home[home.index('class="back-row back-form"'):])
         patterns = set(re.findall(r'name="(?:advisor|real_name)"[^>]*pattern="([^"]+)"', home))
         self.assertEqual(len(patterns), 1)
         pattern = re.compile(patterns.pop())
@@ -219,7 +221,6 @@ class RealNameFormTests(unittest.TestCase):
             self.assertFalse(pattern.fullmatch(value), value)
             self.assertIn('advisor', portal.realname_errors('23', value.strip(), '李四'), value)
         self.assertIn("headers: {Accept: 'application/json'}", script)
-        self.assertIn("$('#left-notice').textContent = data.notice;", script)
 
 
 if __name__ == '__main__':

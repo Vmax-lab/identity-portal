@@ -222,7 +222,7 @@ class ConfirmationTests(unittest.TestCase):
         # Signing out everywhere is on the account page and asks once, naming what is and is not covered (test_pass_menu).
         buttons = Buttons(self.client.get('/account').text).buttons
         self.assertIn(('撤销所有设备的登录', '撤销所有设备的登录？'), [(b['text'], b.get('data-confirm')) for b in buttons])
-        self.assertNotIn('/account/logout-all', (ROOT / 'dist/index.html').read_text())
+        self.assertNotIn('/account/logout-all', self.client.get('/').text)
 
 
 if __name__ == '__main__':
