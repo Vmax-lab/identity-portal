@@ -83,6 +83,9 @@
 /* The night beyond the left edge of the wide world: the camera turns that way. */
 .home[data-mix^=s] .stage::before{content:'';position:absolute;top:0;right:calc(100% - var(--sw) * .0042);width:calc(var(--sw) * .30417);height:100%;background:url(/dawn/west.webp) 0 0/100% 100%;background-image:image-set(url(/dawn/west.avif) type("image/avif"),url(/dawn/west.webp) type("image/webp"))}
 
+/* Emby's screen with the projector off, under the lit one: only seen while the light is out (app.js). */
+.home .dawn-sky .subject .off{opacity:0;transition:none}
+
 /* The words are there with the first colour; they only settle. */
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}
 .hello h1,.note,.lands>*,.also{animation:settle .7s var(--ease) both}

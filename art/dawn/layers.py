@@ -88,9 +88,10 @@ def projector(W, H):
     return out, gaussian_filter(dust, FINE * z) * z * z * (FINE / .2) ** 1.2
 
 
-def ground(L, name, x, m, drop, edge, light=None):
+def ground(L, name, x, m, drop, edge, light=None, paint=None):
     """A subject that stands on the ground: x its middle, m units to a metre, its grass fading into the dark land."""
     c, a = load(name); h, w = a.shape; px = w / 10.6; k = m * L.q / px
+    if paint: c = paint(c, a, w, h)
     u, v = np.abs((np.arange(w) + .5) / w - .5) * 2, (np.arange(h) + .5) / h; sky, foot = .5 - .63 * px / h, .5 + 1.72 * px / h
     a = a * np.where(v[:, None] > sky + .015, 1 - sm(*edge, u)[None], 1) * (1 - sm(foot + .005, foot + .125, v))[:, None]
     c1, a1 = fit(c, a, k); X, Y = x - 5.3 * m, drop - (h / px / 2 - .63) * m; L.over(c1, a1, X, Y)
@@ -113,11 +114,19 @@ def shade(L, d):
     k = gaussian_filter(sm(12.5 * s, 9.5 * s, r), .95 * w / 51.85 * L.q) * .46; L.c = L.c * (1 - k[..., None] * np.array([.86, .95, 1.])); print('shade', k.max())
 
 
-def emby(L, x, m, drop):
+def emby(L, x, m, drop, off=False):
     def light(c, a, w, h):
         b, d = projector(w, h); q = w / 848; lit = gaussian_filter((c.max(-1) > 100) * (a > .5) * 1., 1.2 * q); calm = 1 - np.clip(lit * 1.3, 0, 1)
         b = gaussian_filter(b, .8 * q) * 52 * (.07 + .93 * calm); b = 175 * (1 - np.exp(-b / 175)) + d * 95 * calm; return np.stack([b, b * .955, b * .885], -1)
+    if off: return ground(L, 'screen.png', x, m, drop, (.70, .965), paint=unlit)
     L.air(x + 1.7 * m, drop - .1 * m, 3.4 * m, 2.6 * m, (222, 224, 250), .15); ground(L, 'screen.png', x, m, drop, (.70, .965), light)
+
+
+def unlit(c, a, w, h):
+    """The projector is off: the cloth has only the sky's own blue on it, and the lens is black."""
+    z = w / 1696; X, Y = np.meshgrid(np.arange(w) / z, np.arange(h) / z); lum = c.max(-1); box = lambda l, t, r, b: (X > l) & (X < r) & (Y > t) & (Y < b)
+    k = sm(56, 96, lum) * box(812, 276, 1424, 656); cloth = np.array([37, 38, 54.]) * (1.10 - .34 * np.clip((Y - 290) / 350, 0, 1))[..., None] * (1 + .10 * np.sin(X / 47) * np.clip(1 - np.abs(Y - 465) / 200, 0, 1))[..., None]
+    c = c + (cloth - c) * k[..., None]; k = sm(60, 110, lum) * box(330, 612, 366, 664); return c + (np.array([26, 25, 32.]) - c) * k[..., None]
 
 
 def tail(L, cx, cy, k, lamps, near=1., spread=1., west=0):
@@ -164,4 +173,6 @@ if __name__ == '__main__':
             FINE = .11 if shape == 'near' else .20
             if len(sys.argv) > 1 and shape not in sys.argv[1:] and shape + key not in sys.argv[1:] and key not in sys.argv[1:]: continue
             L, more = layer(shape, key); L.image().save(OUT / f'{shape}-{key}.png'); spec[shape + key] = dict(box=L.box, points=more); print(shape, key, L.W, L.H, more)
+            if key == 'e':      # the same screen with the projector off, for while Emby is open in the other tab
+                L = Layer(SHAPES[shape]['e'][0], SHAPES[shape]['q']); emby(L, *SHAPES[shape]['e'][1], off=True); L.image().save(OUT / f'{shape}-e-off.png')
     json.dump(spec, open(OUT / 'spec.json', 'w'))

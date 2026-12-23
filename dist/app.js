@@ -1,4 +1,4 @@
-// Home: which platform is being looked at, the walk into STARGATE and Mission, and the real-name form. Every link works without this file.
+// Home: which platform is being looked at, the walk into STARGATE and Mission, Emby's screen going dark, and the real-name form. Every link works without this file.
 (() => {
   const home = document.getElementById('home'), lands = document.getElementById('lands'), sky = document.getElementById('dawn');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -115,6 +115,7 @@
   const known = new Set();
   const greet = link => {   // the line to the other site is opened as soon as someone reaches for it
     if (!link || link.dataset.state) return;
+    if (link.dataset.land === 'e') load();
     if (link.dataset.land === 't' && !known.has('t')) {   // Tail is on this site: what its page shows first
       known.add('t');
       for (const name of ['strip', 'sats']) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'image', type: 'image/avif', href: `/dawn/${name}.avif`}));
@@ -124,6 +125,40 @@
     document.head.append(Object.assign(document.createElement('link'), {rel: 'preconnect', href: link.origin}));
   };
   for (const type of ['pointerover', 'pointerdown', 'focusin']) lands.addEventListener(type, event => greet(land(event.target)), {passive: true});
+
+  // Emby opens in a tab of its own, so this page stays where it is: the projector goes off while someone is over there and comes
+  // on again when they are back. The dark screen is a second drawing of the same place, fetched when someone reaches for Emby.
+  const lit = subject('e')?.querySelector('picture');
+  let off = null, dark = null;
+  const load = () => {
+    if (off || !lit || still.matches || !home.animate) return;
+    off = lit.cloneNode(true);
+    for (const node of off.children) for (const name of ['srcset', 'src']) if (node.hasAttribute(name)) node.setAttribute(name, node.getAttribute(name).replace('/dawn/e', '/dawn/e-off'));
+    off.classList.add('off');
+    lit.before(off);
+  };
+  const dim = touched => {
+    load();
+    if (!off || dark || !sky.classList.contains('ready')) return;
+    const mine = dark = {moves: [], touched};
+    // Should no other tab come to the front, the light is not kept waiting.
+    mine.timer = setTimeout(() => { if (!document.hidden) light(); }, 1500);
+    off.lastElementChild.decode().then(() => {
+      if (dark !== mine) return;
+      const how = {duration: 320, easing: 'ease-in', fill: 'both'};
+      mine.moves = [off.animate({opacity: [0, 1, 1], offset: [0, .3, 1]}, how), lit.animate({opacity: [1, 1, 0], offset: [0, .3, 1]}, how)];
+    }, () => {});
+  };
+  const light = () => {
+    const was = dark;
+    if (!was) return;
+    clearTimeout(was.timer);
+    if (was.touched) look(null);      // a finger leaves nothing to look at behind
+    if (!was.moves.length) { dark = null; return; }
+    was.moves.push(lit.animate({opacity: [0, .7, .38, 1], offset: [0, .28, .42, 1]}, {duration: 760, easing: 'ease-out', fill: 'both'}));
+    was.moves.at(-1).finished.then(() => { was.moves.forEach(move => move.cancel()); dark = null; }, () => {});
+  };
+  document.addEventListener('visibilitychange', () => { if (dark && !document.hidden) { clearTimeout(dark.timer); dark.timer = setTimeout(light, 220); } });
 
   // The whole window is a way in, so the press that puts the open account panel away must not also go somewhere.
   let dismissing = false;
@@ -137,6 +172,7 @@
   lands.addEventListener('click', event => {
     const link = land(event.target);
     if (dismissing && event.detail) { dismissing = false; return event.preventDefault(); }
+    if (link?.dataset.land === 'e' && !link.dataset.state) return dim(event.pointerType === 'touch');
     if (!link || !steps[link.dataset.land] || link.dataset.state || event.defaultPrevented || still.matches || !sky.classList.contains('ready')
       || !home.animate || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

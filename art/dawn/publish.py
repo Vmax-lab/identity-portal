@@ -18,4 +18,7 @@ if __name__ == "__main__":
     for name, key in (('near-m', 'm'), ('near-e', 'e'), ('nearwide-t', 't'), ('neartall-t', 't')):
         im = Image.open(WORK / 'out' / f'{name}.png'); q, o = Q[key]; f = f"{key}-near{'-tall' if 'tall' in name else ''}"; im.save(OUT / f'{f}.avif', quality=q - 4, speed=2, subsampling='4:2:0', max_threads=2); im.save(OUT / f'{f}.webp', quality=o - 4, method=6)
         print(f, im.size, *((OUT / f'{f}.{x}').stat().st_size // 1000 for x in ('avif', 'webp')), 'KB')
+    for name, tail in (('wide-e-off', ''), ('tall-e-off', '-tall'), ('near-e-off', '-near')):
+        im = Image.open(WORK / 'out' / f'{name}.png'); f = f'e-off{tail}'; im.save(OUT / f'{f}.avif', quality=60, speed=2, subsampling='4:2:0', max_threads=2); im.save(OUT / f'{f}.webp', quality=66, method=6)
+        print(f, im.size, *((OUT / f'{f}.{x}').stat().st_size // 1000 for x in ('avif', 'webp')), 'KB')
     for k, v in total.items(): print(k, sum(x[2] for x in v) // 1000, 'KB', [(n, s, b // 1000) for n, s, b in v])

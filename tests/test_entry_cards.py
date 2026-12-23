@@ -163,6 +163,15 @@ class EntryCardTests(unittest.TestCase):
             for near in ('m-near', 'e-near'):
                 self.assertLessEqual(weigh(f'world.{kind}', f'{near}.{kind}'), 200_000, near + kind)
 
+    def test_the_dark_screen_is_fetched_only_when_reached_for(self):
+        # app.js names it after whichever drawing of the screen the page shows; the page itself never asks for it.
+        for shown in ('', '-tall', '-near'):
+            for kind in ('avif', 'webp'):
+                self.assertIn(f'/dawn/e-off{shown}.{kind}', MEMBER_ASSETS)
+        self.assertIn(".replace('/dawn/e', '/dawn/e-off')", (DIST / 'app.js').read_text())
+        for page in ('home.html', 'dawn.html'):
+            self.assertNotIn('e-off', (DIST.parent / 'templates' / page).read_text())
+
     def test_the_picture_moves_by_transform_and_opacity_only(self):
         for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
             css = (DIST / name).read_text()
