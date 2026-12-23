@@ -105,6 +105,7 @@
   .hello h1{font-size:clamp(19px,5vw,30px)}
   .hello{padding-top:0}
   .note{margin-top:4px;font-size:14px}
+  [data-at] .lands a{--dim:.84}
   .light[data-land=s]{background:radial-gradient(80% 26% at 60% 20%,rgb(140 176 255 / .20),rgb(120 164 255 / 0))}
   .light[data-land=m]{background:radial-gradient(90% 13% at 60% 57%,rgb(255 178 132 / .28),rgb(255 178 132 / 0))}
   .light[data-land=t]{background:radial-gradient(90% 20% at 66% 74%,rgb(255 190 134 / .20),rgb(255 190 134 / 0))}

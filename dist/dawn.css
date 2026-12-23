@@ -57,7 +57,7 @@
 /* A tablet held upright shows less of the tall picture's height, so there the plume is drawn a little smaller: its foot stays
    on the horizon and its head stays in the window. */
 @media (min-aspect-ratio:11/20) and (max-aspect-ratio:1/1){
-  .dawn-sky{--up:.38}
+  .dawn-sky{--up:.38}.dawn-sky[data-scene=s]{--up:.5}
   .plume img{transform:scale(.8);transform-origin:44% 59%}
   [data-scene=sm] .plume img{transform-origin:55% 66%}[data-scene=st] .plume img{transform-origin:56% 66%}[data-scene=s] .plume img{transform:scale(.9);transform-origin:22% 70%}
 }
