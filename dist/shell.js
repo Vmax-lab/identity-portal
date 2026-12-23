@@ -3,21 +3,6 @@
   const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (!mac) document.querySelectorAll('[data-hotkey]').forEach(node => { node.textContent = 'Ctrl K'; });
 
-  // The building tells the time: which light is on the wall, and where the patch of sun has got to.
-  const root = document.documentElement;
-  const light = () => {
-    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, time = h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night';
-    const p = time === 'night' ? .42 : (h - 5) / 14;
-    root.dataset.time = time;
-    root.style.setProperty('--sx', (p * 74 - 10).toFixed(2) + 'vw');
-    root.style.setProperty('--sk', (p * 72 - 38).toFixed(2) + 'deg');
-    const theme = document.querySelector('meta[name=theme-color]');
-    if (theme && !theme.hasAttribute('data-fixed')) theme.content = getComputedStyle(root).getPropertyValue('--wall-hi').trim();
-  };
-  light();
-  setInterval(() => { if (!document.hidden) light(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) light(); });
-
   let pending;
   const me = () => pending ||= fetch('/api/me', {credentials: 'same-origin', cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); });
@@ -48,7 +33,8 @@
   };
   document.querySelectorAll('[data-ident]').forEach(node => ident(node, node.dataset.ident));
 
-  // ⌘K palette
+  // ⌘K palette. The platforms are shown by what stands for them in the world, everything else by a line drawing.
+  const VIEW = {amax: 'orbit', mission: 'house', network: 'satellites', media: 'screen'};
   const SVG = {
     lock: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="6" width="8" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 6V4.5a2 2 0 0 1 4 0V6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
     people: '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 12c.6-2.2 2.4-3.4 4.5-3.4s3.9 1.2 4.5 3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
@@ -86,7 +72,7 @@
     node.className = 'ico ico-' + item.icon;
     node.setAttribute('aria-hidden', 'true');
     if (SVG[item.icon]) node.innerHTML = SVG[item.icon];
-    else if (META[item.icon]) { const opening = document.createElement('span'); opening.className = 'ap ap-' + item.icon; node.append(opening); }
+    else if (VIEW[item.icon]) node.append(Object.assign(document.createElement('img'), {src: `/places/${VIEW[item.icon]}.webp`, alt: '', decoding: 'async'}));
     else node.textContent = item.letter;
     return node;
   }
@@ -188,30 +174,76 @@
     }
   });
 
-  // The two menus in the header: one open at a time; a click or the focus going elsewhere closes them.
+  // The panel behind the avatar. Its pictures load once the page itself is there, so they are ready when it opens.
+  const panel = document.querySelector('[data-pass-menu]');
+  if (panel) {
+    const ready = () => panel.querySelectorAll('img').forEach(image => { image.loading = 'eager'; });
+    if (document.readyState === 'complete') ready(); else addEventListener('load', ready);
+    const summary = panel.querySelector('summary'), shut = () => { panel.open = false; summary.focus(); };
+    panel.querySelectorAll('.place').forEach(link => link.addEventListener('click', event => {
+      if (!link.hasAttribute('aria-current')) return walkInto(event, link);
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      shut();
+    }));
+    // Arrow keys go through everything in the panel; between the windows they follow what is seen.
+    panel.addEventListener('keydown', event => {
+      if (!/^Arrow|^Home$|^End$/.test(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
+      const stops = [...panel.querySelectorAll('.menu-panel :is(a,button)')], at = stops.indexOf(document.activeElement);
+      const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight', box = stops[at]?.getBoundingClientRect();
+      let to;
+      if (at < 0) {      // from the avatar: open, and go in as soon as what is inside can take the focus
+        if (event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        if (panel.open) return stops[0].focus();
+        panel.open = true;
+        return requestAnimationFrame(() => requestAnimationFrame(() => { if (panel.open) stops[0].focus(); }));
+      }
+      if (event.key === 'Home' || event.key === 'End') to = stops.at(event.key === 'Home' ? 0 : -1);
+      else {
+        const ahead = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1, row = stop => stop.getBoundingClientRect().top;
+        if (sideways) { to = stops[at + ahead]; if (!to || Math.abs(row(to) - box.top) > 1) return event.preventDefault(); }
+        else {
+          const rows = stops.filter(stop => (row(stop) - box.top) * ahead > 1), next = rows.length && row(rows.at(ahead > 0 ? 0 : -1));
+          to = rows.filter(stop => Math.abs(row(stop) - next) <= 1).sort((a, b) => Math.abs(a.getBoundingClientRect().left - box.left) - Math.abs(b.getBoundingClientRect().left - box.left))[0] || (ahead < 0 && summary);
+        }
+      }
+      event.preventDefault();
+      to?.focus();
+    });
+  }
+  // Going to another site walks into its picture, into the dark every one of them opens from. A slow answer says so after a moment; a press or Esc stays here.
+  function walkInto(event, link) {
+    const picture = link.querySelector('img');
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('data-shut')
+        || matchMedia('(prefers-reduced-motion: reduce)').matches || !picture.naturalWidth) return;
+    event.preventDefault();
+    const from = picture.getBoundingClientRect(), walk = document.createElement('div'), says = document.createElement('p');
+    walk.className = 'walk';
+    says.setAttribute('role', 'status');
+    says.append(`正在打开 ${link.querySelector('b').textContent}…`, Object.assign(document.createElement('small'), {textContent: '点一下就留在这里'}));
+    walk.append(picture.cloneNode(), document.createElement('i'), says);
+    document.body.append(walk);
+    const x = from.left + from.width / 2 - innerWidth / 2, y = from.top + from.height / 2 - innerHeight / 2;
+    walk.animate([{opacity: 0, transform: `translate(${x}px,${y}px) scale(${Math.max(from.width / innerWidth, from.height / innerHeight)})`}, {opacity: 1, offset: .1}, {opacity: 1, transform: 'none'}],
+      {duration: 560, easing: 'cubic-bezier(.3,.3,.15,1)', fill: 'forwards'});
+    const go = setTimeout(() => location.assign(link.href), 380);
+    const stay = event => {
+      if (event.type === 'keydown' && event.key !== 'Escape') return;
+      clearTimeout(go);
+      window.stop();
+      walk.remove();
+      removeEventListener('keydown', stay);
+    };
+    walk.addEventListener('click', stay);
+    addEventListener('keydown', stay);
+  }
+  addEventListener('pageshow', () => document.querySelectorAll('.walk').forEach(walk => walk.remove()));
+
+  // A click or the focus going elsewhere closes the menu.
   const leave = target => document.querySelectorAll('details[data-menu][open]').forEach(menu => { if (!menu.contains(target)) menu.open = false; });
   document.addEventListener('click', event => leave(event.target));
   document.addEventListener('focusin', event => leave(event.target));
-
-  // Site switcher: the same decision as the home page says where a row leads. Not known yet: the row keeps its link to
-  // the entry's own status on the account page.
-  document.querySelectorAll('.sites-menu').forEach(menu => menu.addEventListener('toggle', async () => {
-    if (!menu.open || menu.dataset.ready) return;
-    let data = null;
-    try { data = await me(); } catch {}
-    if (!data?.user) return;
-    menu.dataset.ready = '1';
-    for (const row of menu.querySelectorAll('[data-site]')) {
-      const app = data.apps.find(item => item.id === row.dataset.site), state = row.querySelector('.s-state');
-      if (row.hasAttribute('aria-current')) { row.addEventListener('click', event => { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); }); continue; }
-      if (!app) continue;
-      const ok = canEnter(app, data.user);
-      row.classList.toggle('shut', !ok);
-      row.href = link(app, data.user);
-      state.textContent = ok ? '' : '查看原因';
-      if (ok && app.id === 'media') { row.target = '_blank'; row.rel = 'noopener'; state.textContent = '新标签页'; }
-    }
-  }));
 
   // Confirmations: one dialog for the portal and Tail, the same single question as before. data-confirm on the
   // button or form is the question; data-body (else the text after the first ？) says what happens; the confirm

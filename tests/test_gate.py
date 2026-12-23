@@ -137,22 +137,14 @@ class GateTests(unittest.TestCase):
         self.assertNotIn('退出本站', page.text)
         self.directory.user = original
         self.assertEqual(self.client.get('/account').status_code, 200)
-        home, script = (DIST / 'index.html').read_text(), (DIST / 'app.js').read_text()
-        self.assertIn('<span class="top-unknown" id="top-unknown" hidden>身份暂时无法确认</span>', home)
-        self.assertIn("failed('身份暂时无法确认，入口仍可直接进入。')", script)
-
-    def test_expired_session_home_drops_the_entry_cards(self):
-        home, script = (DIST / 'index.html').read_text(), (DIST / 'app.js').read_text()
-        self.assertIn('id="doors"', home)
-        failed = script[script.index('function failed('):]
-        failed = failed[:failed.index('\n  }\n') + 4]
-        self.assertIn("$('#doors').hidden = true", failed)
-        self.assertIn("if (!user) return failed('登录已失效，请重新登录。', true);", script)
 
     def test_real_name_dialog_offers_a_way_out_and_keeps_the_requirement(self):
-        home = (DIST / 'index.html').read_text()
+        self.login(2)
+        self.assertNotIn('<dialog', self.client.get('/').text)
+        del self.directory.members[2]['attributes']['portal']['realname']
+        home = self.client.get('/').text
         dialog = home[home.index('<dialog class="rn-dialog"'):home.index('</dialog>')]
-        self.assertIn('<form class="rn-out" method="post" action="/auth/logout"><input type="hidden" name="csrf" value="">'
+        self.assertIn('<form class="rn-out" method="post" action="/auth/logout"><input type="hidden" name="csrf" value="synthetic-csrf">'
                       '<span>不是你？</span><button type="submit">退出</button></form>', dialog)
         self.assertEqual(len(re.findall(r'<input [^>]*\brequired\b', dialog)), 3)
 
@@ -180,7 +172,7 @@ class TailMenuScopeTests(unittest.TestCase):
         css = re.sub(r'/\*.*?\*/', '', (DIST / 'tail.css').read_text(), flags=re.S)
         selectors = [part.strip() for block in re.findall(r'([^{}]+)\{[^{}]*\}', css) for part in block.split(',')]
         self.assertTrue([s for s in selectors if s.startswith('.act-menu')], 'the row menu has its own name')
-        self.assertEqual([s for s in selectors if re.search(r'\.(menu|menu-panel|sites-panel|palette|confirm)\b(?!-)', s)], [])
+        self.assertEqual([s for s in selectors if re.search(r'\.(menu|menu-panel|palette|confirm)\b(?!-)', s)], [])
 
 
 if __name__ == '__main__':

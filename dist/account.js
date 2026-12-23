@@ -48,7 +48,7 @@ document.querySelectorAll('[data-find]').forEach(tools => {
   const list = document.getElementById(tools.dataset.find), none = document.querySelector(`[data-find-none="${tools.dataset.find}"]`);
   if (!list) return;
   const key = `find-${tools.dataset.find}`, view = {flag: '', text: '', ...JSON.parse(sessionStorage.getItem(key) || '{}')};
-  const apply = () => {
+  const apply = () => glide(list.querySelectorAll('[data-text]'), () => {
     sessionStorage.setItem(key, JSON.stringify(view));
     let shown = 0;
     for (const item of list.querySelectorAll('[data-text]')) {
@@ -57,7 +57,8 @@ document.querySelectorAll('[data-find]').forEach(tools => {
       shown += match;
     }
     if (none) none.hidden = shown > 0;
-  };
+    list.dispatchEvent(new Event('narrowed'));
+  });
   const chips = tools.querySelectorAll('[data-flag]'), field = tools.querySelector('input[type=search]');
   chips.forEach(chip => chip.addEventListener('click', () => {
     chips.forEach(other => other.setAttribute('aria-pressed', other === chip));
@@ -97,10 +98,22 @@ if (people) {
       list.replaceWith(document.importNode(read, true));
     } catch { note('暂时读不到。不代表没有设备，请稍后重试。'); box.dataset.load = url; }
   };
+  // The mark beside the open person goes from line to line instead of jumping.
+  const now = document.createElement('i'), nav = people.querySelector('.members');
+  now.className = 'mnow';
+  nav.append(now);
+  const mark = () => {
+    const row = rows.find(row => row.hasAttribute('aria-current') && !row.hidden);
+    now.hidden = !row;
+    if (row) { now.style.height = row.offsetHeight + 'px'; now.style.transform = `translateY(${row.offsetTop}px)`; }
+  };
+  nav.addEventListener('narrowed', mark);
+  addEventListener('resize', mark);
   const show = (target, focus) => {
     for (const person of people.querySelectorAll('.person')) person.hidden = person.id !== target;
     for (const row of rows) row.toggleAttribute('aria-current', id(row) === target);
     people.toggleAttribute('data-open', !!target);
+    mark();
     if (target) {
       sessionStorage.setItem('people-open', last = target);
       if (narrow.matches) scrollTo(0, 0);

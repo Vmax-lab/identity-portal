@@ -1,18 +1,11 @@
-"""The way home and the way across: the same unit on every page, home one click away, the current site marked, and rows
-that never claim a site can be entered before the portal knows it."""
+"""Top left is the mark alone, and it leads home; what cannot be entered leads to the reason."""
 from pathlib import Path
-import re
 import unittest
 
 import test_http_permissions as fixtures
 from test_network import FakeNetwork
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
-ORDER = ['portal', 'amax', 'mission', 'media', 'network']
-
-
-def nav(text):
-    return text[text.index('<nav class="sites"'):text.index('</nav>', text.index('<nav class="sites"')) + 6]
 
 
 class SiteNavTests(unittest.TestCase):
@@ -24,24 +17,15 @@ class SiteNavTests(unittest.TestCase):
         self.app.extensions['headscale'] = FakeNetwork()
         self.directory.members[2]['attributes']['portal'].update(headscale_user_id='202', grants={'network': {'state': 'allow'}})
 
-    def test_home_is_one_click_away_and_the_current_site_is_marked(self):
+    def test_every_page_has_only_the_mark_at_the_top_left(self):
+        self.directory.members[2]['attributes']['portal'].update(portal_admin=True, network_admin=True)
         self.login(2)
-        for path, here, name in (('/account', 'portal', 'J4RV1S 主站'), ('/network', 'network', 'Tail')):
-            block = nav(self.client.get(path).text)
-            self.assertIn('<a class="sites-home" href="/">回主站</a>', block, path)
-            self.assertIn(f'aria-label="站点切换，当前为 {name}"', block, path)
-            self.assertEqual(re.findall(r'data-site="(\w+)"', block), ORDER, path)
-            self.assertEqual(re.findall(r'data-site="(\w+)" aria-current="page"', block), [here], path)
-            self.assertNotRegex(block, r'https?://', 'rows are pointed at the sites by the script, from the portal\'s own list')
-
-    def test_the_static_home_copy_matches_the_template(self):
-        self.login(2)
-        page, home = nav(self.client.get('/account').text), nav((DIST / 'index.html').read_text())
-        self.assertEqual(home, page.replace('<a class="sites-home" href="/">回主站</a>', ''), 'the home page itself has no way home')
+        for path in ('/', '/account', '/network', '/network/new', '/manage', '/manage/settings', '/no-such-page', '/manage/members/id3', '/manage/network', '/manage/network/members'):
+            text = self.client.get(path).text
+            self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')
 
     def test_rows_that_cannot_be_entered_lead_to_the_reason(self):
         script = (DIST / 'shell.js').read_text()
-        self.assertIn("state.textContent = ok ? '' : '查看原因';", script)
         self.assertIn("if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);", script)
 
     def test_signed_out_pages_do_not_list_the_sites(self):

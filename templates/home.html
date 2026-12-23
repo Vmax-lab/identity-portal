@@ -1,0 +1,32 @@
+{% from 'pass_menu.html' import pass_menu with context %}{% from 'site_nav.html' import site_name, site_use %}{% from 'dawn.html' import mark, search, sky %}<!doctype html>
+<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="J4RV1S 主站：账号与入口"><meta name="theme-color" content="#06070C" data-fixed><meta name="robots" content="noindex"><title>J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/doors.css"><link rel="stylesheet" href="/home.css"><script src="/dawn.js" defer blocking="render"></script><script src="/shell.js" defer></script><script src="/app.js" defer></script></head>
+<body><a class="skip-link" href="#lands">跳到入口</a>
+<div class="home" id="home" data-count="{{ lands|length }}" data-mix="{{ mix }}"{% if lit %} data-at="{{ lit }}" data-back{% endif %}{% if others %} data-more{% endif %}>
+{% call sky(lands, mix == 's') %}{% for land in lands if land.key == 'm' %}<div class="end" data-land="m" data-place="{{ lands.index(land) + 1 }}" data-side="{{ land.side }}" data-row="{{ land.row }}"{% if land.shut %} data-shut{% endif %}>{% include 'doors.html' %}</div>
+{% endfor %}{% if mix.startswith('s') %}<div class="orbit"><i class="night"></i><span class="limb"><i class="air"></i><i class="rim"></i></span></div>
+{% endif %}{% endcall %}
+<header class="bar">{{ mark() }}
+{{ search() }}
+{{ pass_menu(user, csrf) }}
+</header>
+<main id="main">
+<div class="hello"><h1>{{ greeting }}，<span>{{ user.name }}。</span></h1>
+{% for note in notes %}<p class="note" role="status">{{ note }}</p>{% endfor %}</div>
+<nav class="lands" id="lands" aria-label="入口" tabindex="-1">
+{% for land in lands %}<a href="{{ land.href }}" data-land="{{ land.key }}" data-side="{{ land.side }}" data-row="{{ land.row }}" data-app-id="{{ land.app.id }}"{% if land.app.outside %} target="_blank" rel="noopener"{% endif %}{% if land.shut %} data-state="{{ land.app.access.state }}"{% endif %}><b>{{ site_name(land.app) }}</b><span>{{ land.app.access.label ~ '，查看原因' if land.shut else site_use(land.app) }}</span></a>
+{% else %}<p class="none"><b>还没有可以进入的平台</b><span>开通后会出现在这里。<a href="/account#services">查看我的服务</a></span></p>
+{% endfor %}</nav>
+{% if others %}<nav class="also" aria-label="其他入口">{% for app in others %}<a href="{{ app.href }}" data-app-id="{{ app.id }}"{% if app.outside %} target="_blank" rel="noopener"{% endif %}>{{ site_name(app) }}<span>{{ app.access.label ~ '，查看原因' if app.shut else site_use(app) }}</span></a>{% endfor %}</nav>{% endif %}
+</main></div>
+{% if needs_name %}<dialog class="rn-dialog" id="realname" aria-labelledby="rn-title" open>
+<form method="post" action="/account/profile"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="/">
+<h2 id="rn-title">补充实名信息</h2>
+<p class="rn-lead">团队平台实名使用。各平台显示你的姓名；届和导师用于团队登记，管理员可见。</p>
+<div class="rn-grid"><label>届<input name="cohort" inputmode="numeric" maxlength="4" pattern="(20)?[0-9]{2}" title="两位年份，例如 23" placeholder="如 23" required data-rn="cohort"><span class="rn-err" data-err-for="cohort" hidden></span></label><label>导师<input name="advisor" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="导师姓名" required data-rn="advisor"><span class="rn-err" data-err-for="advisor" hidden></span></label><label>姓名<input name="real_name" maxlength="16" pattern="\s*[^\s\-]{1,16}\s*" title="1–16 个字，不含空格和短横线" placeholder="你的真实姓名" required autocomplete="name" data-rn="name"><span class="rn-err" data-err-for="real_name" hidden></span></label></div>
+<p class="rn-preview">显示为 <b data-rn-preview>你填写的姓名</b><span data-rn-registry></span></p>
+<p class="rn-err" data-err-for="*" role="alert" hidden></p>
+<button class="rn-submit" type="submit">保存并继续</button>
+<p class="rn-note">没填之前各服务暂时进不去，已经在跑的任务不受影响。填错了可以在账号页改。</p>
+</form>
+<form class="rn-out" method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><span>不是你？</span><button type="submit">退出</button></form></dialog>{% endif %}
+</body></html>

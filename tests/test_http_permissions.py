@@ -360,11 +360,11 @@ class HttpPermissionTests(unittest.TestCase):
 
     def test_gate_static_files_are_the_only_anonymous_extras(self):
         self.assertIn(b'<meta name="robots" content="noindex">', self.client.get('/').data)
-        for path in ['/gate.css', '/gate.js', '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
+        for path in ['/gate.css', '/inner.css', '/dawn.js', '/dawn/strip.avif', '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
                      '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2']:
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code, 200, path)
-        for path in ['/home.css', '/shell.js', '/app.js', '/account.js', '/fonts/jetbrains-mono-latin-500-normal.woff2', '/fonts/OFL-InstrumentSans.txt']:
+        for path in ['/home.css', '/dawn/sats.avif', '/places/house.webp', '/shell.js', '/app.js', '/account.js', '/fonts/jetbrains-mono-latin-500-normal.woff2', '/fonts/OFL-InstrumentSans.txt']:
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code, 401, path)
                 self.assertIn(b'/gate.css', response.data)

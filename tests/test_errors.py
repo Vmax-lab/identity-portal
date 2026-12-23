@@ -136,10 +136,10 @@ class TailErrorTests(unittest.TestCase):
         self.network.call = down
         page = self.client.get('/network')
         self.assertEqual((page.status_code,) + card(page), (503, '网络服务暂时不可用', '重试', '/network'))
-        self.assertIn('<link rel="stylesheet" href="/tail.css">', page.text)
+        self.assertIn('<title>网络服务暂时不可用 · Tail · J4RV1S 主站</title>', page.text)
         page = self.post('/network/node', id='1', action='expire')
         self.assertEqual((page.status_code,) + card(page), (503, '设备操作结果未确认', '回到设备列表核对', '/network'))
-        self.assertIn('<section class="state"', page.text)
+        self.assertIn('<section class="head" role="alert"', page.text)
         # Revoking a member's devices from the management pages: the portal frame, back to where it was done.
         self.login(1)
         del self.network.call  # back to the fake's own method
@@ -151,7 +151,7 @@ class TailErrorTests(unittest.TestCase):
         page = self.client.post('/manage/grant', data={'csrf': 'synthetic-csrf', 'user_pk': '2', 'app_id': 'network', 'action': 'deny'},
                                 headers={'Origin': 'http://localhost', 'Referer': 'http://localhost/manage?user=2'})
         self.assertEqual((page.status_code,) + card(page), (503, '设备撤销结果未确认', '回去核对', '/manage?user=2'))
-        self.assertIn('<section class="state"', page.text)
+        self.assertIn('<section class="head" role="alert"', page.text)
         self.assertNotIn('/tail.css', page.text)
 
 
@@ -196,19 +196,21 @@ class RealNameFormTests(unittest.TestCase):
         response = self.client.post('/account/profile', headers={'Accept': 'application/json', 'Origin': 'http://localhost'},
                                     data={'csrf': 'synthetic-csrf', 'next': '/', 'cohort': '2024', 'advisor': '甲丙', 'real_name': '李四'})
         self.assertEqual((response.status_code, response.json), (200, {'next': '/'}))
-        self.assertEqual(self.client.get('/api/me').json['notice'], '实名已保存，各平台显示为 李四。历史任务和文件归属不变。')
-        self.assertIsNone(self.client.get('/api/me').json['notice'])
+        saved = '<p class="note" role="status">实名已保存，各平台显示为 李四。历史任务和文件归属不变。</p>'
+        self.assertIn(saved, self.client.get('/').text)
+        self.assertNotIn('class="note"', self.client.get('/').text)
         # The account page keeps its own confirmation on the page it returns to.
         response = self.post('/account/profile', cohort='24', advisor='甲丙', real_name='李五')
         self.assertEqual(response.headers['Location'], '/account')
-        self.assertIsNone(self.client.get('/api/me').json['notice'])
+        self.assertNotIn('class="note"', self.client.get('/').text)
 
     def test_home_markup_matches_the_server_rules(self):
-        home, script = (DIST / 'index.html').read_text(), (DIST / 'app.js').read_text()
+        del self.directory.members[2]['attributes']['portal']['realname']
+        self.login(2)
+        home, script = self.client.get('/').text, (DIST / 'app.js').read_text()
         dialog = home[home.index('<dialog class="rn-dialog"'):home.index('</dialog>')]
         for slot in ('cohort', 'advisor', 'real_name', '*'):
             self.assertIn(f'data-err-for="{slot}"', dialog)
-        self.assertIn('data-err-for="*"', home[home.index('class="back-row back-form"'):])
         patterns = set(re.findall(r'name="(?:advisor|real_name)"[^>]*pattern="([^"]+)"', home))
         self.assertEqual(len(patterns), 1)
         pattern = re.compile(patterns.pop())
@@ -219,7 +221,6 @@ class RealNameFormTests(unittest.TestCase):
             self.assertFalse(pattern.fullmatch(value), value)
             self.assertIn('advisor', portal.realname_errors('23', value.strip(), '李四'), value)
         self.assertIn("headers: {Accept: 'application/json'}", script)
-        self.assertIn("$('#left-notice').textContent = data.notice;", script)
 
 
 if __name__ == '__main__':

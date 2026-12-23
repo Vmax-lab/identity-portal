@@ -1,0 +1,18 @@
+{# A page inside this site: a strip of the home page's world on top, the page itself on the dark ground under it, as lines and
+   never as cards. The strip is the same picture on every page, so going from one to the next loads nothing; a page only says how
+   tall it is and where the skyline lies (inner.css), and what stands in it: on Tail, a lamp for every device. Signed-out pages
+   (errors, 已退出) are the same page with a way to sign in instead of the avatar. Top left is the mark alone. -#}
+{% from 'pass_menu.html' import pass_menu with context %}{% from 'dawn.html' import mark, search, still %}<!doctype html>
+<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06070C"><meta name="robots" content="noindex"><title>{% block title %}{% endblock %}{% if site %} · {{ site }}{% endif %} · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/inner.css">{% block css %}{% endblock %}<script src="/dawn.js" defer blocking="render"></script>{% if user %}<script src="/shell.js" defer></script>{% block js %}<script src="/account.js" defer></script>{% endblock %}{% endif %}</head>
+<body{% if place %} class="{{ place }}"{% endif %}><a class="skip-link" href="#main">跳转到主要内容</a>
+<div class="strip" id="dawn" aria-hidden="true">{{ still('strip') }}{% block strip %}{% endblock %}<i class="fine"></i></div>
+<header class="bar">{{ mark() }}
+{% if user %}{{ search() }}
+{{ pass_menu(user, csrf, site or 'J4RV1S 主站') }}
+{% elif g.identity_unknown %}<nav class="ways" aria-label="账号"><span class="unsure" role="status">身份暂时无法确认</span><a href="{{ g.retry }}">重试</a></nav>
+{% else %}<nav class="ways" aria-label="账号"><a href="/auth/login">登录</a></nav>
+{% endif %}</header>
+<main id="main" class="inner">
+{% block head %}<div class="head"><h1>{{ self.title() }}</h1>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</div>{% endblock %}
+{% include 'notices.html' %}{% block content %}{% endblock %}
+</main></body></html>

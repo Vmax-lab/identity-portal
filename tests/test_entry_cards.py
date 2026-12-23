@@ -1,12 +1,12 @@
-"""Entry cards: an entry that can't be entered says why with its own mark, keeps readable words and drops the arrow;
-phones see all four openings at once and every width has the summary line; the pass's back has labelled fields; 「修改密码」 goes straight to the
-identity service and back; the account page tells a member whom to ask about a blocked entry, while home and ⌘K keep
-hiding it (owner decision)."""
+"""Ways in: the home page is one world, and every platform open to this person stands in it as a layer of its own, with nothing
+for the others; one that is only out of service for now stays, says so and leads to the reason. 「修改密码」 goes straight to the identity service and back; the account page tells a member whom to ask about
+a blocked entry, while home and ⌘K keep hiding it (owner decision)."""
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import re
 import unittest
 
+from identity.app import LANDS, MEMBER_ASSETS, PUBLIC_ASSETS
 import test_http_permissions as fixtures
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
@@ -26,14 +26,9 @@ def rules(css, media=None):
     return {selector.strip(): body.strip() for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css)}
 
 
-TIMES = ('day', 'dawn', 'dusk', 'night')
-
-
-def tokens(css, time='day'):
-    """The colours of one time of day: the defaults (day), with that theme's own values on top."""
-    def block(start):
-        return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(start):css.index('}', css.index(start))]))
-    return {**block(':root'), **(block(f'[data-time={time}]{{') if time != 'day' else {})}
+def tokens(css):
+    """The site's colours: one set, for every page and every hour."""
+    return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(':root'):css.index('}', css.index(':root'))]))
 
 
 def luminance(color):
@@ -52,10 +47,9 @@ class EntryCardTests(unittest.TestCase):
     tearDown = fixtures.HttpPermissionTests.tearDown
     login = fixtures.HttpPermissionTests.login
 
-    home, script, shell = (DIST / 'index.html').read_text(), (DIST / 'app.js').read_text(), (DIST / 'shell.js').read_text()
-    css, shared = (DIST / 'home.css').read_text(), (DIST / 'styles.css').read_text()
+    shell, shared = (DIST / 'shell.js').read_text(), (DIST / 'styles.css').read_text()
 
-    def test_each_state_has_its_own_mark_and_the_words_stay_unfaded(self):
+    def test_each_state_has_its_own_mark(self):
         marks = rules(self.shared)
         seen = {}
         for state in ('provisioning', 'unavailable', 'planned', 'maintenance', 'needs_profile', 'denied'):
@@ -64,21 +58,122 @@ class EntryCardTests(unittest.TestCase):
         self.assertEqual(len(seen), 6, 'two states share one mark')
         self.assertIn('repeating-linear-gradient', marks['.state-mark[data-state=unavailable]'])  # the shared 「unknown」 hatch
         self.assertIn('var(--warn)', marks['.state-mark[data-state=provisioning]'])
-        # The card says the state in words next to the mark, and the mark is not read out twice.
-        self.assertIn("card.dataset.state = ok ? 'open' : app.access.state;", self.script)
-        self.assertIn("stateLine(meta, app.access.state, app.access.label || '未开通');", self.script)
-        self.assertIn("mark.setAttribute('aria-hidden', 'true');", self.script)
-        # A closed door has no light in it or on the floor. Nothing dims the label or its words.
-        home = rules(self.css)
-        self.assertNotIn('.door.off', home)
-        self.assertIn('display:none', home['.door.off .world,.door.off .pool,.door.off .go'])
-        self.assertEqual(home['.door.off .slab'], 'display:block')
-        self.assertIn('repeating-linear-gradient', home['.door[data-state=unavailable] .slab'])
-        for selector, body in home.items():
-            self.assertFalse('.off' in selector and 'opacity' in body, selector)
 
-    def test_cards_that_cannot_be_entered_have_no_arrow(self):
-        self.assertIn('display:none', rules(self.css)['.door.off .world,.door.off .pool,.door.off .go'])
+    def lands(self, text):
+        """[(landscape, address, blocked state or None, name, line)] as the home page draws them."""
+        return [(key, href, state or None, name, line) for href, key, _, state, name, line in re.findall(
+            r'<a href="([^"]+)" data-land="(\w)" data-side="\d" data-row="\d" data-app-id="(\w+)"(?: target="_blank" rel="noopener")?(?: data-state="(\w+)")?><b>([^<]+)</b><span>([^<]+)</span></a>', text)]
+
+    def pictures(self, text):
+        """The files every <picture> of a page can use, in the order the browser tries them."""
+        return [re.findall(r'(?:srcset|src)="/dawn/([\w.-]+)"', picture) for picture in re.findall(r'<picture.*?</picture>', text)]
+
+    def test_home_draws_exactly_the_platforms_open_to_this_person(self):
+        allow, deny = {'state': 'allow', 'revision': 'g1'}, {'state': 'deny', 'revision': 'g1'}
+        self.directory.apps[2]['integrated'] = True
+        portal = self.directory.members[3]['attributes']['portal']
+        # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
+        both = lambda name, one=False: ([] if one else [f'{name}-tall.avif']) + [f'{name}.avif'] + ([] if one else [f'{name}-tall.webp']) + [f'{name}.webp']
+        apps = dict(zip('smte', LANDS))
+        for mix in ('smte', 'smt', 'sme', 'sm', 'mt', 'st', 'te', 's', 'm', 't', 'e'):
+            portal['grants'] = {app: allow if key in mix else deny for key, app in apps.items()}
+            portal['legacy_media'] = 'e' in mix
+            self.login(3)
+            text = self.client.get('/').text
+            self.assertEqual(''.join(land[0] for land in self.lands(text)), mix)
+            self.assertIn(f'data-count="{len(mix)}" data-mix="{mix}"', text)
+            self.assertEqual(re.findall(r'<div class="subject" data-land="(\w)"', text), list(mix))
+            # One platform alone is seen from close by, in a drawing of its own; STARGATE alone needs the wide world, where the planet's edge is.
+            alone = {'s': ('s', True), 'm': ('m-near', True), 't': ('t-near', False), 'e': ('e-near', True)}
+            layers = [alone[mix]] if len(mix) == 1 else [(key, False) for key in mix]
+            self.assertEqual(self.pictures(text), [both('world', mix == 's'), *(both(*layer) for layer in layers)])
+            self.assertEqual(text.count('class="doors"'), 'm' in mix)
+            self.assertEqual(text.count('class="orbit"'), 's' in mix)
+            self.assertEqual('Emby' in text, 'e' in mix)
+            self.assertEqual('target="_blank"' in text, 'e' in mix)
+        portal['grants'] = {app: deny for app in LANDS}
+        portal['legacy_media'] = False
+        text = self.client.get('/').text
+        self.assertEqual((self.lands(text), self.pictures(text)), ([], [both('world')]))
+        self.assertIn('还没有可以进入的平台', text)
+
+    def test_the_walk_ends_on_the_first_frame_of_the_next_site(self):
+        script, css = (DIST / 'app.js').read_text(), (DIST / 'home.css').read_text()
+        # STARGATE opens on this horizon after /#from-home and Mission on its paper doors after ?from=home. The two drawings are copies
+        # of STARGATE's splash.css and of Mission's doors: change them only together with those.
+        self.assertIn("'/auth/login?next=%23from-home'", script)
+        self.assertIn("to.searchParams.set('from', 'home')", script)
+        for part in ('left:-25vw;right:-25vw;top:calc(50% + 24px);height:calc(50% - 24px)',
+                     'radial-gradient(circle at 50% calc(120px + var(--r)),transparent calc(var(--r) - 34px),#0A1A34 calc(var(--r) - 9px),#4A7FC4 calc(var(--r) - 2px),#F3F8FF calc(var(--r) - .8px),#F3F8FF calc(var(--r) + .6px),#A9CBF5 calc(var(--r) + 2px),rgba(74,127,196,0) calc(var(--r) + 5px))',
+                     'radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12))',
+                     'radial-gradient(circle at 50% calc(120px + var(--r)),transparent var(--r),#4A7FC4 calc(var(--r) + 1px),#1C3F74 calc(var(--r) + 17px),#0A1A34 calc(var(--r) + 42px),transparent calc(var(--r) + 118px))',
+                     '.orbit{--r:150vw', '@media (max-width:759px){.orbit{--r:112vw}}'):
+            self.assertIn(part, css)
+        self.assertIn('--k:max(100vw / 294,100vh / 181)', (DIST / 'doors.css').read_text())
+        # The addresses in the page itself stay the plain ones: they work without the script and with reduced motion.
+        self.login(3)
+        self.assertNotIn('from=home', self.client.get('/').text)
+        self.assertNotIn('from-home', self.client.get('/').text)
+
+    def test_going_into_tail_is_a_page_of_this_site_and_the_satellites_go_along(self):
+        # The same name on both pages makes the browser carry them over, there and back; with reduced motion nothing moves.
+        home, tail, shared = ((DIST / name).read_text() for name in ('home.css', 'tail.css', 'styles.css'))
+        for css in (home, tail):
+            self.assertEqual(css.count('view-transition-name:satellites'), 1)
+        self.assertRegex(shared, r'@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}')
+        self.login(2)
+        self.directory.members[2]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
+        self.assertRegex(self.client.get('/').text, r'<a [^>]*href="/network"[^>]*data-land="t"|<a [^>]*data-land="t"[^>]*href="/network"')
+
+    def test_the_gate_shows_the_same_world_and_names_no_platform(self):
+        text = self.client.get('/').text
+        self.assertEqual(self.pictures(text), [['world-tall.avif', 'world.avif', 'world-tall.webp', 'world.webp']])
+        for name in ('STARGATE', 'Mission', 'Tail', 'Emby', 'subject', 'doors'):
+            self.assertNotIn(name, text)
+
+    def test_a_platform_out_of_service_says_so_and_leads_to_the_reason(self):
+        self.login(3)
+        self.assertIn(('m', 'https://mission.example', None, 'Mission', '团队协作'), self.lands(self.client.get('/').text))
+        self.directory.apps[1]['enabled'] = False
+        text = self.client.get('/').text
+        self.assertIn(('m', '/account#mission', 'maintenance', 'Mission', '暂时停用，查看原因'), self.lands(text))
+        self.assertRegex(text, r'<div class="subject" data-land="m"[^>]* data-shut>')
+
+    def test_coming_back_lights_the_landscape_that_was_left(self):
+        self.directory.apps[2]['integrated'] = True
+        self.directory.members[3]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
+        self.login(3)
+        for query, lit in (('', None), ('?from=amax', 's'), ('?from=mission', 'm'), ('?from=media', None), ('?from=//evil.example', None)):
+            found = re.search(r'data-mix="\w+" data-at="(\w)" data-back', self.client.get('/' + query).text)
+            self.assertEqual(found and found.group(1), lit, query)
+        for referrer, lit in (('http://localhost/network', 't'), ('https://elsewhere.example/network', None), ('http://localhost/account', None)):
+            found = re.search(r'data-at="(\w)" data-back', self.client.get('/', headers={'Referer': referrer}).text)
+            self.assertEqual(found and found.group(1), lit, referrer)
+
+    def test_every_layer_is_there_and_light_enough_for_a_first_view(self):
+        files = {f'/dawn/{file.name}' for file in (DIST / 'dawn').iterdir()}
+        public = {path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}
+        self.assertEqual(public | {path for path in MEMBER_ASSETS if path.startswith('/dawn/')}, files)
+        # What names a platform is for members only.
+        self.assertEqual(public, {'/dawn/grain.png', *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')), '/dawn/strip.avif', '/dawn/strip.webp'})
+        weigh = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
+        for kind in ('avif', 'webp'):
+            for shape, limit in (('', 260_000), ('-tall', 200_000)):
+                self.assertLessEqual(weigh(*(f'{name}{shape}.{kind}' for name in ('world', *LANDS.values()))), limit, shape + kind)
+            for near in ('m-near', 'e-near'):
+                self.assertLessEqual(weigh(f'world.{kind}', f'{near}.{kind}'), 200_000, near + kind)
+
+    def test_the_picture_moves_by_transform_and_opacity_only(self):
+        for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
+            css = (DIST / name).read_text()
+            for value in re.findall(r'(?<![\w-])transition:([^;}]+)', css):
+                for part in re.sub(r'\([^()]*\)', '', value).split(','):
+                    self.assertIn(part.split()[0].removesuffix('!important'), ('transform', 'opacity', 'none'), (name, value))
+            for frames in re.findall(r'@keyframes \w+\{((?:[^{}]*\{[^{}]*\})*)\}', css):
+                self.assertLessEqual(set(re.findall(r'([\w-]+):', frames)), {'transform', 'opacity'}, name)
+            self.assertIn('prefers-reduced-motion:reduce', css)
+
+    def test_a_service_that_cannot_be_entered_has_no_way_in(self):
         self.directory.members[3]['attributes']['portal']['grants'] = {'media': {'state': 'allow', 'revision': 'g1'}}
         self.login(3)
         page = self.client.get('/account')
@@ -88,26 +183,21 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('在新标签页打开', rows['media'])
         self.assertIn('>进入</a>', rows['amax'])
 
-    def test_phones_show_all_four_openings_and_the_summary_line_at_every_width(self):
-        phone, phone_css = rules(self.css, '(max-width:640px)'), self.css[self.css.index('@media (max-width:640px)'):]
-        self.assertIn('grid-template-columns:repeat(2,minmax(0,1fr))', phone['.doors'])
-        below = int(re.search(r'margin-bottom:(\d+)px', phone['.doors .door']).group(1))
-        rows = [max(int(v) for v in re.findall(r'--h:(\d+)px', phone_css[phone_css.index(a + '{'):phone_css.index('}', phone_css.index(b + '{'))])) for a, b in (('.amax', '.mission'), ('.tail', '.media'))]
-        ups = [int(re.search(re.escape(name) + r'\{[^}]*--up:(\d+)px', phone_css).group(1)) for name in ('.amax', '.tail')]
-        # Header and greeting (142), both rows of openings and the words under them (72) fit a 667 px screen.
-        self.assertLessEqual(142 + sum(rows) + sum(ups) + below + 72, 667)
-        self.assertNotIn('.doors-sum', rules(self.css) | phone, 'the summary line is not hidden anywhere')
-        self.assertIn('<span class="doors-sum" id="doors-sum"></span>', self.home)
-        self.assertIn("$('#doors-sum').textContent = ", self.script)
-
-    def test_pass_back_fields_have_visible_labels_and_full_size_targets(self):
-        back = self.home[self.home.index('id="pass-back"'):self.home.index('</form>', self.home.index('id="pass-back"'))]
-        for label, name in (('届', 'cohort'), ('导师', 'advisor'), ('姓名', 'real_name')):
-            self.assertRegex(back, f'<label>{label}<input name="{name}"[^>]*></label>')
-        self.assertNotIn('placeholder=', back)
-        for selector in ('.back-rn input', '.back-rn button'):
-            self.assertIn('min-height:44px', rules(self.css)[selector], selector)
-            self.assertNotIn('height', rules(self.css, '(max-width:640px)').get(selector, ''), selector)
+    def test_every_page_inside_stands_under_the_same_world(self):
+        self.directory.members[3]['attributes']['portal'].update(grants={'amax': {'state': 'deny', 'revision': 'g1'}}, portal_admin=True)
+        self.login(3)
+        for path in ('/account', '/manage', '/manage/settings', '/manage/members/id2', '/no-such-page'):
+            page = self.client.get(path).text
+            self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
+            # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
+            self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
+        # What stands for each platform, dark while it cannot be entered.
+        views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
+        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'house'), (' data-shut', 'satellites'), (' data-shut', 'screen')])
+        # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
+        size = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
+        self.assertLess(size('strip.avif', 'sats.avif'), 40_000)
+        self.assertLess(size('strip.webp'), 40_000)
 
     def test_change_password_goes_straight_to_the_identity_service_and_back(self):
         self.login(2)
@@ -119,7 +209,6 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual((response.status_code, target.netloc, target.path),
                              (302, 'identity.example', '/if/flow/default-password-change/'), path)
             self.assertEqual(parse_qs(target.query), {'next': [back]}, path)
-        self.assertIn('<a class="back-row" href="/account/password?next=/">修改密码', self.home)
         self.assertIn("label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname)", self.shell)
         self.assertIn('<a class="button" href="/account/password">修改密码', self.client.get('/account').text)
 
@@ -138,29 +227,24 @@ class EntryCardTests(unittest.TestCase):
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
         # Owner decision: blocked and not-yet-granted entries stay off home and ⌘K; only the account page explains.
-        self.assertIn("data.apps.filter(app => canEnter(app, user) || !['denied', 'not_granted'].includes(app.access.state))",
-                      self.script)
         self.assertIn('const out = apps.filter(app => canEnter(app, user)).map(', self.shell)
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
         self.login(3)
         amax = next(app for app in self.client.get('/api/me').get_json()['apps'] if app['id'] == 'amax')
         self.assertEqual((amax['access']['allowed'], amax['access']['state']), (False, 'denied'))
+        home = self.client.get('/').text
+        self.assertNotIn('STARGATE', home)
+        self.assertNotIn('compute.example', home)
+        self.assertNotIn('Emby', home)
 
     def test_greys_used_for_words_meet_aa(self):
-        hall = tokens((DIST / 'tail.css').read_text())
-        # Every time of day: quiet words on a page or a card, and the words that stand on the wall and on the floor.
-        for time in TIMES:
-            base = tokens(self.shared, time)
-            for words, ground in (('ink', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
-                                  ('danger', 'surface'), ('danger-ink', 'danger-bg'), ('ok-ink', 'ok-bg'), ('ok', 'surface'), ('on-ink', 'danger'),
-                                  ('ink-2', 'wall'), ('ink-2', 'wall-lo'), ('ink-2', 'floor'), ('ink-2', 'floor-lo')):
-                self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (time, words, ground))
-        # Tail's corridor keeps its own green at every time of day.
-        for words in ('hall-ink', 'hall-mute'):
-            for ground in ('hall', 'hall-hi', 'hall-lo'):
-                self.assertGreaterEqual(contrast(hall[words], hall[ground]), 4.5, (words, ground))
+        base = tokens((DIST / 'dawn.css').read_text())
+        for words, ground in (('ink', 'bg'), ('ink-2', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
+                              ('danger', 'surface'), ('danger-ink', 'bg'), ('ok-ink', 'bg'), ('ok', 'surface'),
+                              ('warn', 'bg'), ('on-ink', 'danger')):
+            self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (words, ground))
         # --faint stays for lines and dots only: no rule on the portal pages writes words in it.
-        for name in ('styles.css', 'home.css', 'gate.css', 'account.css', 'tail.css'):
+        for name in ('styles.css', 'dawn.css', 'home.css', 'gate.css', 'inner.css', 'manage.css', 'tail.css'):
             for selector, body in rules((DIST / name).read_text()).items():
                 if 'color:var(--faint)' in body.replace(' ', ''):
                     self.fail(f'{name}: {selector} writes text in --faint')
