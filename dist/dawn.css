@@ -34,6 +34,9 @@
 .js .subject picture{transform:translateY(10px)}
 .js .ready .subject picture{opacity:1;transform:none;transition:opacity 1s ease-out .12s,transform 1.4s var(--ease) .12s}
 
+/* Coming back from another page of this site, the world is already there (dawn.js). */
+.js .here .stage,.js .here .subject picture{transition:none!important}
+
 @media (max-aspect-ratio:1/1){.home:not([data-mix=s]),.gate{--ratio:.4622;--from:.735;--hz:.735;--across:.5}.gate{--close:1.24}}
 @media (max-width:640px){.bar{min-height:64px;gap:6px}.mark{font-size:17px;gap:10px}.mark svg{width:27px;height:27px}}
 @media (prefers-reduced-motion:reduce){.js .ready .stage,.js .ready .subject picture{transition:none;transform:none}}

@@ -168,6 +168,14 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .ico img{width:32px;height:32px;border-radius:50%;object-fit:cover}
 .ico-letter{box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .3)}
 
+/* From page to page of this site: one goes over into the next. Between the home page and Tail the satellites are the same ones,
+   so they travel to where they stand on the other page, and back. */
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.24s}
+  ::view-transition-group(satellites){animation-duration:.42s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
+}
+
 @media (max-width:480px){
   .menu-panel{position:fixed;left:8px;right:8px;top:62px;width:auto;max-height:calc(100vh - 74px);max-height:calc(100dvh - 74px);overflow-y:auto}
   .place{height:104px}.place:first-child,.places[data-count="5"] .place:first-child{height:124px}.places[data-count="2"] .place{height:150px}

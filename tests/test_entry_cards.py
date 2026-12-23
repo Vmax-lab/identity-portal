@@ -115,6 +115,16 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('from=home', self.client.get('/').text)
         self.assertNotIn('from-home', self.client.get('/').text)
 
+    def test_going_into_tail_is_a_page_of_this_site_and_the_satellites_go_along(self):
+        # The same name on both pages makes the browser carry them over, there and back; with reduced motion nothing moves.
+        home, tail, shared = ((DIST / name).read_text() for name in ('home.css', 'tail.css', 'styles.css'))
+        for css in (home, tail):
+            self.assertEqual(css.count('view-transition-name:satellites'), 1)
+        self.assertRegex(shared, r'@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}')
+        self.login(2)
+        self.directory.members[2]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
+        self.assertRegex(self.client.get('/').text, r'<a [^>]*href="/network"[^>]*data-land="t"|<a [^>]*data-land="t"[^>]*href="/network"')
+
     def test_the_gate_shows_the_same_world_and_names_no_platform(self):
         text = self.client.get('/').text
         self.assertEqual(self.pictures(text), [['world-tall.avif', 'world.avif', 'world-tall.webp', 'world.webp']])

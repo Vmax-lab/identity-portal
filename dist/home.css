@@ -35,7 +35,7 @@
 .subject[data-land=s]{--w:480;--h:504;--foot:.066;--sag:.0375;--x:calc(var(--sw) * var(--foot) - 115 * var(--u));top:calc(var(--H) * var(--hz) + var(--sw) * var(--sag) - 478 * var(--u))}
 [data-land=m]{--at:calc(var(--W) / var(--n) * var(--c) + var(--g))}
 .subject[data-land=m]{--w:396;--h:222;--y:-96;--x:calc(var(--at) - 32 * var(--u))}
-.subject[data-land=t]{--w:332;--h:556;--y:-444;--x:calc(var(--at) - 12 * var(--u))}
+.subject[data-land=t]{--w:332;--h:556;--y:-444;--x:calc(var(--at) - 12 * var(--u));view-transition-name:satellites}
 .subject[data-land=e]{--w:420;--h:222;--y:-92;--x:min(calc(var(--at) - 124 * var(--u)),calc(var(--W) - 420 * var(--u)))}
 /* The two middle doors of the house: here the knot hangs, and here the walk into Mission ends. */
 .end[data-land=m]{--w:103;--h:68;--y:1.1;--x:calc(var(--at) + 113 * var(--u))}

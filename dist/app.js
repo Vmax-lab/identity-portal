@@ -114,7 +114,12 @@
   };
   const known = new Set();
   const greet = link => {   // the line to the other site is opened as soon as someone reaches for it
-    if (!link || !steps[link.dataset.land] || link.dataset.state || known.has(link.origin) || link.origin === location.origin) return;
+    if (!link || link.dataset.state) return;
+    if (link.dataset.land === 't' && !known.has('t')) {   // Tail is on this site: what its page shows first
+      known.add('t');
+      for (const name of ['strip', 'sats']) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'image', type: 'image/avif', href: `/dawn/${name}.avif`}));
+    }
+    if (!steps[link.dataset.land] || known.has(link.origin) || link.origin === location.origin) return;
     known.add(link.origin);
     document.head.append(Object.assign(document.createElement('link'), {rel: 'preconnect', href: link.origin}));
   };

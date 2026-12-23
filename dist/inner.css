@@ -13,7 +13,7 @@
 @media (min-resolution:1.5dppx){.strip>.fine{background-size:64px 64px}}
 .js .strip picture{opacity:0}
 .js .strip.ready picture{opacity:1;transition:opacity .7s ease-out}
-.js .strip.here picture{transition:none}
+.js .strip.ready.here picture{transition:none}
 /* With little to say, the page has more sky: the words stand on the ground right under the skyline. */
 .dawn .says{--strip:clamp(420px,72vh,820px);--hz:.6;--over:calc(var(--strip) * .27)}
 .says .head{max-width:680px}

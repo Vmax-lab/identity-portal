@@ -73,11 +73,15 @@
   const sky = document.getElementById('dawn');
   if (!sky) return;
   const images = [...sky.querySelectorAll('img')];
-  // From page to page inside the site the strip is already here: it stays where it is instead of coming in again.
-  if (images.every(image => image.complete && image.naturalWidth)) sky.classList.add('here', 'ready');
+  // From one page of this site to the next, a picture that is already here stands there at once instead of coming in again.
+  const here = () => document.referrer.startsWith(location.origin + '/') && images.every(image => {
+    const got = performance.getEntriesByName(image.currentSrc)[0];
+    return got && got.transferSize < got.encodedBodySize;
+  });
   const decoded = images.map(image => image.decode().catch(() => {}));
   const wait = time => new Promise(done => setTimeout(done, time));
   Promise.race([Promise.all(decoded), decoded[0].then(() => wait(4000))]).then(() => {
+    if (here()) sky.classList.add('here');
     sky.classList.add('ready');
     sky.dispatchEvent(new Event('ready', {bubbles: true}));
   });
