@@ -24,7 +24,7 @@
 
   // The walk: one camera move from this picture to the first frame of the site it leads to. Every layer is told its whole way at
   // once, as transforms and opacities, so it runs on while the browser is already fetching the next page.
-  const WALK = 520, LEAVE = 300, BACK = 680, STEPS = 26;
+  const WALK = 520, LEAVE = 300, BACK = 560, STEPS = 26;
   const part = name => sky.querySelector(name), subject = key => part(`.subject[data-land=${key}]`);
   const ease = t => {   // cubic-bezier(.45,0,.1,1)
     let low = 0, high = 1, s = t;
@@ -123,12 +123,14 @@
     walk?.moves.forEach(move => move.cancel());
     walk = null;
     home.classList.remove('going', 'inside', 'from');
+    if (history.state?.walked) history.replaceState({...history.state, walked: null}, '');   // told once, however it ended
   };
   const words = () => document.querySelectorAll('.bar,.hello,.lands,.also');
 
   // Coming back from STARGATE or Mission the camera takes the same way backwards: the page opens on the frame the walk ended on
-  // (home.css, .from), and draws back from it as soon as the pictures are here. A slow line is not waited for, and a press or a
-  // key puts everything in its place at once.
+  // (home.css, .from), and draws back from it when the pictures are at hand. They are if they have been seen before; otherwise the
+  // frame just fades, so the names never come much later than on any other opening. A press or a key puts everything in its
+  // place at once and does what it was meant to.
   const settle = () => { if (walk?.home) back(); };
   const retreat = key => {
     home.classList.remove('from', 'inside');
@@ -137,7 +139,7 @@
     home.classList.add('going');
     steps[key]();
     fade(part('.fine'), p => 1 - ramp(.4, .9)(p));
-    for (const node of words()) walk.moves.push(node.animate({opacity: [0, 1]}, {duration: 260, delay: BACK * .42, easing: 'ease-out', fill: 'both'}));
+    for (const node of words()) walk.moves.push(node.animate({opacity: [0, 1]}, {duration: 130, delay: 90, easing: 'ease-out', fill: 'both'}));
     const mine = walk;
     Promise.all(mine.moves.map(move => move.finished)).then(() => { if (walk === mine) back(); }, () => {});
   };
@@ -155,9 +157,9 @@
     waiting.timer = setTimeout(() => {
       if (walk !== waiting) return;
       const cover = part(key === 's' ? '.orbit' : '.end');
-      waiting.moves = [cover.animate({opacity: [1, 0]}, {duration: 320, easing: 'ease-out', fill: 'both'}), ...[...words()].map(node => node.animate({opacity: [0, 1]}, {duration: 260, easing: 'ease-out', fill: 'both'}))];
+      waiting.moves = [cover.animate({opacity: [1, 0]}, {duration: 240, easing: 'ease-out', fill: 'both'}), ...[...words()].map(node => node.animate({opacity: [0, 1]}, {duration: 90, easing: 'ease-out', fill: 'both'}))];
       waiting.moves[0].finished.then(() => { if (walk === waiting) back(); }, () => {});
-    }, 900);
+    }, 110);
     addEventListener('ready', start);
     image.addEventListener('load', start);
     start();

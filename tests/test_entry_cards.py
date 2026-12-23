@@ -173,6 +173,14 @@ class EntryCardTests(unittest.TestCase):
         css = (DIST / 'home.css').read_text()
         for name in ('.from:not(.inside) .orbit', '.home.from.inside .end'):
             self.assertIn(name, css)
+        # However the walk or the way back ends (played, stopped, restored from the browser's memory), it is over: the entry in
+        # the history forgets it, or a later Back would play it a second time.
+        script = (DIST / 'app.js').read_text()
+        ending = script[script.index('const back = () => {'):script.index('const words = ')]
+        self.assertIn('history.replaceState({...history.state, walked: null}', ending)
+        # The names are not kept waiting for pictures that are not at hand.
+        waiting = re.search(r'waiting\.timer = setTimeout\(.*?\n    \}, (\d+)\);', script, re.S)
+        self.assertLessEqual(int(waiting[1]), 150)
 
     def test_every_page_reads_its_styles_before_the_first_paint(self):
         # Without it Chrome drops the transition between two pages nearly every time.
