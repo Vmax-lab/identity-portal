@@ -163,6 +163,17 @@ class EntryCardTests(unittest.TestCase):
             for near in ('m-near', 'e-near'):
                 self.assertLessEqual(weigh(f'world.{kind}', f'{near}.{kind}'), 200_000, near + kind)
 
+    def test_coming_back_starts_on_the_frame_the_walk_ended_on(self):
+        # app.js puts that frame there, so it has to run before the page is first painted; without it the page simply stands.
+        self.login(1)
+        page = self.client.get('/?from=mission').text
+        self.assertRegex(page, r'data-at="m" data-back')
+        self.assertIn('<script src="/app.js" defer blocking="render"></script>', page)
+        self.assertNotRegex(page, r'class="home [^"]*from')
+        css = (DIST / 'home.css').read_text()
+        for name in ('.from:not(.inside) .orbit', '.home.from.inside .end'):
+            self.assertIn(name, css)
+
     def test_the_dark_screen_is_fetched_only_when_reached_for(self):
         # app.js names it after whichever drawing of the screen the page shows; the page itself never asks for it.
         for shown in ('', '-tall', '-near'):

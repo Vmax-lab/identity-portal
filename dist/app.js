@@ -1,4 +1,5 @@
 // Home: which platform is being looked at, the walk into STARGATE and Mission, Emby's screen going dark, and the real-name form. Every link works without this file.
+// The page asks for it before it is first painted, because coming back starts on another picture than the page itself.
 (() => {
   const home = document.getElementById('home'), lands = document.getElementById('lands'), sky = document.getElementById('dawn');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -23,7 +24,7 @@
 
   // The walk: one camera move from this picture to the first frame of the site it leads to. Every layer is told its whole way at
   // once, as transforms and opacities, so it runs on while the browser is already fetching the next page.
-  const WALK = 520, LEAVE = 300, STEPS = 26;
+  const WALK = 520, LEAVE = 300, BACK = 680, STEPS = 26;
   const part = name => sky.querySelector(name), subject = key => part(`.subject[data-land=${key}]`);
   const ease = t => {   // cubic-bezier(.45,0,.1,1)
     let low = 0, high = 1, s = t;
@@ -33,7 +34,8 @@
   const between = (a, b, p) => a + (b - a) * p;
   const ramp = (from, to) => p => { const x = Math.min(Math.max((p - from) / (to - from), 0), 1); return x * x * (3 - 2 * x); };
   let walk = null;
-  const play = (node, at) => { if (node) walk.moves.push(node.animate(Array.from({length: STEPS + 1}, (_, i) => at(ease(i / STEPS))), {duration: WALK, fill: 'both'})); };
+  // The same way backwards is not the same film: it, too, leaves gently and comes to rest at its end.
+  const play = (node, at) => { if (node) walk.moves.push(node.animate(Array.from({length: STEPS + 1}, (_, i) => at(walk.home ? 1 - ease(i / STEPS) : ease(i / STEPS))), {duration: walk.home ? BACK : WALK, fill: 'both'})); };
   const fade = (node, at) => play(node, p => ({opacity: at(p)}));
   /** Moves a node by `map`, p -> [a, b, c, d, e, f] over the window's own coordinates. A node that was raised by being looked at comes down on the way. */
   const travel = (node, map, seen) => {
@@ -86,7 +88,7 @@
       home.classList.add('inside');
       const [left, right] = end.querySelectorAll('.leaf'), a = left.getBoundingClientRect(), b = right.getBoundingClientRect(), full = knot.getBoundingClientRect();
       const small = [door.width / (b.right - a.left), door.height / a.height];
-      const hold = [(door.left - a.left * small[0]) / (1 - small[0]), (door.top - up - a.top * small[1]) / (1 - small[1])];
+      const hold = [(door.left - a.left * small[0]) / (1 - small[0]), (door.top - up - (a.top - up) * small[1]) / (1 - small[1])];
       const zoom = (x, y) => [x, 0, 0, y, hold[0] * (1 - x), hold[1] * (1 - y)];
       const near = depth => p => zoom(small[0] ** (-p * depth), small[1] ** (-p * depth));
       travel(part('.stage'), near(.34));
@@ -104,14 +106,56 @@
     },
   };
 
-  const go = () => { if (walk && !walk.sent) { walk.sent = true; clearTimeout(walk.timer); location.assign(walk.to); } };
+  const go = () => { if (walk && !walk.sent) { walk.sent = true; clearTimeout(walk.timer); history.replaceState({...history.state, walked: walk.key}, ''); location.assign(walk.to); } };
   const back = () => {
     clearTimeout(walk?.timer);
     walk?.moves.forEach(move => move.cancel());
     walk = null;
-    home.classList.remove('going', 'inside');
-    look(focused());
+    home.classList.remove('going', 'inside', 'from');
   };
+  const words = () => document.querySelectorAll('.bar,.hello,.lands,.also');
+
+  // Coming back from STARGATE or Mission the camera takes the same way backwards: the page opens on the frame the walk ended on
+  // (home.css, .from), and draws back from it as soon as the pictures are here. A slow line is not waited for, and a press or a
+  // key puts everything in its place at once.
+  const settle = () => { if (walk?.home) back(); };
+  const retreat = key => {
+    home.classList.remove('from', 'inside');
+    look(lands.querySelector(`[data-land=${key}]`));
+    walk = {moves: [], home: true};
+    home.classList.add('going');
+    steps[key]();
+    fade(part('.fine'), p => 1 - ramp(.4, .9)(p));
+    for (const node of words()) walk.moves.push(node.animate({opacity: [0, 1]}, {duration: 260, delay: BACK * .42, easing: 'ease-out', fill: 'both'}));
+    const mine = walk;
+    Promise.all(mine.moves.map(move => move.finished)).then(() => { if (walk === mine) back(); }, () => {});
+  };
+  const comeBack = key => {
+    if (!steps[key] || !subject(key) || still.matches || !home.animate || document.getElementById('realname')) return;
+    walk = {moves: [], home: true};
+    home.classList.add('from', ...(key === 'm' ? ['inside'] : []));
+    const waiting = walk, image = subject(key).querySelector('img');
+    const start = () => {
+      if (walk !== waiting || waiting.moves.length || !sky.classList.contains('ready') || !image.complete) return;
+      clearTimeout(waiting.timer);
+      sky.classList.add('here');
+      retreat(key);
+    };
+    waiting.timer = setTimeout(() => {
+      if (walk !== waiting) return;
+      const cover = part(key === 's' ? '.orbit' : '.end');
+      waiting.moves = [cover.animate({opacity: [1, 0]}, {duration: 320, easing: 'ease-out', fill: 'both'}), ...[...words()].map(node => node.animate({opacity: [0, 1]}, {duration: 260, easing: 'ease-out', fill: 'both'}))];
+      waiting.moves[0].finished.then(() => { if (walk === waiting) back(); }, () => {});
+    }, 900);
+    addEventListener('ready', start);
+    image.addEventListener('load', start);
+    start();
+  };
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, settle, {capture: true, passive: true});
+  // The browser's Back, when it had to load the page again: the entry remembers which way someone left.
+  const walked = performance.getEntriesByType('navigation')[0]?.type === 'back_forward' && history.state?.walked;
+  if (history.state?.walked) history.replaceState({...history.state, walked: null}, '');
+  comeBack('back' in home.dataset ? home.dataset.at : walked);
   const known = new Set();
   const greet = link => {   // the line to the other site is opened as soon as someone reaches for it
     if (!link || link.dataset.state) return;
@@ -163,11 +207,11 @@
   // The whole window is a way in, so the press that puts the open account panel away must not also go somewhere.
   let dismissing = false;
   addEventListener('pointerdown', () => { dismissing = !!document.querySelector('details[data-menu][open]'); }, true);
-  addEventListener('click', event => { if (walk) { event.preventDefault(); event.stopPropagation(); go(); } }, true);
+  addEventListener('click', event => { if (walk?.home) settle(); else if (walk) { event.preventDefault(); event.stopPropagation(); go(); } }, true);
   addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !walk) return;
     // While the camera moves Esc goes there at once; after that it is the browser's own 「stop」, and the page comes back.
-    if (walk.moves.some(move => move.playState === 'running')) { event.preventDefault(); event.stopPropagation(); go(); } else back();
+    if (walk.moves.some(move => move.playState === 'running')) { event.preventDefault(); event.stopPropagation(); go(); } else { back(); look(focused()); }
   }, true);
   lands.addEventListener('click', event => {
     const link = land(event.target);
@@ -177,15 +221,20 @@
       || !home.animate || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     look(link);
-    walk = {moves: []};
+    walk = {moves: [], key: link.dataset.land};
     home.classList.add('going');
     walk.to = steps[link.dataset.land]()(link).href;
     fade(part('.fine'), p => 1 - ramp(.4, .9)(p));
-    for (const node of document.querySelectorAll('.bar,.hello,.lands,.also')) walk.moves.push(node.animate({opacity: [1, 0]}, {duration: 120, easing: 'ease-out', fill: 'both'}));
+    for (const node of words()) walk.moves.push(node.animate({opacity: [1, 0]}, {duration: 120, easing: 'ease-out', fill: 'both'}));
     walk.timer = setTimeout(go, LEAVE);
   });
-  // Back through the browser's own memory: the page is as it was left, so put it back as it was before the walk.
-  addEventListener('pageshow', event => { if (event.persisted && walk) back(); });
+  // Back through the browser's own memory: the page still stands where the walk ended, so it only has to go the same way back.
+  addEventListener('pageshow', event => {
+    if (!event.persisted || !walk) return;
+    const key = walk.key;
+    back();
+    if (key && !still.matches) retreat(key); else look(focused());
+  });
 
   const dialog = document.getElementById('realname');
   if (!dialog) return;
