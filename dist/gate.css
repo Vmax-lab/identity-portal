@@ -38,4 +38,6 @@
   .gate-reason{margin-bottom:10px!important;font-size:15px}
   .gate-more{margin-top:4px!important}
 }
+/* A low phone with a sentence more to say: the skyline goes up, so the words keep the dark ground under them. */
+@media (max-aspect-ratio:1/1) and (max-height:720px){.gate{--hz:.5;--close:1.5}.gate:has(.gate-reason){--hz:.42;--close:1.75}}
 @media (prefers-reduced-motion:reduce){.gate *{transition:none!important}.gate.open .stage{transform:scale(1.62)}}

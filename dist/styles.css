@@ -133,7 +133,7 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 @keyframes pop{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes dim{from{opacity:0}to{opacity:1}}
 .pal-search{display:flex;align-items:center;gap:12px;padding:0 20px;min-height:64px;border-bottom:1px solid var(--line-2);flex:none}
-.pal-search input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:18px;padding:0;caret-color:var(--ink)}
+.pal-search input{flex:1;align-self:stretch;min-width:0;border:0;outline:0;background:none;font-size:18px;padding:0;caret-color:var(--ink)}
 .pal-search input::placeholder{color:var(--muted-2)}
 .pal-search kbd{color:var(--muted)}
 .pal-list{padding:8px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain}
