@@ -22,6 +22,7 @@ python3.12 -m venv .venv
   站内页面都用 `templates/inner.html` 和 `dist/inner.css`：上面是同一个世界裁成的一条（`dist/dawn/strip.*`，每页同一张，切页不重新下载），下面是带分隔线的列表，不用卡片。Tail 页上每台设备是地上的一盏灯，连着的才亮，并有一道光接到卫星。出错页和退出页也用它，所以 `inner.css`、`dawn.js` 和这一条图不登录也能取。
   `dist/styles.css` 是公共部分（字体、按钮、面板、⌘K），颜色在 `dist/dawn.css`；`home.css`、`gate.css`、`manage.css`、`tail.css` 各管一类页面。
   从首页走进 STARGATE 或 Mission 是一次推近（`dist/app.js`）：最后一帧和对方站的第一帧相同，两边的画法要一起改（`dist/home.css` 的 `.orbit`、`templates/doors.html` 和 `dist/doors.css`）。
+- `art/dawn/` 是画这些图的脚本，网站运行时不需要。改画面后用 `art/dawn/draw.sh` 重画，要装什么写在它开头；中间文件在 `art/dawn/work/`，不进仓库。木屋、银幕和卫星是 `art/dawn/models/` 里的 Blender 模型，天空和大地是 `world.py`、`country.py`。
 - 右上角头像的面板（`templates/pass_menu.html`）每页都一样：上面是每个站的一扇窗，下面是账号；没有权限的平台不出现，原因只在账号页写。窗里的小图在 `dist/places/`，账号页和 ⌘K 用的是同一组。
 - `tests/` 使用合成数据覆盖身份、权限、网络与恢复行为。
 - `deploy/` 提供可按环境填写的部署示例。
