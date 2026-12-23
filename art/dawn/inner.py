@@ -40,7 +40,7 @@ def places():
     window('home', (720, .70, 1400), (840, 336))
     layers.FINE = .15
     window('orbit', (286, .93, 572), (480, 320), [lambda L: trail(L)])
-    window('house', (662, .50, 430), (480, 320), [lambda L: mission(L, 712, 37.5, 4), lambda L: knot(L, 712, 37.5, 4)])
+    window('house', (624, .56, 537), (480, 320), [lambda L: mission(L, 712, 37.5, 4), lambda L: knot(L, 712, 37.5, 4)])
     window('satellites', (925, .93, 430), (480, 320), [lambda L: tail(L, 925, -172, 1.32, [(812, 8, .9, 4), (930, 14, 1., 5), (1052, 6, .7, 3)])])
     window('screen', (944, .50, 424), (480, 320), [lambda L: emby(L, 962, 42, 0)])
 
