@@ -7,6 +7,7 @@ import re
 import unittest
 
 import test_http_permissions as fixtures
+from identity.app import MEMBER_ASSETS
 from test_network import FakeNetwork
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
@@ -91,6 +92,38 @@ class PassMenuTests(unittest.TestCase):
             self.assertIn(f'<a href="{own}">我的设备', menu, pk)
             self.assertEqual('>设备管理</a>' in menu, pk == 4, pk)
             self.assertEqual('>成员管理</a>' in menu, pk in (3, 4), pk)
+
+    def windows(self, text):
+        panel = text[text.index('data-pass-menu'):text.index('</nav>', text.index('data-pass-menu'))]
+        return [(re.search(r'data-site="(\w+)"', tag).group(1), re.search(r'href="([^"]*)"', tag).group(1), re.search(r'/places/([\w-]+)\.webp', tag).group(1), 'aria-current="page"' in tag)
+                for tag in re.findall(r'<a class="place".*?</a>', panel)]
+
+    def test_the_panel_has_a_window_for_each_site_this_person_can_enter(self):
+        amax, mission = ('amax', 'https://compute.example', 'orbit', False), ('mission', 'https://mission.example', 'ridge', False)
+        # Two platforms are open to everyone; Tail has to be granted, and what is not granted is not there.
+        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home-sm', True), amax, mission])
+        for path in ('/', '/account'):
+            self.assertEqual(self.windows(self.page(2, path)), [('portal', '/', 'home-smt', True), amax, mission, ('network', '/network', 'sea', False)])
+        # Tail is a place of its own on this site, so there it is the one that says 当前.
+        self.assertEqual([(site, here) for site, _, _, here in self.windows(self.page(2, '/network'))],
+                         [('portal', False), ('amax', False), ('mission', False), ('network', True)])
+        self.assertIn('data-count="4"', self.page(2, '/'))
+        # A network manager looks after everyone's devices without Tail of their own.
+        self.assertIn(('network', '/manage/network', 'sea', False), self.windows(self.page(4, '/')))
+        self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny'}, 'mission': {'state': 'deny'}}
+        text = self.page(3, '/')
+        self.assertEqual(self.windows(text), [('portal', '/', 'home-smt', True)])
+        self.assertIn('data-count="1"', text)
+
+    def test_a_platform_out_of_service_keeps_its_window_and_leads_to_the_reason(self):
+        self.directory.apps[0]['enabled'] = False
+        text = self.page(2, '/')
+        self.assertIn('<a class="place" href="/account#amax" data-site="amax" data-shut>', text)
+        self.assertIn('<b>STARGATE</b><small>暂时停用，查看原因</small>', text)
+
+    def test_every_window_picture_is_there_and_belongs_to_members(self):
+        self.assertEqual({path for path in MEMBER_ASSETS if path.startswith('/places/')}, {f'/places/{file.name}' for file in (DIST / 'places').iterdir()})
+        self.assertLess(max(file.stat().st_size for file in (DIST / 'places').iterdir()), 30_000)
 
     def test_tail_gets_the_same_menu_and_the_palette(self):
         text = self.page(2, '/network')

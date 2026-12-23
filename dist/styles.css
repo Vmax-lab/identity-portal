@@ -127,28 +127,98 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .menu>summary .who{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu>summary:hover .who{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .menu>summary::-webkit-details-marker{display:none}
-.menu-panel{position:absolute;right:0;top:52px;width:300px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:3px;box-shadow:0 24px 48px -20px var(--shade);display:flex;flex-direction:column;animation:drop .22s var(--out) both;transform-origin:100% 0}
-.menu-panel p{margin:0;padding:8px 12px 6px;font-size:12px;color:var(--muted-2);overflow-wrap:anywhere}
-.menu-panel a,.menu-panel button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:44px;padding:6px 12px;border-radius:2px;border:0;background:none;font-size:14px;width:100%;text-align:left}
-.menu-panel a:hover,.menu-panel button:hover{background:var(--bg)}
-.menu-panel form{margin:0}
-.menu-panel .menu-who{display:flex;flex-direction:column;gap:1px;padding:10px 12px 8px}
-.menu-panel .menu-who b{font-size:14px;font-weight:600;color:var(--ink)}
-.menu-panel a span,.menu-panel button span{font-size:12px;line-height:1.45;color:var(--muted-2)}
-.menu-panel button.danger{color:var(--danger-ink)}
-.menu-panel hr{margin:6px 8px;border:0;border-top:1px solid var(--line-2)}
-.menu-group{padding:6px 0;border-top:1px solid var(--line-2)}
-.menu-group p{padding:4px 12px 2px;font-size:13px}
-.menu-panel>form{border-top:1px solid var(--line-2);padding-top:6px}
-.menu-panel>.menu-group:first-of-type{margin-top:6px}
-/* The avatar is the account's identicon, so two people with the same surname still look different. */
-.menu>summary .ident.av{flex:none;width:36px;height:36px;padding:4.5px;display:grid;grid-template-columns:repeat(7,3px);gap:1px;border-radius:2px;background:var(--ink);place-content:center}
-.menu>summary .ident.av .cell{width:3px;height:3px;background:rgb(var(--bg-rgb) / .24)}
-.menu>summary .ident.av .cell.on{background:var(--on-ink)}
+.menu{--move:cubic-bezier(.4,.05,.12,1);--quick:.17s}
+.menu-panel{position:absolute;z-index:8;right:0;top:56px;width:min(384px,calc(100vw - 16px));max-height:calc(100vh - 76px);max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px;border-radius:14px;background:var(--surface);box-shadow:0 36px 80px -28px var(--shade),0 0 0 1px rgb(var(--ink-rgb) / .08);display:flex;flex-direction:column;transform-origin:100% 0;animation:drop .3s var(--out) both}
+.menu-panel>:not(.places){margin:0 8px}
+.menu-panel p{margin:0;overflow-wrap:anywhere}
+.menu-panel a:not(.place),.menu-panel button{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:6px 10px;border-radius:8px;border:0;background:none;font-size:15px;text-align:left}
+.menu-panel a:not(.place):hover,.menu-panel button:hover{background:rgb(var(--ink-rgb) / .07)}
+.menu-panel :is(a:not(.place),button):focus-visible{outline-offset:-2px}
+.menu-panel a:not(.place) span,.menu-panel button span{font-size:13px;line-height:1.5;color:var(--muted-2)}
+.menu-panel form button{width:100%;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:58px}
+.menu-id{display:flex;align-items:center;gap:14px;padding:16px 10px 10px}
+.menu-who{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13px;color:var(--muted-2)}
+.menu-who b{font-size:17px;font-weight:500;color:var(--ink)}
+.menu-group{margin-top:6px!important;padding-top:6px;border-top:1px solid var(--line-2)}
+.menu-group p{padding:4px 10px 2px;font-size:13px;color:var(--muted-2)}
+.menu-panel>form{margin-top:6px!important;padding-top:6px;border-top:1px solid var(--line-2)}
+/* The avatar is the account's identicon, so two people with the same surname still look different. The ring is the same light
+   that lies along the horizon. */
+.av{position:relative;flex:none;display:grid;place-content:center;width:34px;height:34px;border-radius:50%;background:var(--ink)}
+.av .ident{display:grid;grid-template-columns:repeat(7,3px);grid-auto-rows:3px;gap:0}
+.av .ident .cell{width:auto;height:auto;background:none}
+.av .ident .cell.on{background:var(--on-ink)}
+.av.big{width:44px;height:44px}
+.av.big .ident{grid-template-columns:repeat(7,4px);grid-auto-rows:4px}
+.halo{position:absolute;inset:-5px;border-radius:50%;background:conic-gradient(from 210deg,#1b2a4a 0 8%,#4a6fae 26%,#c7d6ee 40%,#ffe2b8 50%,#f3a369 60%,#6b5a78 78%,#1b2a4a);-webkit-mask:radial-gradient(closest-side,#0000 calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(closest-side,#0000 calc(100% - 2.5px),#000 calc(100% - 2px));transition:transform .9s var(--out)}
+.menu[open] .halo{transform:rotate(180deg)}
+.menu>summary{border-radius:22px}
+
+/* The windows. This site has the whole horizon; under it (or beside it, when there is only one) are the others. */
+.places{display:grid;gap:2px;grid-template-columns:repeat(var(--n,1),minmax(0,1fr))}
+.places[data-count="2"],.places[data-count="3"]{--n:2}.places[data-count="4"]{--n:3}
+.place{position:relative;display:flex;align-items:flex-end;min-width:0;height:118px;padding:0 12px 13px 16px;overflow:hidden;background:#0a0d16;color:#fff}
+.place:first-child{grid-column:1/-1;height:152px}
+.places[data-count="2"] .place{grid-column:auto;height:168px}
+.place img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.place[data-site=portal] img{object-position:50% 60%}
+.places[data-count="2"] .place[data-site=portal] img{object-position:42% 60%}
+.place::before,.place::after{content:'';position:absolute;inset:0;z-index:1}
+.place::before{background:linear-gradient(rgb(5 7 13 / 0) 34%,rgb(5 7 13 / .80))}
+.place::after{background:#05070d;opacity:0}
+.place[data-shut]::after{opacity:.55}
+.place-words{position:relative;z-index:2;display:grid;gap:2px;min-width:0}
+.place-words b{font-size:16px;font-weight:500;line-height:1.3;white-space:nowrap}
+.place:first-child .place-words b{font-size:21px}
+.places[data-count="2"] .place-words b{font-size:18px}
+.place-words small{font-size:13px;line-height:1.4;color:#e0e2ea}
+.place em{position:absolute;z-index:2;top:12px;right:16px;display:flex;align-items:center;gap:7px;font-size:13px;font-style:normal;color:#fff;text-shadow:0 0 8px rgb(5 7 13 / .8)}
+.place em::before{content:'';width:6px;height:6px;border-radius:50%;background:#ffd9a8}
+.place:focus-visible{outline:2px solid #fff;outline-offset:-4px;z-index:3}
+@media (max-width:480px){.places[data-count="4"] .place:not(:first-child){padding:0 8px 12px 12px}}
+@media (max-width:340px){.places[data-count="4"] .place:not(:first-child){padding:0 4px 11px 9px}.places[data-count="4"] .place:not(:first-child) b{font-size:15px}}
+@media (prefers-reduced-motion:no-preference){
+  .place img{transition:transform 1.3s cubic-bezier(.22,.7,.2,1)}
+  .place::after{transition:opacity .38s ease-out}
+  .place :is(.place-words,em){transition:transform .52s var(--out),opacity .2s ease-out .11s}
+  @media (hover:hover){
+    .menu>summary:hover .halo{transform:rotate(100deg)}.menu[open]>summary .halo{transform:rotate(180deg)}
+    .place:hover img{transform:scale(1.07)}
+    .place:hover .place-words{transform:translateY(-4px)}
+    .places:has(.place:hover) .place:not(:hover)::after{opacity:.5}
+  }
+  .place:active img{transform:scale(1.03)}
+}
+/* Opening: the panel comes out of the avatar, the pictures settle back from close up, and the lines under them follow one by one.
+   Closing takes the same way in a third of the time. Where the browser cannot hold a closing panel, it only drops in. */
+@supports selector(::details-content){@media (prefers-reduced-motion:no-preference){
+  .menu-panel{animation:none;transition:transform .52s var(--move),opacity .12s ease-out}
+  .menu[data-pass-menu]::details-content{transition:content-visibility .26s allow-discrete}
+  .menu-panel>:not(.places){transition:translate .64s var(--move) calc(var(--i,0) * 34ms + 60ms),opacity .38s ease-out calc(var(--i,0) * 34ms + 60ms)}
+  .menu-panel>:nth-child(3){--i:1}.menu-panel>:nth-child(4){--i:2}.menu-panel>:nth-child(5){--i:3}.menu-panel>:nth-child(6){--i:4}.menu-panel>:nth-child(n+7){--i:5}
+  .menu:not([open]) .menu-panel{transform:translateY(-20px) scale(.86);opacity:0;transition:transform .24s cubic-bezier(.4,0,.6,1),opacity .15s linear .09s}
+  .menu:not([open]) .menu-panel>:not(.places){translate:0 26px;opacity:0;transition:translate var(--quick) ease-in,opacity .09s linear}
+  .menu:not([open]) .place img{transform:scale(1.35);transition-duration:.24s}
+  .menu:not([open]) .place :is(.place-words,em){opacity:0;transition:transform var(--quick) ease-in,opacity .06s linear}
+  .menu:not([open]) .place-words{transform:translateY(16px)}
+  @starting-style{
+    .menu[open] .menu-panel{transform:translateY(-20px) scale(.86);opacity:0}
+    .menu[open] .menu-panel>:not(.places){translate:0 26px;opacity:0}
+    .menu[open] .place img{transform:scale(1.35)}
+    .menu[open] .place :is(.place-words,em){opacity:0}
+    .menu[open] .place-words{transform:translateY(16px)}
+  }
+}}
+/* Going in from the panel: the window grows until it is all there is, and the next page takes over from it. */
+.walk{position:fixed;inset:0;z-index:90;overflow:hidden;background:#0a0d16;cursor:pointer}
+.walk img{width:100%;height:100%;object-fit:cover}
+.walk img[src*=orbit]{object-position:40% 12%}
+.walk p{position:absolute;left:clamp(20px,4.45vw,96px);bottom:40px;margin:0;font-size:20px;color:#fff;text-shadow:0 0 12px rgb(5 7 13 / .8);animation:dim .4s 1.6s ease-out backwards}
+.walk small{display:block;margin-top:6px;font-size:14px;color:#e0e2ea}
 @keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 
 /* ⌘K palette */
-.palette{position:fixed;inset:0;margin:120px auto auto;width:min(640px,calc(100% - 32px));max-width:none;max-height:calc(100% - 152px);padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);box-shadow:0 48px 96px -36px var(--shade);overflow:hidden;flex-direction:column}
+.palette{position:fixed;inset:0;margin:120px auto auto;width:min(640px,calc(100% - 32px));max-width:none;max-height:calc(100% - 152px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:0 48px 96px -36px var(--shade);overflow:hidden;flex-direction:column}
 .palette[open]{display:flex;animation:pop .42s var(--out) both}
 .palette::backdrop{background:rgb(var(--bg-rgb) / .72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:dim .3s ease both}
 @keyframes pop{from{opacity:0;transform:translateY(-8px) scale(.97)}to{opacity:1;transform:none}}
@@ -160,7 +230,7 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .pal-list{padding:8px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain}
 .pal-group{padding:8px 12px 4px;font-size:12px;color:var(--muted-2);letter-spacing:.06em}
 .pal-group~.pal-group{padding-top:12px}
-.pal-opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 12px;border-radius:2px;color:var(--ink)}
+.pal-opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 12px;border-radius:8px;color:var(--ink)}
 .pal-opt[aria-selected=true]{background:var(--ink);color:var(--on-ink)}
 .pal-opt .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pal-opt .t b{font-weight:600}
@@ -183,12 +253,16 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .confirm-actions button{min-height:44px;padding:0 18px;border-radius:3px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .confirm-actions .confirm-ok{border-color:var(--danger);background:var(--danger);color:var(--on-ink)}
 .confirm-actions .confirm-ok[data-tone=primary]{border-color:var(--ink);background:var(--ink)}
-.ico{flex:none;width:30px;height:30px;display:grid;place-items:center;color:inherit;font-size:13px;font-weight:600}
+.ico{flex:none;width:32px;height:32px;display:grid;place-items:center;color:inherit;font-size:13px;font-weight:600}
 .ico svg{display:block}
-.ico .ap-amax{width:10px;height:28px}.ico .ap-mission{width:18px;height:23px}.ico .ap-network{width:15px;height:26px}.ico .ap-media{width:30px;height:15px}
+/* A platform's sign is a small round window onto its landscape, the same picture as in the account panel. */
+.ico img{width:32px;height:32px;border-radius:50%;object-fit:cover}
 .ico-letter{box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .3)}
 
-@media (max-width:480px){.menu-panel,.sites-panel{position:fixed;left:8px;right:8px;top:58px;width:auto;max-height:calc(100svh - 68px);overflow-y:auto}}
+@media (max-width:480px){
+  .menu-panel,.sites-panel{position:fixed;left:8px;right:8px;top:62px;width:auto;max-height:calc(100vh - 74px);max-height:calc(100dvh - 74px);overflow-y:auto}
+  .place{height:104px}.place:first-child{height:132px}.places[data-count="2"] .place{height:150px}
+}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:3px;border:1px solid var(--line-3);background:none;color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap}
 .button:hover{border-color:var(--ink)}
 .button:active{transform:translateY(1px)}

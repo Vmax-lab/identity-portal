@@ -1,5 +1,4 @@
-{# The way home and the way across, one unit on every page. On the home page itself only the way across is left. dist/index.html repeats the markup statically and
-   tests/test_site_nav.py keeps the two in step. Without the script every row still leads to that entry's own status on
+{# The way home and the way across, one unit on every page. The home page has neither: it is the way across. Without the script every row still leads to that entry's own status on
    the account page; shell.js then points the rows at the sites themselves and says which cannot be entered. #}
 {# The name and use of the four fixed entries (README); any other entry keeps what the catalogue says. #}
 {% macro site_name(app) %}{{ {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}.get(app.id, app.name) }}{% endmacro %}

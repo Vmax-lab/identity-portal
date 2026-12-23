@@ -2,7 +2,7 @@
 
   python scene.py                      every scene, at full quality, into dist/dawn/
   python scene.py smt --draft out/     one scene, small and fast, as PNG
-  python scene.py --places             only the small windows of the account panel, cut from what is published
+  python scene.py --places             only the windows of the account panel, cut from what is published
 
 A scene is named after the platforms on it: s = STARGATE (the edge of the planet and a launch), m = Mission (mountains
 in mist), t = Tail (the sea with lamps). "smt" is all three, "m" is the mountains alone. -tall is the phone version.
@@ -364,17 +364,22 @@ PLACES = {**{f'home-{name}': (name, ('sky', 'plume', 'sea', 'far', 'near'), (0, 
           'sea': ('smt', ('sky', 'sea'), (.64, .42, 1, .72))}
 
 
+def published(scene, layers, box):
+    """Part of a published scene as one picture: the named layers, cut to a box in fractions of its width and height."""
+    im = None
+    for file in (OUT / f'{scene}-{layer}.avif' for layer in layers):
+        if file.exists():
+            im = Image.alpha_composite(im, Image.open(file).convert('RGBA')) if im else Image.open(file).convert('RGBA')
+    W, H = im.size
+    return im.convert('RGB').crop((round(box[0] * W), round(box[1] * H), round(box[2] * W), round(box[3] * H)))
+
+
 def places():
     """dist/places/<name>.webp, cut from the published layers: the panel shows the very picture the home page does."""
     out = OUT.parent / 'places'
     out.mkdir(exist_ok=True)
-    for name, (scene, layers, (x0, y0, x1, y1)) in PLACES.items():
-        im = None
-        for file in (OUT / f'{scene}-{layer}.avif' for layer in layers):
-            if file.exists():
-                im = Image.alpha_composite(im, Image.open(file).convert('RGBA')) if im else Image.open(file).convert('RGBA')
-        W, H = im.size
-        im = im.convert('RGB').crop((round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H)))
+    for name, (scene, layers, box) in PLACES.items():
+        im = published(scene, layers, box)
         im.resize((800, round(800 * im.height / im.width)), Image.LANCZOS).save(out / f'{name}.webp', quality=62 if name == 'sea' else 80, method=6)
         print(f'  places/{name}.webp: {im.size} {(out / f"{name}.webp").stat().st_size / 1000:.0f} KB')
 

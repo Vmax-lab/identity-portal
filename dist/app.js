@@ -24,9 +24,12 @@
   // The arrival has its own, slower timing; from then on the layers answer quickly.
   document.addEventListener('ready', () => setTimeout(() => home.classList.add('arrived'), 2300));
 
-  let leaving;
+  // The whole window is a way in, so the press that puts the open account panel away must not also go somewhere.
+  let leaving, dismissing = false;
+  addEventListener('pointerdown', () => { dismissing = !!document.querySelector('details[data-menu][open]'); }, true);
   lands.addEventListener('click', event => {
     const link = land(event.target);
+    if (dismissing && event.detail) { dismissing = false; return event.preventDefault(); }
     if (!link || link.dataset.state || event.defaultPrevented || still.matches || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (leaving) return;

@@ -29,6 +29,8 @@ from .network import expire_member_network, install_network, member_network_summ
 # The home page's picture (art/dawn): one scene for every mix of platforms, s = STARGATE, m = Mission, t = Tail.
 SCENES = {'smt': ('sky', 'plume', 'sea', 'far', 'near'), 'sm': ('sky', 'plume', 'far', 'near'), 'mt': ('sky', 'sea', 'far', 'near'),
           'st': ('sky', 'plume', 'sea'), 's': ('sky', 'plume'), 'm': ('sky', 'far', 'near'), 't': ('sky', 'sea', 'far')}
+# The account panel shows a window onto each of them: the file in dist/places that art/dawn/scene.py cut from the home page's picture.
+VIEWS = {'amax': 'orbit', 'mission': 'ridge', 'network': 'sea'}
 LANDS = {'amax': 's', 'mission': 'm', 'network': 't'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
@@ -39,6 +41,7 @@ PUBLIC_ASSETS = frozenset({
     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
 })
 MEMBER_ASSETS = frozenset({
+    *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{scene}' for scene in SCENES))),
     '/home.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
@@ -309,16 +312,22 @@ def create_app(config=None, directory=None):
     def audit(operation, target, detail):
         store.audit(ident(g.user), operation, target, detail)
 
+    def catalogue():
+        """The platforms as the page being drawn needs them: asked for once per request."""
+        if 'catalogue' not in g:
+            g.catalogue = directory.applications()
+        return g.catalogue
+
     @app.context_processor
     def helpers():
         def can_use(app_id):
-            application = next((a for a in directory.applications() if a['id'] == app_id), None)
+            application = next((a for a in catalogue() if a['id'] == app_id), None)
             return bool(g.user) and desired_decision(g.user, application)['allowed']
         return {'csrf': session.get('csrf'), 'user': g.user, 'decision': decision, 'can_use': can_use,
                 'can_change': can_change, 'can_grant': can_grant, 'opt_in': OPT_IN, 'owner_only': owner_only,
                 'role_label': lambda member: role_label(member, owner_only=owner_only),
                 'identity_url': identity_url, 'epoch': epoch, 'close_notes': CLOSE_NOTES,
-                'privileged': privileged, 'stargate_member_link': stargate_member_link}
+                'privileged': privileged, 'stargate_member_link': stargate_member_link, 'places': places}
 
     def api_path():
         return request.path.startswith(('/api/', '/internal/'))
@@ -332,6 +341,8 @@ def create_app(config=None, directory=None):
 
     def problem(status, title, message, action, href, extra=None, **context):
         """One failure card: what happened in plain words, one next step, optionally a way back to the entry cards."""
+        if 'can_use' in context:      # the directory is not answering: only this site itself is sure
+            context['places'] = lambda here: places(here, {})
         return render_template('error.html', title=title, message=message, action=action, href=href, extra=extra,
                                tail=bool(g.get('user')) and request.path.startswith(('/network', '/manage/network')), **context), status
 
@@ -459,17 +470,33 @@ def create_app(config=None, directory=None):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
 
+    def ways_in():
+        """Everything this person can see on the home page, by id; worked out once per request."""
+        if 'ways_in' not in g:
+            g.ways_in = {item['id']: item for item in map(entry, catalogue()) if item}
+        return g.ways_in
+
+    def scene_of(entries):
+        return ''.join(key for app_id, key in LANDS.items() if app_id in entries) or 'smt'
+
+    def places(here, entries=None):
+        """The windows in the account panel: this site and the platforms this person can see on the home page."""
+        entries = ways_in() if entries is None else entries
+        windows = [{'id': 'portal', 'href': '/', 'view': 'home-' + scene_of(entries)}]
+        windows += [{'id': app_id, 'app': entries[app_id], 'href': entries[app_id]['href'], 'view': view} for app_id, view in VIEWS.items() if app_id in entries]
+        return [{**window, 'here': window['id'] == here} for window in windows]
+
     @app.get('/')
     @app.get('/index.html')
     def home():
-        entries = {item['id']: item for item in map(entry, directory.applications()) if item}
+        entries = ways_in()
         lands = [{'key': key, 'app': entries[app_id], 'href': entries[app_id]['href'], 'shut': entries[app_id]['shut']}
                  for app_id, key in LANDS.items() if app_id in entries]
         # Coming back from a platform, its own landscape is the one that is lit.
         came = urlsplit(request.referrer or '')
         source = back_source(request.args.get('from')) or (
             'network' if came.netloc == request.host and came.path.startswith(('/network', '/manage/network')) else None)
-        scene = ''.join(land['key'] for land in lands) or 'smt'
+        scene = scene_of(entries)
         # Said once: a real name just saved here, and which site's own sign-out led here.
         note, left = session.pop('home_note', None), back_source(request.args.get('left'))
         notes = [note[0]] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else []
