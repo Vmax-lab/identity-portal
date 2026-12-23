@@ -93,6 +93,7 @@ class EntryCardTests(unittest.TestCase):
             layers = [alone[mix]] if len(mix) == 1 else [(key, False) for key in mix]
             self.assertEqual(self.pictures(text), [both('world', mix == 's'), *(both(*layer) for layer in layers)])
             self.assertEqual(text.count('class="doors"'), 'm' in mix)
+            self.assertEqual(text.count('class="orbit"'), 's' in mix)
             self.assertEqual('Emby' in text, 'e' in mix)
             self.assertEqual('target="_blank"' in text, 'e' in mix)
         portal['grants'] = {app: deny for app in LANDS}
@@ -100,6 +101,24 @@ class EntryCardTests(unittest.TestCase):
         text = self.client.get('/').text
         self.assertEqual((self.lands(text), self.pictures(text)), ([], [both('world')]))
         self.assertIn('还没有可以进入的平台', text)
+
+    def test_the_walk_ends_on_the_first_frame_of_the_next_site(self):
+        script, css = (DIST / 'app.js').read_text(), (DIST / 'home.css').read_text()
+        # STARGATE opens on this horizon after /#from-home and Mission on its paper doors after ?from=home. The two drawings are copies
+        # of STARGATE's splash.css and of Mission's doors: change them only together with those.
+        self.assertIn("'/auth/login?next=%23from-home'", script)
+        self.assertIn("to.searchParams.set('from', 'home')", script)
+        for part in ('left:-25vw;right:-25vw;top:calc(50% + 24px);height:calc(50% - 24px)',
+                     'radial-gradient(circle at 50% calc(120px + var(--r)),transparent calc(var(--r) - 34px),#0A1A34 calc(var(--r) - 9px),#4A7FC4 calc(var(--r) - 2px),#F3F8FF calc(var(--r) - .8px),#F3F8FF calc(var(--r) + .6px),#A9CBF5 calc(var(--r) + 2px),rgba(74,127,196,0) calc(var(--r) + 5px))',
+                     'radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12))',
+                     'radial-gradient(circle at 50% calc(120px + var(--r)),transparent var(--r),#4A7FC4 calc(var(--r) + 1px),#1C3F74 calc(var(--r) + 17px),#0A1A34 calc(var(--r) + 42px),transparent calc(var(--r) + 118px))',
+                     '.orbit{--r:150vw', '@media (max-width:759px){.orbit{--r:112vw}}'):
+            self.assertIn(part, css)
+        self.assertIn('--k:max(100vw / 294,100vh / 181)', (DIST / 'doors.css').read_text())
+        # The addresses in the page itself stay the plain ones: they work without the script and with reduced motion.
+        self.login(3)
+        self.assertNotIn('from=home', self.client.get('/').text)
+        self.assertNotIn('from-home', self.client.get('/').text)
 
     def test_the_gate_shows_the_same_world_and_names_no_platform(self):
         text = self.client.get('/').text

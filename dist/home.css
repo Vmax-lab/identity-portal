@@ -39,9 +39,9 @@
 .subject[data-land=e]{--w:420;--h:222;--y:-92;--x:min(calc(var(--at) - 124 * var(--u)),calc(var(--W) - 420 * var(--u)))}
 /* The two middle doors of the house: here the knot hangs, and here the walk into Mission ends. */
 .end[data-land=m]{--w:103;--h:68;--y:1.1;--x:calc(var(--at) + 113 * var(--u))}
-.end .doors{--k:calc(var(--u) * .3757);position:absolute;overflow:visible;background:none}
+.home:not(.inside) .end .doors{--k:calc(var(--u) * .3757);position:absolute;overflow:visible;background:none}
 .end :is(.leaf,.edge){opacity:0}
-.end .doors .knot{--w:calc(138 * var(--k));transform:scaleX(.934)}
+.home:not(.inside) .end .doors .knot{--w:calc(138 * var(--k));transform:scaleX(.934)}
 :is(.subject,.end)[data-shut]{filter:brightness(.36) saturate(.5)}
 [data-count="3"]{--z:1.24}[data-count="2"]{--z:1.5}
 [data-count="3"] [data-land=s]{--z:1.1}[data-count="3"] [data-land=t]{--z:1.07;--y:-422}[data-count="2"] [data-land=t]{--z:1.14}
@@ -63,6 +63,25 @@
 [data-at=s] :is(.subject,.end)[data-land=s],[data-at=m] :is(.subject,.end)[data-land=m],[data-at=t] :is(.subject,.end)[data-land=t],[data-at=e] :is(.subject,.end)[data-land=e]{transform:translateY(-7px)}
 .lands a :is(b,span){opacity:var(--dim,1);transform:translateY(var(--up,0))}
 .lands a span{transition-delay:.03s}
+
+/* The walk (app.js moves everything; here is only where it ends). It stops on the first frame of the site it leads to: for
+   STARGATE the horizon its opening begins with, drawn exactly as in STARGATE's splash.css, for Mission the shared paper doors,
+   which then stand in the window as doors.css has them. */
+.going :is(.stage,.subject,.end){transform-origin:0 0;transition:none!important}
+.home.inside .end{left:0;top:0;width:100%;height:100%}
+.inside .end .doors{overflow:visible;background:none}
+.inside .knot{transform-origin:50% 38.6%}.inside .edge{transform-origin:0 0}
+.going[data-at=s] .subject[data-land=s]{z-index:1}
+.orbit{--r:150vw;position:fixed;inset:0;visibility:hidden}
+.going .orbit{visibility:visible}
+.orbit>*{opacity:0}
+.night{position:absolute;inset:0;background:#000}
+.limb{position:absolute;left:-25vw;right:-25vw;top:calc(50% + 24px);height:calc(50% - 24px);transform-origin:0 0}
+.limb i{position:absolute;inset:0;background:radial-gradient(circle at 50% calc(120px + var(--r)),transparent calc(var(--r) - 34px),#0A1A34 calc(var(--r) - 9px),#4A7FC4 calc(var(--r) - 2px),#F3F8FF calc(var(--r) - .8px),#F3F8FF calc(var(--r) + .6px),#A9CBF5 calc(var(--r) + 2px),rgba(74,127,196,0) calc(var(--r) + 5px));-webkit-mask-image:radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12));mask-image:radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12))}
+.limb .air{background:radial-gradient(circle at 50% calc(120px + var(--r)),transparent var(--r),#4A7FC4 calc(var(--r) + 1px),#1C3F74 calc(var(--r) + 17px),#0A1A34 calc(var(--r) + 42px),transparent calc(var(--r) + 118px))}
+@media (max-width:759px){.orbit{--r:112vw}}
+/* The night beyond the left edge of the wide world: the camera turns that way. */
+.home[data-mix^=s] .stage::before{content:'';position:absolute;top:0;right:calc(100% - var(--sw) * .0042);width:calc(var(--sw) * .30417);height:100%;background:url(/dawn/west.webp) 0 0/100% 100%;background-image:image-set(url(/dawn/west.avif) type("image/avif"),url(/dawn/west.webp) type("image/webp"))}
 
 /* The words are there with the first colour; they only settle. */
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}
@@ -92,10 +111,11 @@
   .subject[data-land=t]{--z:1;--w:194;--h:480;--y:-444;--x:min(calc(var(--at) + 1 * var(--u)),calc(var(--W) - 194 * var(--u)))}
   .subject[data-land=e]{--w:212;--h:124;--y:-50;--x:min(calc(var(--at) - 17 * var(--u)),calc(var(--W) - 212 * var(--u)))}
   .end[data-land=m]{--w:53.8;--h:35.5;--y:2.6;--x:calc(var(--at) + 71.3 * var(--u))}
-  .end .doors{--k:calc(var(--u) * .1961)}
+  .home:not(.inside) .end .doors{--k:calc(var(--u) * .1961)}
   :is(.subject,.end)[data-row="1"]:is([data-land=m],[data-land=e]){--z:1.74;--at:calc((var(--W) - 200 * var(--u)) / 2)!important;z-index:1}
   .lands [data-row="1"]:is([data-land=m],[data-land=e]){--drop:122}
   .home:not([data-mix=s]):has(.subject[data-row="1"]:is([data-land=m],[data-land=e])){--hz:.722;--close:1.06}
+  .home:not([data-mix=s]) .stage::before{display:none}
   [data-mix=s]{--near:1;--close:1.26;--hz:.75;--z:1}
   [data-mix=s] .subject{--w:456;--h:655;--foot:.06;--sag:.0392;--x:calc(var(--sw) * var(--foot) - 109 * var(--u));top:calc(var(--H) * var(--hz) + var(--sw) * var(--sag) - 621 * var(--u))}
   [data-count="1"] .lands{grid-template-rows:1fr}
@@ -104,7 +124,7 @@
   [data-mix=m] :is(.subject,.end)[data-row="1"][data-land=m]{--z:1.1;--at:calc(var(--W) / 2 - 179 * var(--u))!important}
   [data-mix=m] .subject{--w:396;--h:222;--y:-96;--x:calc(var(--at) - 32 * var(--u))}
   [data-mix=m] .end{--w:103;--h:68;--y:1.1;--x:calc(var(--at) + 113 * var(--u))}
-  [data-mix=m] .end .doors{--k:calc(var(--u) * .3757)}
+  .home[data-mix=m]:not(.inside) .end .doors{--k:calc(var(--u) * .3757)}
   [data-mix=e] .subject[data-row="1"][data-land=e]{--z:1.16;--w:420;--h:222;--y:-92;--x:calc(var(--W) / 2 - 220 * var(--u))}
   [data-mix=t]{--across:.5;--close:1.04}
   [data-mix=t] .subject{--w:390;--h:640;--y:-540;--x:calc((var(--W) - 390 * var(--u)) / 2)}

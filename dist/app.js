@@ -1,8 +1,7 @@
-// Home: which landscape is being looked at, the walk into it, and the real-name form. Every link works without this file.
+// Home: which platform is being looked at, the walk into STARGATE and Mission, and the real-name form. Every link works without this file.
 (() => {
   const home = document.getElementById('home'), lands = document.getElementById('lands'), sky = document.getElementById('dawn');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const WALK = 380;   // how long the walk is shown before the browser is sent on; it goes on until the next page is there
 
   // The address said once where someone came from; a reload or a bookmark should not say it again.
   const params = new URLSearchParams(location.search);
@@ -20,31 +19,132 @@
   lands.addEventListener('pointerdown', event => { if (event.pointerType !== 'mouse') look(land(event.target)); });
   lands.addEventListener('pointercancel', () => look(focused()));
   lands.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) look(land(event.target)); });
-  lands.addEventListener('focusout', event => { if (!home.classList.contains('going') && !lands.contains(event.relatedTarget)) look(null); });
-  // The arrival has its own, slower timing; from then on the layers answer quickly.
-  document.addEventListener('ready', () => setTimeout(() => home.classList.add('arrived'), 2300));
+  lands.addEventListener('focusout', event => { if (!walk && !lands.contains(event.relatedTarget)) look(null); });
+
+  // The walk: one camera move from this picture to the first frame of the site it leads to. Every layer is told its whole way at
+  // once, as transforms and opacities, so it runs on while the browser is already fetching the next page.
+  const WALK = 520, LEAVE = 300, STEPS = 26;
+  const part = name => sky.querySelector(name), subject = key => part(`.subject[data-land=${key}]`);
+  const ease = t => {   // cubic-bezier(.45,0,.1,1)
+    let low = 0, high = 1, s = t;
+    for (let i = 0; i < 22; i++) { s = (low + high) / 2; if (1.35 * (1 - s) ** 2 * s + .3 * (1 - s) * s * s + s ** 3 < t) low = s; else high = s; }
+    return 3 * (1 - s) * s * s + s ** 3;
+  };
+  const between = (a, b, p) => a + (b - a) * p;
+  const ramp = (from, to) => p => { const x = Math.min(Math.max((p - from) / (to - from), 0), 1); return x * x * (3 - 2 * x); };
+  let walk = null;
+  const play = (node, at) => { if (node) walk.moves.push(node.animate(Array.from({length: STEPS + 1}, (_, i) => at(ease(i / STEPS))), {duration: WALK, fill: 'both'})); };
+  const fade = (node, at) => play(node, p => ({opacity: at(p)}));
+  /** Moves a node by `map`, p -> [a, b, c, d, e, f] over the window's own coordinates. A node that was raised by being looked at comes down on the way. */
+  const travel = (node, map, seen) => {
+    if (!node) return;
+    const box = node.getBoundingClientRect(), up = new DOMMatrix(getComputedStyle(node).transform).f, x = box.left, y = box.top - up;
+    play(node, p => {
+      const [a, b, c, d, e, f] = map(p);
+      return {transform: `matrix(${[a, b, c, d, a * x + c * y + e - x, b * x + d * y + f - y + up * (1 - p)].map(v => v.toFixed(5))})`, ...(seen && {opacity: seen(p)})};
+    });
+  };
+
+  const steps = {
+    // The planet's edge is a circle in the picture (its top .34 across, its radius 1.02 of the world's width) and in STARGATE's
+    // opening. The camera rolls along it to where the trail leaves it, so that one circle comes to lie on the other all the way.
+    // A tall window shows no edge: there the camera rises and the edge comes up under the trail.
+    s() {
+      const world = part('.stage').getBoundingClientRect(), trail = subject('s').getBoundingClientRect(), orbit = part('.orbit'), limb = orbit.lastElementChild;
+      const wide = innerWidth, end = [wide / 2, orbit.clientHeight / 2 + 144], radius = parseFloat(getComputedStyle(orbit).getPropertyValue('--r')) / 100 * wide;
+      const tall = world.width < world.height, skyline = world.top + world.height * getComputedStyle(home).getPropertyValue('--from');
+      const foot = tall ? [trail.left + .2375 * trail.width, trail.top + .987 * trail.height] : [trail.left + .2396 * trail.width, trail.top + .9484 * trail.height];
+      const lean = (tall ? 21.8 : 32.1) * Math.PI / 180;
+      let start = [wide / 2, skyline], turn = 0, grow = 1.5;
+      if (!tall) {
+        const middle = [world.left + .34 * world.width, skyline + 1.02 * world.width], was = 1.02 * world.width;
+        turn = Math.asin((middle[0] - foot[0]) / was);
+        start = [middle[0] - was * Math.sin(turn), middle[1] - was * Math.cos(turn)];
+        grow = radius / was;
+      }
+      const at = (p, depth, angle, size, from) => {
+        const c = Math.cos(angle) * size, s = Math.sin(angle) * size;
+        return [c, s, -s, c, start[0] + depth * (end[0] - start[0]) * p - c * from[0] + s * from[1], start[1] + depth * (end[1] - start[1]) * p - s * from[0] - c * from[1]];
+      };
+      const camera = depth => p => at(p, depth, turn * p, grow ** (depth * p), start);
+      travel(part('.stage'), camera(1));
+      travel(subject('t'), camera(1.5));
+      for (const node of [subject('m'), part('.end'), subject('e')]) travel(node, camera(1.8));
+      travel(limb, p => at(p, 1, turn * (p - 1), grow ** (p - 1), end), tall ? ramp(.28, .66) : ramp(.06, .46));
+      fade(orbit.firstElementChild, ramp(.40, .88));
+      // The trail stands up and draws together into the light that goes up first over there.
+      travel(subject('s'), p => {
+        const c = Math.cos(-lean * p), s = Math.sin(-lean * p), x = .2 ** p, y = 1.6 ** p;
+        return [x * c, y * s, -x * s, y * c, between(foot[0], end[0], p) - x * (c * foot[0] - s * foot[1]), between(foot[1], end[1], p) - y * (s * foot[0] + c * foot[1])];
+      }, p => 1 - ramp(.78, 1)(p));
+      return (link => new URL('/auth/login?next=%23from-home', link.href));
+    },
+    // Straight up to the two middle doors until they fill the window. The house comes with them; what is further away grows less.
+    m() {
+      const end = part('.end'), knot = part('.knot'), door = end.getBoundingClientRect(), up = new DOMMatrix(getComputedStyle(end).transform).f, tied = knot.getBoundingClientRect();
+      const house = subject('m');
+      home.classList.add('inside');
+      const [left, right] = end.querySelectorAll('.leaf'), a = left.getBoundingClientRect(), b = right.getBoundingClientRect(), full = knot.getBoundingClientRect();
+      const small = [door.width / (b.right - a.left), door.height / a.height];
+      const hold = [(door.left - a.left * small[0]) / (1 - small[0]), (door.top - up - a.top * small[1]) / (1 - small[1])];
+      const zoom = (x, y) => [x, 0, 0, y, hold[0] * (1 - x), hold[1] * (1 - y)];
+      const near = depth => p => zoom(small[0] ** (-p * depth), small[1] ** (-p * depth));
+      travel(part('.stage'), near(.34));
+      travel(subject('s'), near(.34));
+      travel(subject('t'), near(.5), p => 1 - ramp(.2, .5)(p));
+      travel(subject('e'), near(.85), p => 1 - ramp(.2, .5)(p));
+      travel(house, near(1));
+      const doors = p => { const [x, , , y, e, f] = zoom(small[0] ** (1 - p), small[1] ** (1 - p)); return [x, y, e, f + up * (1 - p)]; }, matrix = (x, y, e, f) => `matrix(${[x, 0, 0, y, e, f].map(v => v.toFixed(5))})`;
+      play(end, p => ({transform: matrix(...doors(p))}));
+      play(knot, p => ({transform: `scale(${(tied.width / full.width / small[0]) ** (1 - p)},${(tied.height / full.height / small[1]) ** (1 - p)})`}));
+      for (const leaf of [left, right]) fade(leaf, ramp(.10, .52));
+      // The dark round the edges belongs to the window, not to the doors: it stays where it is while they grow.
+      play(part('.edge'), p => { const [x, y, e, f] = doors(p); return {opacity: ramp(.3, .92)(p), transform: matrix(1 / x, 1 / y, -e / x, -f / y)}; });
+      return link => { const to = new URL(link.href); to.searchParams.set('from', 'home'); return to; };
+    },
+  };
+
+  const go = () => { if (walk && !walk.sent) { walk.sent = true; clearTimeout(walk.timer); location.assign(walk.to); } };
+  const back = () => {
+    clearTimeout(walk?.timer);
+    walk?.moves.forEach(move => move.cancel());
+    walk = null;
+    home.classList.remove('going', 'inside');
+    look(focused());
+  };
+  const known = new Set();
+  const greet = link => {   // the line to the other site is opened as soon as someone reaches for it
+    if (!link || !steps[link.dataset.land] || link.dataset.state || known.has(link.origin) || link.origin === location.origin) return;
+    known.add(link.origin);
+    document.head.append(Object.assign(document.createElement('link'), {rel: 'preconnect', href: link.origin}));
+  };
+  for (const type of ['pointerover', 'pointerdown', 'focusin']) lands.addEventListener(type, event => greet(land(event.target)), {passive: true});
 
   // The whole window is a way in, so the press that puts the open account panel away must not also go somewhere.
-  let leaving, dismissing = false;
+  let dismissing = false;
   addEventListener('pointerdown', () => { dismissing = !!document.querySelector('details[data-menu][open]'); }, true);
+  addEventListener('click', event => { if (walk) { event.preventDefault(); event.stopPropagation(); go(); } }, true);
+  addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !walk) return;
+    // While the camera moves Esc goes there at once; after that it is the browser's own 「stop」, and the page comes back.
+    if (walk.moves.some(move => move.playState === 'running')) { event.preventDefault(); event.stopPropagation(); go(); } else back();
+  }, true);
   lands.addEventListener('click', event => {
     const link = land(event.target);
     if (dismissing && event.detail) { dismissing = false; return event.preventDefault(); }
-    if (!link || link.dataset.state || event.defaultPrevented || still.matches || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!link || !steps[link.dataset.land] || link.dataset.state || event.defaultPrevented || still.matches || !sky.classList.contains('ready')
+      || !home.animate || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (leaving) return;
     look(link);
+    walk = {moves: []};
     home.classList.add('going');
-    leaving = setTimeout(() => location.assign(link.href), sky.classList.contains('ready') ? WALK : 0);
+    walk.to = steps[link.dataset.land]()(link).href;
+    fade(part('.fine'), p => 1 - ramp(.4, .9)(p));
+    for (const node of document.querySelectorAll('.bar,.hello,.lands,.also')) walk.moves.push(node.animate({opacity: [1, 0]}, {duration: 120, easing: 'ease-out', fill: 'both'}));
+    walk.timer = setTimeout(go, LEAVE);
   });
   // Back through the browser's own memory: the page is as it was left, so put it back as it was before the walk.
-  addEventListener('pageshow', event => {
-    if (!event.persisted) return;
-    clearTimeout(leaving);
-    leaving = 0;
-    home.classList.remove('going');
-    look(focused());
-  });
+  addEventListener('pageshow', event => { if (event.persisted && walk) back(); });
 
   const dialog = document.getElementById('realname');
   if (!dialog) return;

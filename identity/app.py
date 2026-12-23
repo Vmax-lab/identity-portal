@@ -42,7 +42,7 @@ PUBLIC_ASSETS = frozenset({
 })
 MEMBER_ASSETS = frozenset({
     *(f'/dawn/{name}.{kind}' for key in LANDS.values() for name in (key, f'{key}-tall') for kind in ('avif', 'webp')),
-    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 't-near', 't-near-tall') for kind in ('avif', 'webp')),
+    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 't-near', 't-near-tall', 'west') for kind in ('avif', 'webp')),
     *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{mix}' for mix in MIXES))),
     *(f'/strips/{name}.webp' for name in (*MIXES, 'tail', 'boat', 'lamp')),
     '/home.css', '/doors.css', '/inner.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
