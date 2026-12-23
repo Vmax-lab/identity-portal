@@ -2,11 +2,10 @@
    back and brings the light: the sign-in page stands further back in the same place, and the home page is all of it. */
 .gate{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:max(100svh,320px);display:flex;flex-direction:column}
 .gate>.before{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity 1s var(--ease);
-  background:linear-gradient(180deg,rgb(var(--dark) / .54),rgb(var(--dark) / .38) 54%,rgb(var(--dark) / .74))}
+  background:linear-gradient(180deg,rgb(var(--dark) / 0) calc(var(--hz) * 100%),rgb(var(--dark) / .30) calc(var(--hz) * 100% + 8%),rgb(var(--dark) / .5))}
 .gate:has(#enter:is(:hover,:focus-visible))>.before{opacity:.55}
-.gate .ember{opacity:1}
-.gate.open>.before,.gate.open .ember{opacity:0!important}
-.gate .stage{transform-origin:63% 56%;transform:scale(1.62)}
+.gate.open>.before{opacity:0!important}
+.gate .stage{transform-origin:63% 60%;transform:scale(1.62)}
 .gate .stage,.js .gate .ready .stage{transition:opacity .9s ease-out,transform 1.5s var(--walk)}
 .gate.open .stage{transform:scale(1.12)}
 .gate-text{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:0 var(--g) clamp(28px,5vh,60px)}
@@ -24,8 +23,9 @@
 .folding>.fold{overflow:hidden}
 .gate-more p,.gate-hint{font-size:15px;line-height:1.6;color:var(--ink-2)}
 @media (max-aspect-ratio:1/1){
-  .gate .stage{transform-origin:72% 50%;transform:scale(1.34)}
-  .gate>.before{background:linear-gradient(180deg,rgb(var(--dark) / .50),rgb(var(--dark) / .34) 50%,rgb(var(--dark) / .80) 70%,rgb(var(--dark) / .88))}
+  .gate{--hz:.6}
+  .gate .stage{transform-origin:64% 73.5%;transform:scale(1.34)}
+  .gate.open .stage{transform:scale(1.22)}
   .gate-text{padding-bottom:max(20px,env(safe-area-inset-bottom))}
   .gate h1{margin-bottom:18px;font-size:clamp(30px,8.2vw,52px)}
   .gate-btn{width:100%;max-width:420px}

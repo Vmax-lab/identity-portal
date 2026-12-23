@@ -1,7 +1,7 @@
-{% from 'dawn.html' import mark, picture %}<!doctype html>
+{% from 'dawn.html' import mark, sky %}<!doctype html>
 <html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#06070C"><title>登录 · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/gate.css"><script src="/dawn.js" defer blocking="render"></script></head>
 <body><div class="gate" id="gate">
-{{ picture('smt', gate_layers) }}<i class="before" aria-hidden="true"></i>
+{{ sky() }}<i class="before" aria-hidden="true"></i>
 <header class="bar">{{ mark() }}</header>
 <main class="gate-text" id="main">
 {% if reason %}<p class="gate-reason" role="status">{{ reason }}</p>

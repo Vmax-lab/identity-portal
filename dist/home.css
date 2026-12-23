@@ -1,14 +1,15 @@
-/* Home: one morning in equal parts, and each part is a way in. The words stand where the picture is darkest.
-   data-at on .home names the landscape being looked at (s STARGATE, m Mission, t Tail); app.js sets it. */
-.home{position:relative;isolation:isolate;min-height:100vh;min-height:max(100svh,300px);display:flex;flex-direction:column;overflow:hidden;--b:clamp(52px,8.4vh,96px)}
+/* Home: one morning, and everything standing in it is a way in, with its name below it.
+   The world is one picture; every platform is a layer of its own, sized in --u (one pixel of the drawing's 1440 x 900 window) and
+   placed from the skyline, so any mix of them can stand in it. data-count is how many there are, data-mix which ones. */
+.home{position:relative;isolation:isolate;min-height:300px;height:var(--H);display:flex;flex-direction:column;overflow:hidden;--b:clamp(52px,8.4vh,96px);--n:4;--unit:min(calc(var(--W) / 1440),calc(var(--H) / 818))}
 .home>main{flex:1;display:flex;flex-direction:column}
 .hello{position:relative;z-index:2;padding:clamp(4px,1.6vh,18px) var(--g) 0;pointer-events:none}
 .hello h1{margin:0;font-size:clamp(23px,1.95vw,34px);line-height:1.35;font-weight:400;overflow-wrap:anywhere}
 .hello h1 span{display:inline-block;max-width:100%}
 .note{margin:10px 0 0;max-width:15em;text-wrap:balance;font-size:15px;color:var(--ink);text-shadow:0 0 3px rgb(var(--dark) / .9),0 0 10px rgb(var(--dark) / .9)}
 
-.lands{position:absolute;z-index:1;inset:0;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));grid-template-rows:1fr auto auto;outline-offset:-6px}
-[data-count="2"]{--n:2}[data-count="1"],[data-count="0"]{--n:1}
+[data-count="3"]{--n:3}[data-count="2"]{--n:2}[data-count="1"],[data-count="0"]{--n:1}
+.lands{position:absolute;z-index:1;inset:0;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:1fr auto auto;outline-offset:-6px}
 .lands>*{grid-row:1/-1;display:grid;grid-template-rows:1fr auto auto;grid-template-rows:subgrid;padding:0 24px var(--b) var(--g);margin:0;-webkit-tap-highlight-color:transparent}
 .lands b{grid-row:2;align-self:end;font-size:clamp(31px,3.35vw,64px);line-height:1.12;font-weight:500;letter-spacing:-.018em;overflow-wrap:anywhere}
 .lands span{grid-row:3;margin-top:10px;font-size:clamp(16px,1.15vw,20px);line-height:1.5;color:var(--ink-2)}
@@ -25,109 +26,88 @@
 .also a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .home[data-more]{--b:clamp(76px,10.6vh,112px)}
 
-/* Looking at one landscape: its own light comes up, the others fall back into the dark, and it steps a little closer.
-   The dark is an eased ellipse around it, so there is no edge to be seen anywhere. */
-.dawn-sky :is(.veil,.light,.shut){position:absolute;inset:0;opacity:0;transition:opacity .7s var(--ease)}
-[data-count="3"] .veil[data-place="1"]{background:radial-gradient(62% 120% at 6% 48%,rgb(var(--dark) / 0.000) 36%,rgb(var(--dark) / 0.019) 44%,rgb(var(--dark) / 0.087) 53%,rgb(var(--dark) / 0.223) 63%,rgb(var(--dark) / 0.384) 73%,rgb(var(--dark) / 0.521) 83%,rgb(var(--dark) / 0.595) 92%,rgb(var(--dark) / 0.620) 100%)}
-[data-count="3"] .veil[data-place="2"]{background:radial-gradient(50% 104% at 48.5% 60%,rgb(var(--dark) / 0.000) 34%,rgb(var(--dark) / 0.019) 42%,rgb(var(--dark) / 0.087) 51%,rgb(var(--dark) / 0.223) 62%,rgb(var(--dark) / 0.384) 72%,rgb(var(--dark) / 0.521) 83%,rgb(var(--dark) / 0.595) 92%,rgb(var(--dark) / 0.620) 100%)}
-[data-count="3"] .veil[data-place="3"]{background:radial-gradient(58% 124% at 92% 58%,rgb(var(--dark) / 0.000) 36%,rgb(var(--dark) / 0.019) 44%,rgb(var(--dark) / 0.087) 53%,rgb(var(--dark) / 0.223) 63%,rgb(var(--dark) / 0.384) 73%,rgb(var(--dark) / 0.521) 83%,rgb(var(--dark) / 0.595) 92%,rgb(var(--dark) / 0.620) 100%)}
-[data-count="2"] .veil[data-place="1"]{background:radial-gradient(84% 140% at 8% 54%,rgb(var(--dark) / 0.000) 40%,rgb(var(--dark) / 0.019) 47%,rgb(var(--dark) / 0.087) 56%,rgb(var(--dark) / 0.223) 65%,rgb(var(--dark) / 0.384) 75%,rgb(var(--dark) / 0.521) 84%,rgb(var(--dark) / 0.595) 93%,rgb(var(--dark) / 0.620) 100%)}
-[data-count="2"] .veil[data-place="2"]{background:radial-gradient(84% 140% at 92% 56%,rgb(var(--dark) / 0.000) 40%,rgb(var(--dark) / 0.019) 47%,rgb(var(--dark) / 0.087) 56%,rgb(var(--dark) / 0.223) 65%,rgb(var(--dark) / 0.384) 75%,rgb(var(--dark) / 0.521) 84%,rgb(var(--dark) / 0.595) 93%,rgb(var(--dark) / 0.620) 100%)}
-.light[data-land=s]{background:radial-gradient(30% 38% at var(--sx) 38%,rgb(120 164 255 / .22),rgb(120 164 255 / .09) 50%,rgb(120 164 255 / 0))}
-.light[data-land=m]{background:radial-gradient(25% 11% at var(--mx) 66%,rgb(255 182 138 / .30),rgb(255 182 138 / .12) 52%,rgb(255 182 138 / 0))}
-.light[data-land=t]{background:radial-gradient(30% 20% at var(--tx) 57%,rgb(255 190 134 / .34),rgb(255 190 134 / .13) 50%,rgb(255 190 134 / 0))}
-.home{--sx:15%;--mx:50%;--tx:76%}
-[data-count="2"]{--sx:22%;--mx:74%;--tx:72%}[data-count="2"]:has([data-scene=mt]){--mx:28%}[data-count="1"]{--sx:60%;--mx:62%;--tx:66%}
-.home:not([data-count="1"])[data-at=s] .ember,[data-at=s] .veil[data-land=s],[data-at=m] .veil[data-land=m],[data-at=t] .veil[data-land=t],
-[data-at=s] .light[data-land=s],[data-at=m] .light[data-land=m],[data-at=t] .light[data-land=t]{opacity:1}
-/* Not open yet: its part of the morning has not begun. */
-.dawn-sky>.shut{opacity:1}
-[data-count="3"] .shut[data-place="1"]{background:radial-gradient(46% 120% at 8% 46%,rgb(var(--dark) / 0.780) 0%,rgb(var(--dark) / 0.757) 12%,rgb(var(--dark) / 0.671) 26%,rgb(var(--dark) / 0.499) 42%,rgb(var(--dark) / 0.296) 58%,rgb(var(--dark) / 0.125) 74%,rgb(var(--dark) / 0.031) 88%,rgb(var(--dark) / 0.000) 100%)}
-[data-count="3"] .shut[data-place="2"]{background:radial-gradient(34% 74% at 49% 62%,rgb(var(--dark) / 0.780) 0%,rgb(var(--dark) / 0.757) 12%,rgb(var(--dark) / 0.671) 26%,rgb(var(--dark) / 0.499) 42%,rgb(var(--dark) / 0.296) 58%,rgb(var(--dark) / 0.125) 74%,rgb(var(--dark) / 0.031) 88%,rgb(var(--dark) / 0.000) 100%)}
-[data-count="3"] .shut[data-place="3"]{background:radial-gradient(44% 120% at 94% 56%,rgb(var(--dark) / 0.780) 0%,rgb(var(--dark) / 0.757) 12%,rgb(var(--dark) / 0.671) 26%,rgb(var(--dark) / 0.499) 42%,rgb(var(--dark) / 0.296) 58%,rgb(var(--dark) / 0.125) 74%,rgb(var(--dark) / 0.031) 88%,rgb(var(--dark) / 0.000) 100%)}
-[data-count="2"] .shut[data-place="1"]{background:radial-gradient(70% 130% at 10% 52%,rgb(var(--dark) / 0.780) 0%,rgb(var(--dark) / 0.757) 12%,rgb(var(--dark) / 0.671) 26%,rgb(var(--dark) / 0.499) 42%,rgb(var(--dark) / 0.296) 58%,rgb(var(--dark) / 0.125) 74%,rgb(var(--dark) / 0.031) 88%,rgb(var(--dark) / 0.000) 100%)}
-[data-count="2"] .shut[data-place="2"]{background:radial-gradient(70% 130% at 90% 56%,rgb(var(--dark) / 0.780) 0%,rgb(var(--dark) / 0.757) 12%,rgb(var(--dark) / 0.671) 26%,rgb(var(--dark) / 0.499) 42%,rgb(var(--dark) / 0.296) 58%,rgb(var(--dark) / 0.125) 74%,rgb(var(--dark) / 0.031) 88%,rgb(var(--dark) / 0.000) 100%)}
-[data-count="1"] .shut{background:rgb(var(--dark) / .6)}
-[data-at] .lands a{--dim:.72}
-.bar .search-pill,.bar .search-pill span{color:var(--ink)}
-[data-at=s] .lands [data-land=s],[data-at=m] .lands [data-land=m],[data-at=t] .lands [data-land=t]{--dim:1;--up:-7px}
+/* Where everything stands: --x its left edge, --y its top from the skyline, --w --h its size, in units; --z how large it is
+   drawn, larger when there are fewer. The first letter of every name and the left edge of what it names share a line. */
+:is(.subject,.end){--u:calc(var(--unit) * var(--z,1));--c:0;position:absolute;left:var(--x);top:calc(var(--H) * var(--hz) + var(--y) * var(--u));width:calc(var(--w) * var(--u));height:calc(var(--h) * var(--u))}
+[data-place="2"]{--c:1}[data-place="3"]{--c:2}[data-place="4"]{--c:3}
+.subject{--at:calc(var(--W) / var(--n) * var(--c) + var(--g))}
+/* STARGATE: the trail starts on the planet's edge, a part --foot of the world's width from its left, --sag of it below the skyline. */
+.subject[data-land=s]{--w:480;--h:504;--foot:.066;--sag:.0375;--x:calc(var(--sw) * var(--foot) - 115 * var(--u));top:calc(var(--H) * var(--hz) + var(--sw) * var(--sag) - 478 * var(--u))}
+[data-land=m]{--at:calc(var(--W) / var(--n) * var(--c) + var(--g))}
+.subject[data-land=m]{--w:396;--h:222;--y:-96;--x:calc(var(--at) - 32 * var(--u))}
+.subject[data-land=t]{--w:332;--h:556;--y:-444;--x:calc(var(--at) - 12 * var(--u))}
+.subject[data-land=e]{--w:420;--h:222;--y:-92;--x:min(calc(var(--at) - 124 * var(--u)),calc(var(--W) - 420 * var(--u)))}
+/* The two middle doors of the house: here the knot hangs, and here the walk into Mission ends. */
+.end[data-land=m]{--w:103;--h:68;--y:1.1;--x:calc(var(--at) + 113 * var(--u))}
+.end .doors{--k:calc(var(--u) * .3757);position:absolute;overflow:visible;background:none}
+.end :is(.leaf,.edge){opacity:0}
+.end .doors .knot{--w:calc(138 * var(--k));transform:scaleX(.934)}
+:is(.subject,.end)[data-shut]{filter:brightness(.36) saturate(.5)}
+[data-count="3"]{--z:1.24}[data-count="2"]{--z:1.5}
+[data-count="3"] [data-land=s]{--z:1.1}[data-count="3"] [data-land=t]{--z:1.07;--y:-422}[data-count="2"] [data-land=t]{--z:1.14}
+/* Only one of them: the camera stands close to it, the light beside it, and it has its own finer drawing (-near). */
+[data-mix=m]{--near:1.72;--across:1;--hz:.615;--z:2.36}
+[data-mix=m] :is(.subject,.end){--at:calc(var(--W) * .985 - 352 * var(--u))}
+[data-mix=e]{--near:1.72;--across:1;--hz:.60;--z:2.6}
+[data-mix=e] .subject{--x:calc(var(--W) - 416 * var(--u))}
+[data-mix=t]{--near:1.3;--close:1.28;--across:.55;--hz:.76}
+[data-mix=t] .subject{--w:1060;--h:800;--y:-650;--x:calc(var(--W) * .5 - 390 * var(--u))}
+/* STARGATE alone: nearer to the planet, its edge right across the window. */
+[data-mix=s]{--near:1.55;--close:1.3;--hz:.655;--z:1.3}
+[data-mix=s] .subject{--foot:.2;--sag:.00965}
+
+/* Looking at one of them: it comes a little closer and the other names step back. */
+:is(.subject,.end){transition:transform .7s var(--ease)}
+[data-at] .lands a{--dim:.66}
+[data-at=s] .lands [data-land=s],[data-at=m] .lands [data-land=m],[data-at=t] .lands [data-land=t],[data-at=e] .lands [data-land=e]{--dim:1;--up:-7px}
+[data-at=s] :is(.subject,.end)[data-land=s],[data-at=m] :is(.subject,.end)[data-land=m],[data-at=t] :is(.subject,.end)[data-land=t],[data-at=e] :is(.subject,.end)[data-land=e]{transform:translateY(-7px)}
 .lands a :is(b,span){opacity:var(--dim,1);transform:translateY(var(--up,0))}
 .lands a span{transition-delay:.03s}
-
-.arrived .stage .layer{transition:opacity .3s,transform .9s var(--ease)}
-[data-at=s] .ready .plume{transform:translate(2px,-8px) scale(1.035)}
-[data-at=m] .ready .far{transform:translateY(-3px) scale(1.014)}
-[data-at=m] .ready .near{transform:translateY(-4px) scale(1.04)}
-[data-at=t] .ready .sea{transform:scale(1.035)}
-.plume{transform-origin:var(--s)}.far,.near{transform-origin:var(--m)}.sea{transform-origin:var(--t)}
-[data-at] :is(.stage,.layer){will-change:transform}
-/* Where a walk goes (--ox --oy, --k times as near) and what the other landscapes do meanwhile: they step out of the picture on
-   their own side, near things further than far ones. f far and n near mountains, w water, p plume; x, y, and s for closer. */
-[data-at=s] .dawn-sky{--ox:0%;--oy:26%;--k:1.85;--fx:34%;--nx:50%;--wx:20%}
-[data-at=s] :is([data-scene=sm],[data-scene=st]){--oy:24%;--k:1.7;--fx:40%;--nx:56%;--wx:26%}
-[data-at=s] [data-scene=s]{--ox:60%;--oy:24%;--k:1.5}
-[data-at=m] .dawn-sky{--ox:50%;--oy:56%;--k:1.5;--fy:-1%;--fs:1.07;--ny:5%;--ns:1.42;--px:-16%;--wx:16%}
-[data-at=m] [data-scene=sm]{--ox:76%;--px:-26%}[data-at=m] [data-scene=mt]{--ox:26%;--wx:28%}[data-at=m] [data-scene=m]{--ox:58%}
-[data-at=t] .dawn-sky{--ox:100%;--oy:68%;--k:2;--ws:1.12;--fx:-36%;--nx:-54%;--px:-24%}
-[data-at=t] [data-scene=mt]{--k:1.9}[data-at=t] [data-scene=t]{--ox:62%;--k:1.6;--fx:-14%}
-.far{--x:var(--fx);--y:var(--fy);--z:var(--fs)}.near{--x:var(--nx);--y:var(--ny);--z:var(--ns)}.sea{--x:var(--wx);--y:var(--wy);--z:var(--ws)}.plume{--x:var(--px);--y:var(--py)}
-
-/* Coming back from it: the same walk the other way round. */
-.js [data-back] .stage{transform:scale(1.22)}
-.js [data-back] .dawn-sky:not(.ready) .layer{transform:translate(calc(var(--x,0%) * .36),calc(var(--y,0%) * .36))}
-.js [data-back] .ready .stage{transform:none;transition:opacity .9s ease-out,transform 1.6s var(--ease)}
-.js [data-back] .ready .layer{transition:opacity 1.2s ease-out,transform 1.7s var(--ease)}
-
-/* Going in: it moves with the first frame and faster after that. That landscape grows until it is all there is; the dark that
-   lay over the rest, the rest itself and the words are left behind. */
-.home.going .stage{transform:scale(var(--k,1.5))!important;transition:transform .95s var(--walk)!important}
-.going .ready .stage .layer{transform:translate(var(--x,0%),var(--y,0%)) scale(var(--z,1));transition:transform .95s var(--walk)!important}
-.going .dawn-sky>.veil{opacity:0!important;transition:opacity .5s ease-in}
-.going :is(.bar,.hello,.also,.lands a :is(b,span)){opacity:0;transition:opacity .26s ease-out,transform .6s var(--walk)}
-.going .lands a :is(b,span){transform:translateY(22px)}
 
 /* The words are there with the first colour; they only settle. */
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}
 .hello h1,.note,.lands>*,.also{animation:settle .7s var(--ease) both}
-.lands>:nth-child(1){animation-delay:.05s}.lands>:nth-child(2){animation-delay:.11s}.lands>:nth-child(3){animation-delay:.17s}
-[data-back] :is(.hello h1,.lands>*){animation-delay:.12s}
+.lands>:nth-child(1){animation-delay:.05s}.lands>:nth-child(2){animation-delay:.11s}.lands>:nth-child(3){animation-delay:.17s}.lands>:nth-child(4){animation-delay:.23s}
+.js .end{opacity:0}.js .ready .end{opacity:1;transition:opacity 1s ease-out .3s,transform .7s var(--ease)}
 
-/* A tall window: the same morning, stacked. Sky on top, sea at the bottom, each part a full-width target. */
+/* A tall window: two rows, what flies above what stands. data-row is how many share the row, data-side who is on the right;
+   whoever has a row alone fills it. */
 @media (max-aspect-ratio:1/1){
-  .home{--b:clamp(18px,3vh,34px)}
-  .lands{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(var(--n,3),minmax(0,1fr))}
-  .home[data-more]{--b:clamp(14px,2.4vh,28px)}
-  .home[data-more] .lands{bottom:50px}
-  .also{bottom:4px}
-  .lands>*{grid-row:auto;display:flex;flex-direction:column;justify-content:flex-end}
-  .lands b{align-self:flex-start;font-size:clamp(26px,7.8vw,52px)}
-  .lands span{margin-top:4px;font-size:clamp(15px,3.9vw,20px)}
+  .home{--unit:min(calc(var(--W) / 390),calc(var(--H) / 844));--z:1;--b:20px}
+  .lands{grid-template-columns:1fr 1fr;grid-template-rows:calc(var(--H) * var(--hz) - 121 * var(--unit)) minmax(0,1fr)}
+  .lands>*{display:flex;flex-direction:column;justify-content:flex-end;grid-row:1;padding:0 6px calc(7 * var(--unit)) var(--g)}
+  .lands :is([data-land=m],[data-land=e]){grid-row:2;justify-content:flex-start;padding-bottom:0;padding-top:calc((121 + var(--drop,72)) * var(--unit))}
+  .lands [data-side="1"]{grid-column:2;padding-left:17px}
+  .lands [data-row="1"]{grid-column:1/-1}
+  .lands b{align-self:flex-start;font-size:clamp(24px,min(6.9vw,5vh),46px)}
+  .lands span{margin-top:3px;font-size:clamp(15px,min(3.9vw,2.6vh),20px)}
   .hello h1{font-size:clamp(19px,5vw,30px)}
   .hello{padding-top:0}
   .note{margin-top:4px;font-size:14px}
-  [data-at] .lands a{--dim:.84}
-  .light[data-land=s]{background:radial-gradient(80% 26% at 60% 20%,rgb(140 176 255 / .20),rgb(120 164 255 / 0))}
-  .light[data-land=m]{background:radial-gradient(90% 13% at 60% 57%,rgb(255 178 132 / .28),rgb(255 178 132 / 0))}
-  .light[data-land=t]{background:radial-gradient(90% 20% at 66% 74%,rgb(255 190 134 / .20),rgb(255 190 134 / 0))}
-  [data-count="3"] .veil[data-place="1"]{background:linear-gradient(180deg,rgb(var(--dark) / 0.000) 20%,rgb(var(--dark) / 0.019) 24%,rgb(var(--dark) / 0.087) 28%,rgb(var(--dark) / 0.223) 33%,rgb(var(--dark) / 0.384) 37%,rgb(var(--dark) / 0.521) 42%,rgb(var(--dark) / 0.595) 46%,rgb(var(--dark) / 0.620) 50%)}
-  [data-count="3"] .veil[data-place="2"]{background:linear-gradient(0deg,rgb(var(--dark) / 0.000) 60%,rgb(var(--dark) / 0.019) 63%,rgb(var(--dark) / 0.087) 67%,rgb(var(--dark) / 0.223) 72%,rgb(var(--dark) / 0.384) 76%,rgb(var(--dark) / 0.521) 81%,rgb(var(--dark) / 0.595) 85%,rgb(var(--dark) / 0.620) 88%),linear-gradient(180deg,rgb(var(--dark) / 0.000) 60%,rgb(var(--dark) / 0.019) 63%,rgb(var(--dark) / 0.087) 66%,rgb(var(--dark) / 0.223) 70%,rgb(var(--dark) / 0.384) 74%,rgb(var(--dark) / 0.521) 78%,rgb(var(--dark) / 0.595) 81%,rgb(var(--dark) / 0.620) 84%)}
-  [data-count="3"] .veil[data-place="3"]{background:linear-gradient(0deg,rgb(var(--dark) / 0.000) 30%,rgb(var(--dark) / 0.019) 33%,rgb(var(--dark) / 0.087) 37%,rgb(var(--dark) / 0.223) 41%,rgb(var(--dark) / 0.384) 45%,rgb(var(--dark) / 0.521) 49%,rgb(var(--dark) / 0.595) 53%,rgb(var(--dark) / 0.620) 56%)}
-  [data-count="2"] .veil[data-place="1"]{background:linear-gradient(180deg,rgb(var(--dark) / 0.000) 34%,rgb(var(--dark) / 0.019) 38%,rgb(var(--dark) / 0.087) 43%,rgb(var(--dark) / 0.223) 48%,rgb(var(--dark) / 0.384) 54%,rgb(var(--dark) / 0.521) 59%,rgb(var(--dark) / 0.595) 64%,rgb(var(--dark) / 0.620) 68%)}
-  [data-count="2"] .veil[data-place="2"]{background:linear-gradient(0deg,rgb(var(--dark) / 0.000) 46%,rgb(var(--dark) / 0.019) 49%,rgb(var(--dark) / 0.087) 53%,rgb(var(--dark) / 0.223) 58%,rgb(var(--dark) / 0.384) 62%,rgb(var(--dark) / 0.521) 67%,rgb(var(--dark) / 0.595) 71%,rgb(var(--dark) / 0.620) 74%)}
-  [data-count="3"] .shut[data-place="1"]{background:radial-gradient(160% 34% at 50% 14%,rgb(var(--dark) / 0.800) 0%,rgb(var(--dark) / 0.776) 12%,rgb(var(--dark) / 0.688) 26%,rgb(var(--dark) / 0.512) 42%,rgb(var(--dark) / 0.304) 58%,rgb(var(--dark) / 0.128) 74%,rgb(var(--dark) / 0.032) 88%,rgb(var(--dark) / 0.000) 100%)}
-  [data-count="3"] .shut[data-place="2"]{background:radial-gradient(160% 26% at 50% 52%,rgb(var(--dark) / 0.800) 0%,rgb(var(--dark) / 0.776) 12%,rgb(var(--dark) / 0.688) 26%,rgb(var(--dark) / 0.512) 42%,rgb(var(--dark) / 0.304) 58%,rgb(var(--dark) / 0.128) 74%,rgb(var(--dark) / 0.032) 88%,rgb(var(--dark) / 0.000) 100%)}
-  [data-count="3"] .shut[data-place="3"]{background:radial-gradient(160% 34% at 50% 88%,rgb(var(--dark) / 0.800) 0%,rgb(var(--dark) / 0.776) 12%,rgb(var(--dark) / 0.688) 26%,rgb(var(--dark) / 0.512) 42%,rgb(var(--dark) / 0.304) 58%,rgb(var(--dark) / 0.128) 74%,rgb(var(--dark) / 0.032) 88%,rgb(var(--dark) / 0.000) 100%)}
-  [data-count="2"] .shut[data-place="1"]{background:radial-gradient(160% 50% at 50% 20%,rgb(var(--dark) / 0.800) 0%,rgb(var(--dark) / 0.776) 12%,rgb(var(--dark) / 0.688) 26%,rgb(var(--dark) / 0.512) 42%,rgb(var(--dark) / 0.304) 58%,rgb(var(--dark) / 0.128) 74%,rgb(var(--dark) / 0.032) 88%,rgb(var(--dark) / 0.000) 100%)}
-  [data-count="2"] .shut[data-place="2"]{background:radial-gradient(160% 50% at 50% 82%,rgb(var(--dark) / 0.800) 0%,rgb(var(--dark) / 0.776) 12%,rgb(var(--dark) / 0.688) 26%,rgb(var(--dark) / 0.512) 42%,rgb(var(--dark) / 0.304) 58%,rgb(var(--dark) / 0.128) 74%,rgb(var(--dark) / 0.032) 88%,rgb(var(--dark) / 0.000) 100%)}
-  /* Stacked, the way to the sky leads up and the way to the sea leads down: the mountains sink under the one and stay behind
-     above the other. */
-  [data-at=s] .dawn-sky{--ox:78%;--oy:7%;--k:1.75;--fx:0%;--nx:0%;--wx:0%;--fy:30%;--ny:46%}
-  [data-at=s] :is([data-scene=sm],[data-scene=st]){--ox:88%;--oy:10%;--k:1.65;--fx:0%;--nx:0%;--wx:0%;--fy:36%;--ny:52%}
-  [data-at=s] [data-scene=s]{--ox:38%;--oy:38%;--k:1.35}
-  [data-at=m] .dawn-sky{--ox:44%;--oy:56%;--px:0%;--py:-24%;--wx:0%;--wy:16%}
-  [data-at=m] [data-scene=sm]{--ox:44%;--oy:64%;--px:0%}[data-at=m] [data-scene=mt]{--ox:44%;--oy:36%;--wx:0%}[data-at=m] [data-scene=m]{--ox:44%;--oy:52%}
-  [data-at=t] .dawn-sky{--ox:58%;--oy:99%;--k:2.3;--ws:1;--fx:0%;--nx:0%;--px:0%}
-  [data-at=t] [data-scene=st]{--oy:94%;--k:1.8;--py:-30%}[data-at=t] [data-scene=mt]{--ox:58%;--oy:77%;--k:2.2}[data-at=t] [data-scene=t]{--ox:62%;--oy:52%;--k:1.5;--fx:-16%}
+  .also{bottom:4px}
+  :is(.subject,.end){--at:calc(var(--W) / 2 * var(--c) + var(--g) - 20 * var(--u))!important}
+  :is(.subject,.end)[data-side="0"]{--c:0}:is(.subject,.end)[data-side="1"]{--c:1}
+  .subject[data-land=s]{--z:1;--w:240;--h:390;--y:-570;--x:calc(var(--at) - 24 * var(--u));top:calc(var(--H) * var(--hz) + var(--y) * var(--u))}
+  .subject[data-land=m]{--w:204;--h:124;--y:-50;--x:var(--at)}
+  .subject[data-land=t]{--z:1;--w:194;--h:480;--y:-444;--x:min(calc(var(--at) + 1 * var(--u)),calc(var(--W) - 194 * var(--u)))}
+  .subject[data-land=e]{--w:212;--h:124;--y:-50;--x:min(calc(var(--at) - 17 * var(--u)),calc(var(--W) - 212 * var(--u)))}
+  .end[data-land=m]{--w:53.8;--h:35.5;--y:2.6;--x:calc(var(--at) + 71.3 * var(--u))}
+  .end .doors{--k:calc(var(--u) * .1961)}
+  :is(.subject,.end)[data-row="1"]:is([data-land=m],[data-land=e]){--z:1.74;--at:calc((var(--W) - 200 * var(--u)) / 2)!important;z-index:1}
+  .lands [data-row="1"]:is([data-land=m],[data-land=e]){--drop:122}
+  .home:not([data-mix=s]):has(.subject[data-row="1"]:is([data-land=m],[data-land=e])){--hz:.722;--close:1.06}
+  [data-mix=s]{--near:1;--close:1.26;--hz:.75;--z:1}
+  [data-mix=s] .subject{--w:456;--h:655;--foot:.06;--sag:.0392;--x:calc(var(--sw) * var(--foot) - 109 * var(--u));top:calc(var(--H) * var(--hz) + var(--sw) * var(--sag) - 621 * var(--u))}
+  [data-count="1"] .lands{grid-template-rows:1fr}
+  [data-count="1"] .lands>*{grid-row:1!important;justify-content:flex-end!important;padding-top:0!important;padding-bottom:calc(34 * var(--unit))!important}
+  .home:is([data-mix=m],[data-mix=e]){--hz:.625!important;--close:1.42!important;--across:.5}
+  [data-mix=m] :is(.subject,.end)[data-row="1"][data-land=m]{--z:1.1;--at:calc(var(--W) / 2 - 179 * var(--u))!important}
+  [data-mix=m] .subject{--w:396;--h:222;--y:-96;--x:calc(var(--at) - 32 * var(--u))}
+  [data-mix=m] .end{--w:103;--h:68;--y:1.1;--x:calc(var(--at) + 113 * var(--u))}
+  [data-mix=m] .end .doors{--k:calc(var(--u) * .3757)}
+  [data-mix=e] .subject[data-row="1"][data-land=e]{--z:1.16;--w:420;--h:222;--y:-92;--x:calc(var(--W) / 2 - 220 * var(--u))}
+  [data-mix=t]{--across:.5;--close:1.04}
+  [data-mix=t] .subject{--w:390;--h:640;--y:-540;--x:calc((var(--W) - 390 * var(--u)) / 2)}
 }
 @media (max-width:640px){.bar .search-pill{margin-right:0}}
 

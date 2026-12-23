@@ -26,24 +26,26 @@ from .client_login import client_api
 from .network import expire_member_network, install_network, member_network_summary
 
 
-# The home page's picture (art/dawn): one scene for every mix of platforms, s = STARGATE, m = Mission, t = Tail.
-SCENES = {'smt': ('sky', 'plume', 'sea', 'far', 'near'), 'sm': ('sky', 'plume', 'far', 'near'), 'mt': ('sky', 'sea', 'far', 'near'),
-          'st': ('sky', 'plume', 'sea'), 's': ('sky', 'plume'), 'm': ('sky', 'far', 'near'), 't': ('sky', 'sea', 'far')}
-# The account panel shows a window onto each of them: the file in dist/places that art/dawn/scene.py cut from the home page's picture.
+# The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
+# this person, s = STARGATE, m = Mission, t = Tail, e = Emby, left to right. s and t are in the sky, m and e on the ground.
+LANDS = {'amax': 's', 'mission': 'm', 'network': 't', 'media': 'e'}
+# Inner pages and the account panel still show strips and windows cut from the earlier picture; it has one for every mix of s, m and t.
+MIXES = ('smt', 'sm', 'mt', 'st', 's', 'm', 't')
 VIEWS = {'amax': 'orbit', 'mission': 'ridge', 'network': 'sea'}
-LANDS = {'amax': 's', 'mission': 'm', 'network': 't'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
 PUBLIC_ASSETS = frozenset({
     '/styles.css', '/account.css', '/favicon.svg', '/icon-180.png', '/gate.css', '/gate.js', '/dawn.css', '/dawn.js', '/dawn/grain.png',
-    *(f'/dawn/{scene}{shape}-{layer}.{kind}' for scene, layers in SCENES.items() for shape in ('', '-tall') for layer in layers for kind in ('avif', 'webp')),
+    *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')),
     '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
 })
 MEMBER_ASSETS = frozenset({
-    *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{scene}' for scene in SCENES))),
-    *(f'/strips/{name}.webp' for name in (*SCENES, 'tail', 'boat', 'lamp')),
-    '/home.css', '/inner.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
+    *(f'/dawn/{name}.{kind}' for key in LANDS.values() for name in (key, f'{key}-tall') for kind in ('avif', 'webp')),
+    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 't-near', 't-near-tall') for kind in ('avif', 'webp')),
+    *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{mix}' for mix in MIXES))),
+    *(f'/strips/{name}.webp' for name in (*MIXES, 'tail', 'boat', 'lamp')),
+    '/home.css', '/doors.css', '/inner.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 
@@ -213,7 +215,7 @@ def create_app(config=None, directory=None):
         target = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         target = '/' if target in ('/', '/index.html') else target
         login = '/auth/login' + ('?' + urlencode({'next': target}) if target != '/' else '')
-        return render_template('gate.html', gate_layers=SCENES['smt'], reason=GATE_REASONS.get(reason), login_href=login,
+        return render_template('gate.html', reason=GATE_REASONS.get(reason), login_href=login,
                                next_label=None if target == '/' else next_label(urlsplit(target).path))
 
     @app.before_request
@@ -229,7 +231,7 @@ def create_app(config=None, directory=None):
             if request.path in MEMBER_ASSETS:
                 g.asset = 'member'
                 if not store.has_session(session.get('sid')):
-                    return render_template('gate.html', gate_layers=SCENES['smt']), 401
+                    return render_template('gate.html'), 401
                 return
         if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.blueprint not in ('media_agent', 'client_login'):
             supplied = request.form.get('csrf') or request.headers.get('X-CSRF-Token', '')
@@ -478,7 +480,8 @@ def create_app(config=None, directory=None):
         return g.ways_in
 
     def scene_of(entries):
-        return ''.join(key for app_id, key in LANDS.items() if app_id in entries) or 'smt'
+        mix = ''.join(key for app_id, key in LANDS.items() if app_id in entries)
+        return mix.replace('e', '') or 'smt'
 
     def places(here, entries=None):
         """The windows in the account panel: this site and the platforms this person can see on the home page."""
@@ -491,13 +494,16 @@ def create_app(config=None, directory=None):
     @app.get('/index.html')
     def home():
         entries = ways_in()
-        lands = [{'key': key, 'app': entries[app_id], 'href': entries[app_id]['href'], 'shut': entries[app_id]['shut']}
+        lands = [{**entries[app_id], 'key': key, 'app': entries[app_id]}
                  for app_id, key in LANDS.items() if app_id in entries]
         # Coming back from a platform, its own landscape is the one that is lit.
         came = urlsplit(request.referrer or '')
         source = back_source(request.args.get('from')) or (
             'network' if came.netloc == request.host and came.path.startswith(('/network', '/manage/network')) else None)
-        scene = scene_of(entries)
+        # A phone stacks them, what is in the sky above what stands on the ground: with whom each one shares its row.
+        for land in lands:
+            row = [other['key'] for other in lands if (other['key'] in 'st') == (land['key'] in 'st')]
+            land['side'], land['row'] = row.index(land['key']), len(row)
         # Said once: a real name just saved here, and which site's own sign-out led here.
         note, left = session.pop('home_note', None), back_source(request.args.get('left'))
         notes = [note[0]] if isinstance(note, list) and len(note) == 2 and time.time() - note[1] < GATE_NOTE_SECONDS else []
@@ -505,7 +511,7 @@ def create_app(config=None, directory=None):
             notes.append(f'已退出 {site_name(left)} · 其他网站仍保持登录')
         hour = (time.gmtime().tm_hour + 8) % 24
         return render_template(
-            'home.html', scene=scene, layers=SCENES[scene], lands=lands, notes=notes, needs_name=not real_name(g.user),
+            'home.html', lands=lands, mix=''.join(land['key'] for land in lands), notes=notes, needs_name=not real_name(g.user),
             others=[item for app_id, item in entries.items() if app_id not in LANDS],
             lit=LANDS[source] if source in entries else None,
             greeting='早上好' if 5 <= hour < 11 else '中午好' if 11 <= hour < 13 else '下午好' if 13 <= hour < 18 else '晚上好')

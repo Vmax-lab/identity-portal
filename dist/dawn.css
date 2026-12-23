@@ -15,57 +15,25 @@
 .mark{display:flex;align-items:center;gap:12px;min-height:44px;margin-right:auto;font-size:19px;font-weight:600;letter-spacing:.035em}
 .mark svg{flex:none}
 
-/* The stage keeps the picture's own proportions and covers the window; every layer fills it exactly. Under it lies the same
-   morning in plain colour, its horizon (--hz) where the picture will have it. Browsers old enough to need the WebP copies
-   do not know container units either, so the window's own size stands in for them. */
-.dawn-sky{--W:100vw;--H:100vh;position:absolute;inset:0;z-index:0;overflow:hidden;container-type:size;pointer-events:none;background:#06090E;--hz:56%;--glow:#A3756A;--haze:#7C5F6B;--air:#3B3E58;--high:#131A2C}
-@supports (width:1cqw){.dawn-sky{--W:100cqw;--H:100cqh}}
-.dawn-sky::before,.stage{--h:max(calc(var(--W) * .625),var(--H));--w:calc(var(--h) * 1.6);position:absolute;top:calc((var(--H) - var(--h)) * var(--up,.62));left:calc((var(--W) - var(--w)) / 2);width:var(--w);height:var(--h)}
-.dawn-sky::before{content:'';background:linear-gradient(180deg,#07090F,var(--high) 26%,var(--air) calc(var(--hz) - 12%),var(--haze) calc(var(--hz) - 3%),var(--glow) var(--hz),#0C101B calc(var(--hz) + 3.5%),#07090F 80%)}
-[data-scene=t]{--hz:54%}[data-scene=s]{--hz:62%;--glow:#34508C;--haze:#16254A;--air:#070A12;--high:#05070B}
-.stage{transform-origin:var(--ox,50%) var(--oy,56%);--s:17% 40%;--m:50% 58%;--t:84% 56%}
-.ember{position:absolute;inset:0;opacity:0;transition:opacity .9s var(--ease);--sun:70%;background:radial-gradient(32% 26% at var(--sun) var(--hz),rgb(138 52 36 / .40),rgb(138 52 36 / .16) 48%,rgb(138 52 36 / 0))}
-[data-scene=sm] .ember{--sun:88%}
-.far+.ember{background:radial-gradient(17% 8% at var(--sun) var(--hz),rgb(176 66 34 / .22),rgb(176 66 34 / .09) 50%,rgb(176 66 34 / 0))}
-.layer,.layer img{position:absolute;inset:0;display:block;width:100%;height:100%}
+/* The world keeps the picture's own proportions and covers the window, its skyline always --hz down it: everything that stands
+   in the world is measured from there. Under it lies the same morning in plain colour until the picture is here. */
+.home,.gate{--W:100vw;--H:100vh;--ratio:1.6;--from:.6;--hz:.6}
+@supports (height:1svh){.home,.gate{--H:100svh}}
+.dawn-sky{--sh:max(calc(var(--W) / var(--ratio) * var(--near,1)),calc(var(--H) * var(--close,1)));--sw:calc(var(--sh) * var(--ratio));position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:#06090E}
+.dawn-sky::before,.stage{position:absolute;left:calc((var(--W) - var(--sw)) * var(--across,0));top:calc(var(--H) * var(--hz) - var(--sh) * var(--from));width:var(--sw);height:var(--sh)}
+.dawn-sky::before{content:'';--y:calc(var(--from) * 100%);background:linear-gradient(90deg,#06090E 4%,rgb(6 9 14/0) 40%),linear-gradient(180deg,#07090F,#131A2C 22%,#3B3E58 calc(var(--y) - 22%),#7C5F6B calc(var(--y) - 8%),#A3756A var(--y),#171419 calc(var(--y) + .4%),#07090F calc(var(--y) + 22%))}
+.layer,.layer img,.subject picture,.subject img{position:absolute;inset:0;display:block;width:100%;height:100%}
 .dawn-sky>i{position:absolute;inset:0}
 /* Film grain over everything: it breaks up the last faint steps a screen would show in a dark gradient. */
 .dawn-sky>.fine{background:url(/dawn/grain.png) 0 0/128px 128px}
 @media (min-resolution:1.5dppx){.dawn-sky>.fine{background-size:64px 64px}}
 
-/* Arrival: the picture comes up as one, never a layer seen through another; near things settle further than far ones, and
-   the plume lights last. */
-.js .stage{opacity:0}
-.js .layer{transition:transform 1.5s var(--ease)}
-.js .near{transform:translateY(26px)}
-.js .far{transform:translateY(12px)}
-.js .plume{opacity:0;transform:translateY(22px);transition:opacity 1.5s ease-out .3s,transform 1.9s var(--ease) .3s}
+/* Arrival: the world comes up as one, what stands in it just after. */
+.js .stage,.js .subject picture{opacity:0}
 .js .ready .stage{opacity:1;transition:opacity .9s ease-out}
-.js .ready .layer{opacity:1;transform:none}
+.js .subject picture{transform:translateY(10px)}
+.js .ready .subject picture{opacity:1;transform:none;transition:opacity 1s ease-out .12s,transform 1.4s var(--ease) .12s}
 
-@media (max-aspect-ratio:1/1){
-  .dawn-sky{--hz:53%}
-  .dawn-sky{--up:.5}
-  .dawn-sky::before,.stage{--h:max(calc(var(--W) * 2),var(--H));--w:calc(var(--h) / 2)}
-  .dawn-sky::before{background:linear-gradient(180deg,#07090F,var(--high) calc(var(--hz) - 36%),var(--air) calc(var(--hz) - 17%),var(--haze) calc(var(--hz) - 6%),var(--glow) var(--hz),#10131D calc(var(--hz) + 6%),#07090F 94%)}
-  [data-scene=sm]{--hz:66%}[data-scene=mt]{--hz:35%}[data-scene=st]{--hz:66%}[data-scene=s]{--hz:70%}[data-scene=m]{--hz:52%}[data-scene=t]{--hz:43%}
-  .ember{--sun:80%}
-  .far+.ember{display:none}
-  .sky+.ember{background:radial-gradient(70% 17% at var(--sun) var(--hz),rgb(120 40 30 / .34),rgb(138 52 36 / 0))}
-  .stage{--s:60% 22%;--m:42% 58%;--t:66% 76%}
-}
-/* A tablet held upright shows less of the tall picture's height, so there the plume is drawn a little smaller: its foot stays
-   on the horizon and its head stays in the window. */
-@media (min-aspect-ratio:11/20) and (max-aspect-ratio:1/1){
-  .dawn-sky{--up:.38}.dawn-sky[data-scene=s]{--up:.5}
-  .plume img{transform:scale(.8);transform-origin:44% 59%}
-  [data-scene=sm] .plume img{transform-origin:55% 66%}[data-scene=st] .plume img{transform-origin:56% 66%}[data-scene=s] .plume img{transform:scale(.9);transform-origin:22% 70%}
-}
-@media (min-aspect-ratio:4/5) and (max-aspect-ratio:1/1){.plume img{transform:scale(.66)}[data-scene=s] .plume img{transform:scale(.78)}}
-@media (max-height:480px) and (min-aspect-ratio:1/1){
-  .dawn-sky{--up:.36}
-  .dawn-sky[data-scene=s]{--up:.8}
-  .dawn-sky::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgb(var(--dark) / .82),rgb(var(--dark) / .66) 22%,rgb(var(--dark) / .3) 36%,rgb(var(--dark) / 0) 50%)}
-}
+@media (max-aspect-ratio:1/1){.home:not([data-mix=s]),.gate{--ratio:.4622;--from:.735;--hz:.735;--across:.5}.gate{--close:1.24}}
 @media (max-width:640px){.bar{min-height:64px;gap:6px}.mark{font-size:17px;gap:10px}.mark svg{width:27px;height:27px}}
-@media (prefers-reduced-motion:reduce){.js .layer,.js .ready :is(.stage,.layer){transition:none;transform:none}}
+@media (prefers-reduced-motion:reduce){.js .ready .stage,.js .ready .subject picture{transition:none;transform:none}}

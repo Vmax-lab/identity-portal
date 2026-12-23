@@ -1,8 +1,9 @@
-{% from 'pass_menu.html' import pass_menu with context %}{% from 'site_nav.html' import site_name, site_use %}{% from 'dawn.html' import mark, picture, search %}<!doctype html>
-<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="J4RV1S 主站：账号与入口"><meta name="theme-color" content="#06070C" data-fixed><meta name="robots" content="noindex"><title>J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/home.css"><script src="/dawn.js" defer blocking="render"></script><script src="/shell.js" defer></script><script src="/app.js" defer></script></head>
+{% from 'pass_menu.html' import pass_menu with context %}{% from 'site_nav.html' import site_name, site_use %}{% from 'dawn.html' import mark, search, sky %}<!doctype html>
+<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="description" content="J4RV1S 主站：账号与入口"><meta name="theme-color" content="#06070C" data-fixed><meta name="robots" content="noindex"><title>J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/doors.css"><link rel="stylesheet" href="/home.css"><script src="/dawn.js" defer blocking="render"></script><script src="/shell.js" defer></script><script src="/app.js" defer></script></head>
 <body><a class="skip-link" href="#lands">跳到入口</a>
-<div class="home" id="home" data-count="{{ lands|length }}"{% if lit %} data-at="{{ lit }}" data-back{% endif %}{% if others %} data-more{% endif %}>
-{{ picture(scene, layers, lands) }}
+<div class="home" id="home" data-count="{{ lands|length }}" data-mix="{{ mix }}"{% if lit %} data-at="{{ lit }}" data-back{% endif %}{% if others %} data-more{% endif %}>
+{% call sky(lands, mix == 's') %}{% for land in lands if land.key == 'm' %}<div class="end" data-land="m" data-place="{{ lands.index(land) + 1 }}" data-side="{{ land.side }}" data-row="{{ land.row }}"{% if land.shut %} data-shut{% endif %}>{% include 'doors.html' %}</div>
+{% endfor %}{% endcall %}
 <header class="bar">{{ mark() }}
 {{ search() }}
 {{ pass_menu(user, csrf) }}
@@ -11,7 +12,7 @@
 <div class="hello"><h1>{{ greeting }}，<span>{{ user.name }}。</span></h1>
 {% for note in notes %}<p class="note" role="status">{{ note }}</p>{% endfor %}</div>
 <nav class="lands" id="lands" aria-label="入口" tabindex="-1">
-{% for land in lands %}<a href="{{ land.href }}" data-land="{{ land.key }}" data-app-id="{{ land.app.id }}"{% if land.shut %} data-state="{{ land.app.access.state }}"{% endif %}><b>{{ site_name(land.app) }}</b><span>{{ land.app.access.label ~ '，查看原因' if land.shut else site_use(land.app) }}</span></a>
+{% for land in lands %}<a href="{{ land.href }}" data-land="{{ land.key }}" data-side="{{ land.side }}" data-row="{{ land.row }}" data-app-id="{{ land.app.id }}"{% if land.app.outside %} target="_blank" rel="noopener"{% endif %}{% if land.shut %} data-state="{{ land.app.access.state }}"{% endif %}><b>{{ site_name(land.app) }}</b><span>{{ land.app.access.label ~ '，查看原因' if land.shut else site_use(land.app) }}</span></a>
 {% else %}<p class="none"><b>还没有可以进入的平台</b><span>开通后会出现在这里。<a href="/account#services">查看我的服务</a></span></p>
 {% endfor %}</nav>
 {% if others %}<nav class="also" aria-label="其他入口">{% for app in others %}<a href="{{ app.href }}" data-app-id="{{ app.id }}"{% if app.outside %} target="_blank" rel="noopener"{% endif %}>{{ site_name(app) }}<span>{{ app.access.label ~ '，查看原因' if app.shut else site_use(app) }}</span></a>{% endfor %}</nav>{% endif %}

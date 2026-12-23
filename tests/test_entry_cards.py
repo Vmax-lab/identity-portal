@@ -1,13 +1,12 @@
-"""Ways in: the home page draws one landscape for every platform open to this person and nothing for the others; one that
-is only out of service for now stays, says so and leads to the reason; the picture is always the one composed for exactly
-these platforms. 「修改密码」 goes straight to the identity service and back; the account page tells a member whom to ask about
+"""Ways in: the home page is one world, and every platform open to this person stands in it as a layer of its own, with nothing
+for the others; one that is only out of service for now stays, says so and leads to the reason. 「修改密码」 goes straight to the identity service and back; the account page tells a member whom to ask about
 a blocked entry, while home and ⌘K keep hiding it (owner decision)."""
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import re
 import unittest
 
-from identity.app import LANDS, MEMBER_ASSETS, PUBLIC_ASSETS, SCENES
+from identity.app import LANDS, MEMBER_ASSETS, PUBLIC_ASSETS
 import test_http_permissions as fixtures
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
@@ -68,28 +67,45 @@ class EntryCardTests(unittest.TestCase):
     def lands(self, text):
         """[(landscape, address, blocked state or None, name, line)] as the home page draws them."""
         return [(key, href, state or None, name, line) for href, key, _, state, name, line in re.findall(
-            r'<a href="([^"]+)" data-land="(\w)" data-app-id="(\w+)"(?: data-state="(\w+)")?><b>([^<]+)</b><span>([^<]+)</span></a>', text)]
+            r'<a href="([^"]+)" data-land="(\w)" data-side="\d" data-row="\d" data-app-id="(\w+)"(?: target="_blank" rel="noopener")?(?: data-state="(\w+)")?><b>([^<]+)</b><span>([^<]+)</span></a>', text)]
+
+    def pictures(self, text):
+        """The files every <picture> of a page can use, in the order the browser tries them."""
+        return [re.findall(r'(?:srcset|src)="/dawn/([\w.-]+)"', picture) for picture in re.findall(r'<picture.*?</picture>', text)]
 
     def test_home_draws_exactly_the_platforms_open_to_this_person(self):
         allow, deny = {'state': 'allow', 'revision': 'g1'}, {'state': 'deny', 'revision': 'g1'}
         self.directory.apps[2]['integrated'] = True
-        for denied, scene in (((), 'smt'), (('network',), 'sm'), (('amax',), 'mt'), (('mission',), 'st'), (('mission', 'network'), 's'),
-                              (('amax', 'network'), 'm'), (('amax', 'mission'), 't')):
-            self.directory.members[3]['attributes']['portal']['grants'] = {app: deny if app in denied else allow for app in LANDS}
+        portal = self.directory.members[3]['attributes']['portal']
+        # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
+        both = lambda name, one=False: ([] if one else [f'{name}-tall.avif']) + [f'{name}.avif'] + ([] if one else [f'{name}-tall.webp']) + [f'{name}.webp']
+        apps = dict(zip('smte', LANDS))
+        for mix in ('smte', 'smt', 'sme', 'sm', 'mt', 'st', 'te', 's', 'm', 't', 'e'):
+            portal['grants'] = {app: allow if key in mix else deny for key, app in apps.items()}
+            portal['legacy_media'] = 'e' in mix
             self.login(3)
             text = self.client.get('/').text
-            self.assertEqual(''.join(land[0] for land in self.lands(text)), scene)
-            self.assertIn(f'data-count="{len(scene)}"', text)
-            # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
-            for picture, layer in zip(re.findall(r'<picture class="layer.*?</picture>', text), SCENES[scene], strict=True):
-                self.assertEqual(re.findall(r'(?:srcset|src)="/dawn/([\w.-]+)"', picture),
-                                 [f'{scene}-tall-{layer}.avif', f'{scene}-{layer}.avif', f'{scene}-tall-{layer}.webp', f'{scene}-{layer}.webp'])
-                self.assertEqual(picture.count('type="image/avif"'), 2)
-                self.assertIn(f'<img src="/dawn/{scene}-{layer}.webp"', picture)
-        self.directory.members[3]['attributes']['portal']['grants'] = {app: deny for app in LANDS}
+            self.assertEqual(''.join(land[0] for land in self.lands(text)), mix)
+            self.assertIn(f'data-count="{len(mix)}" data-mix="{mix}"', text)
+            self.assertEqual(re.findall(r'<div class="subject" data-land="(\w)"', text), list(mix))
+            # One platform alone is seen from close by, in a drawing of its own; STARGATE alone needs the wide world, where the planet's edge is.
+            alone = {'s': ('s', True), 'm': ('m-near', True), 't': ('t-near', False), 'e': ('e-near', True)}
+            layers = [alone[mix]] if len(mix) == 1 else [(key, False) for key in mix]
+            self.assertEqual(self.pictures(text), [both('world', mix == 's'), *(both(*layer) for layer in layers)])
+            self.assertEqual(text.count('class="doors"'), 'm' in mix)
+            self.assertEqual('Emby' in text, 'e' in mix)
+            self.assertEqual('target="_blank"' in text, 'e' in mix)
+        portal['grants'] = {app: deny for app in LANDS}
+        portal['legacy_media'] = False
         text = self.client.get('/').text
-        self.assertEqual(self.lands(text), [])
+        self.assertEqual((self.lands(text), self.pictures(text)), ([], [both('world')]))
         self.assertIn('还没有可以进入的平台', text)
+
+    def test_the_gate_shows_the_same_world_and_names_no_platform(self):
+        text = self.client.get('/').text
+        self.assertEqual(self.pictures(text), [['world-tall.avif', 'world.avif', 'world-tall.webp', 'world.webp']])
+        for name in ('STARGATE', 'Mission', 'Tail', 'Emby', 'subject', 'doors'):
+            self.assertNotIn(name, text)
 
     def test_a_platform_out_of_service_says_so_and_leads_to_the_reason(self):
         self.login(3)
@@ -97,26 +113,31 @@ class EntryCardTests(unittest.TestCase):
         self.directory.apps[1]['enabled'] = False
         text = self.client.get('/').text
         self.assertIn(('m', '/account#mission', 'maintenance', 'Mission', '暂时停用，查看原因'), self.lands(text))
-        self.assertIn('<i class="shut" data-place="2"></i>', text)
+        self.assertRegex(text, r'<div class="subject" data-land="m"[^>]* data-shut>')
 
     def test_coming_back_lights_the_landscape_that_was_left(self):
         self.directory.apps[2]['integrated'] = True
         self.directory.members[3]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
         self.login(3)
         for query, lit in (('', None), ('?from=amax', 's'), ('?from=mission', 'm'), ('?from=media', None), ('?from=//evil.example', None)):
-            found = re.search(r'data-count="\d" data-at="(\w)" data-back', self.client.get('/' + query).text)
+            found = re.search(r'data-mix="\w+" data-at="(\w)" data-back', self.client.get('/' + query).text)
             self.assertEqual(found and found.group(1), lit, query)
         for referrer, lit in (('http://localhost/network', 't'), ('https://elsewhere.example/network', None), ('http://localhost/account', None)):
             found = re.search(r'data-at="(\w)" data-back', self.client.get('/', headers={'Referer': referrer}).text)
             self.assertEqual(found and found.group(1), lit, referrer)
 
-    def test_every_scene_is_complete_and_light_enough_for_a_first_view(self):
-        self.assertEqual({path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}, {f'/dawn/{file.name}' for file in (DIST / 'dawn').iterdir()})
-        for scene, layers in SCENES.items():
-            for shape, limit in (('', 260_000), ('-tall', 120_000)):
-                for kind in ('avif', 'webp'):
-                    size = sum((DIST / f'dawn/{scene}{shape}-{layer}.{kind}').stat().st_size for layer in layers)
-                    self.assertLessEqual(size, limit, scene + shape + kind)
+    def test_every_layer_is_there_and_light_enough_for_a_first_view(self):
+        files = {f'/dawn/{file.name}' for file in (DIST / 'dawn').iterdir()}
+        public = {path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}
+        self.assertEqual(public | {path for path in MEMBER_ASSETS if path.startswith('/dawn/')}, files)
+        # What names a platform is for members only.
+        self.assertEqual(public, {'/dawn/grain.png', *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp'))})
+        weigh = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
+        for kind in ('avif', 'webp'):
+            for shape, limit in (('', 260_000), ('-tall', 200_000)):
+                self.assertLessEqual(weigh(*(f'{name}{shape}.{kind}' for name in ('world', *LANDS.values()))), limit, shape + kind)
+            for near in ('m-near', 'e-near'):
+                self.assertLessEqual(weigh(f'world.{kind}', f'{near}.{kind}'), 200_000, near + kind)
 
     def test_the_picture_moves_by_transform_and_opacity_only(self):
         for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
