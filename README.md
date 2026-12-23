@@ -21,7 +21,7 @@ python3.12 -m venv .venv
 - `dist/` 与 `templates/` 提供静态资源和页面。所有页面是同一个清晨的世界：行星边缘上升起的尾迹是 STARGATE，挂着绳结的木屋是 Mission，天上的卫星是 Tail，露天银幕是 Emby；一个人能进哪几个，首页就有哪几样（`templates/dawn.html`、`dist/dawn.css`、`dist/dawn.js`、`dist/home.css`）。世界本身是一张图，每样东西各是一层，图在 `dist/dawn/`。
   站内页面都用 `templates/inner.html` 和 `dist/inner.css`：上面是同一个世界裁成的一条（`dist/dawn/strip.*`，每页同一张，切页不重新下载），下面是带分隔线的列表，不用卡片。Tail 页上每台设备是地上的一盏灯，连着的才亮，并有一道光接到卫星。出错页和退出页也用它，所以 `inner.css`、`dawn.js` 和这一条图不登录也能取。
   `dist/styles.css` 是公共部分（字体、按钮、面板、⌘K），颜色在 `dist/dawn.css`；`home.css`、`gate.css`、`manage.css`、`tail.css` 各管一类页面。
-  从首页走进 STARGATE 或 Mission 是一次推近（`dist/app.js`）：最后一帧和对方站的第一帧相同，两边的画法要一起改（`dist/home.css` 的 `.orbit`、`templates/doors.html` 和 `dist/doors.css`）。从这两个站回来（地址带 `?from=amax` 或 `?from=mission`，或按浏览器的后退）时，首页先停在那最后一帧，再倒着退回来；网慢时最多等 0.9 秒。
+  从首页走进 STARGATE 或 Mission 是一次推近（`dist/app.js`）：最后一帧和对方站的第一帧相同，两边的画法要一起改（`dist/home.css` 的 `.orbit`，包括地平线上那道光；`templates/doors.html` 和 `dist/doors.css`）。从这两个站回来（地址带 `?from=amax` 或 `?from=mission`，或按浏览器的后退）时，首页先停在那最后一帧，再倒着退回来；网慢时最多等 0.9 秒。
 - `art/dawn/` 是画这些图的脚本，网站运行时不需要。改画面后用 `art/dawn/draw.sh` 重画，要装什么写在它开头；中间文件在 `art/dawn/work/`，不进仓库。木屋、银幕和卫星是 `art/dawn/models/` 里的 Blender 模型，天空和大地是 `world.py`、`country.py`。
 - Emby 在新标签页打开（账号页也这样写），首页留在原处：银幕这时暗下来，回来再亮（`dist/app.js`）。暗的银幕是另一张图 `dist/dawn/e-off*`，有人伸手去点时才下载。
 - 右上角头像的面板（`templates/pass_menu.html`）每页都一样：上面是每个站的一扇窗，下面是账号；没有权限的平台不出现，原因只在账号页写。窗里的小图在 `dist/places/`，账号页和 ⌘K 用的是同一组。

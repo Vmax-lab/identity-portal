@@ -52,7 +52,7 @@
     // opening. The camera rolls along it to where the trail leaves it, so that one circle comes to lie on the other all the way.
     // A tall window shows no edge: there the camera rises and the edge comes up under the trail.
     s() {
-      const world = part('.stage').getBoundingClientRect(), trail = subject('s').getBoundingClientRect(), orbit = part('.orbit'), limb = orbit.lastElementChild;
+      const world = part('.stage').getBoundingClientRect(), trail = subject('s').getBoundingClientRect(), orbit = part('.orbit'), limb = part('.limb');
       const wide = innerWidth, end = [wide / 2, orbit.clientHeight / 2 + 144], radius = parseFloat(getComputedStyle(orbit).getPropertyValue('--r')) / 100 * wide;
       const tall = world.width < world.height, skyline = world.top + world.height * getComputedStyle(home).getPropertyValue('--from');
       const foot = tall ? [trail.left + .2375 * trail.width, trail.top + .987 * trail.height] : [trail.left + .2396 * trail.width, trail.top + .9484 * trail.height];
@@ -74,11 +74,21 @@
       for (const node of [subject('m'), part('.end'), subject('e')]) travel(node, camera(1.8));
       travel(limb, p => at(p, 1, turn * (p - 1), grow ** (p - 1), end), tall ? ramp(.28, .66) : ramp(.06, .46));
       fade(orbit.firstElementChild, ramp(.40, .88));
-      // The trail stands up and draws together into the light that goes up first over there.
-      travel(subject('s'), p => {
-        const c = Math.cos(-lean * p), s = Math.sin(-lean * p), x = .2 ** p, y = 1.6 ** p;
-        return [x * c, y * s, -x * s, y * c, between(foot[0], end[0], p) - x * (c * foot[0] - s * foot[1]), between(foot[1], end[1], p) - y * (s * foot[0] + c * foot[1])];
-      }, p => 1 - ramp(.78, 1)(p));
+      // The trail stands up and draws together into one thin line of light, which stands there when STARGATE opens.
+      const line = ramp(.50, .76), foothold = p => [between(foot[0], end[0], p), between(tall ? skyline : foot[1], end[1], p)];
+      play(part('.beam'), p => {
+        const [x, y] = foothold(p), wide = 1 + 5 * (1 - line(p)), high = 1 + 2.4 * (1 - ramp(.62, 1)(p));
+        return {opacity: .9 * line(p), transform: `translate(${(x - end[0]).toFixed(3)}px,${(y - end[1]).toFixed(3)}px) scale(${wide.toFixed(4)},${high.toFixed(4)})`};
+      });
+      // Squeezed after it is turned, so the two are kept apart: a browser blends them badly inside one matrix.
+      const raised = new DOMMatrix(getComputedStyle(subject('s')).transform).f, left = trail.left, top = trail.top - raised;
+      play(subject('s'), p => {
+        const x = .2 ** p * (1 - .94 * ramp(.26, .62)(p)), y = between(foot[1], end[1], p) - top + raised * (1 - p);
+        return {
+          opacity: 1 - ramp(.54, .72)(p),
+          transform: `translate(${(between(foot[0], end[0], p) - left).toFixed(3)}px,${y.toFixed(3)}px) scale(${x.toFixed(5)},${(1.6 ** p).toFixed(5)}) rotate(${(-lean * Math.min(p / .72, 1)).toFixed(5)}rad) translate(${left - foot[0]}px,${top - foot[1]}px)`,
+        };
+      });
       return (link => new URL('/auth/login?next=%23from-home', link.href));
     },
     // Straight up to the two middle doors until they fill the window. The house comes with them; what is further away grows less.

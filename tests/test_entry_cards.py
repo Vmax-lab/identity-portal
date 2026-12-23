@@ -174,6 +174,15 @@ class EntryCardTests(unittest.TestCase):
         for name in ('.from:not(.inside) .orbit', '.home.from.inside .end'):
             self.assertIn(name, css)
 
+    def test_the_line_of_light_stands_exactly_where_stargate_has_its_beam(self):
+        # STARGATE's splash.css: 1px wide in the middle, 200px high, its foot 140px under the middle, .9 light when it opens.
+        css = (DIST / 'home.css').read_text()
+        self.assertIn('.beam{position:absolute;left:50%;top:calc(50% - 60px);width:1px;height:200px;background:linear-gradient(to top,#F3F8FF,rgb(243 248 255/0));transform-origin:50% 100%}', css)
+        self.assertIn('.from .orbit>.beam{opacity:.9}', css)
+        self.assertIn('opacity: .9 * line(p)', (DIST / 'app.js').read_text())
+        self.login(1)
+        self.assertIn('</span><i class="beam"></i></div>', self.client.get('/').text)
+
     def test_the_dark_screen_is_fetched_only_when_reached_for(self):
         # app.js names it after whichever drawing of the screen the page shows; the page itself never asks for it.
         for shown in ('', '-tall', '-near'):

@@ -3,7 +3,7 @@
 <body><a class="skip-link" href="#lands">跳到入口</a>
 <div class="home" id="home" data-count="{{ lands|length }}" data-mix="{{ mix }}"{% if lit %} data-at="{{ lit }}" data-back{% endif %}{% if others %} data-more{% endif %}>
 {% call sky(lands, mix == 's') %}{% for land in lands if land.key == 'm' %}<div class="end" data-land="m" data-place="{{ lands.index(land) + 1 }}" data-side="{{ land.side }}" data-row="{{ land.row }}"{% if land.shut %} data-shut{% endif %}>{% include 'doors.html' %}</div>
-{% endfor %}{% if mix.startswith('s') %}<div class="orbit"><i class="night"></i><span class="limb"><i class="air"></i><i class="rim"></i></span></div>
+{% endfor %}{% if mix.startswith('s') %}<div class="orbit"><i class="night"></i><span class="limb"><i class="air"></i><i class="rim"></i></span><i class="beam"></i></div>
 {% endif %}{% endcall %}
 <header class="bar">{{ mark() }}
 {{ search() }}
