@@ -7,7 +7,7 @@
   --line:#2A2E3D;--line-2:#1F2331;--line-3:#474C5E;--chip:#1C2130;--cell:rgb(var(--ink-rgb) / .1);
   --ok:#6CC49A;--ok-bg:#142A23;--ok-ink:#A6DFC3;--warn:#E2AD5E;--danger:#EC8B80;--danger-ink:#F3ADA5;--danger-bg:#37201F;--danger-line:#6B3F3A;
   --shade:rgb(0 0 0 / .7);
-  --g:clamp(20px,4.45vw,96px);--ease:cubic-bezier(.16,1,.3,1);--walk:cubic-bezier(.3,.16,.2,1);--dark:5 6 11;
+  --g:clamp(20px,4.45vw,96px);--ease:cubic-bezier(.16,1,.3,1);--walk:cubic-bezier(.25,.27,.42,1);--dark:5 6 11;
   color-scheme:dark}
 .dawn body{background:var(--bg);-webkit-font-smoothing:antialiased}
 
@@ -16,9 +16,11 @@
 .mark svg{flex:none}
 
 /* The stage keeps the picture's own proportions and covers the window; every layer fills it exactly. Under it lies the same
-   morning in plain colour, its horizon (--hz) where the picture will have it. */
-.dawn-sky{position:absolute;inset:0;z-index:0;overflow:hidden;container-type:size;pointer-events:none;background:#06090E;--hz:56%;--glow:#A3756A;--haze:#7C5F6B;--air:#3B3E58;--high:#131A2C}
-.dawn-sky::before,.stage{--h:max(62.5cqw,100cqh);--w:calc(var(--h) * 1.6);position:absolute;top:calc((100cqh - var(--h)) * .62);left:calc((100cqw - var(--w)) / 2);width:var(--w);height:var(--h)}
+   morning in plain colour, its horizon (--hz) where the picture will have it. Browsers old enough to need the WebP copies
+   do not know container units either, so the window's own size stands in for them. */
+.dawn-sky{--W:100vw;--H:100vh;position:absolute;inset:0;z-index:0;overflow:hidden;container-type:size;pointer-events:none;background:#06090E;--hz:56%;--glow:#A3756A;--haze:#7C5F6B;--air:#3B3E58;--high:#131A2C}
+@supports (width:1cqw){.dawn-sky{--W:100cqw;--H:100cqh}}
+.dawn-sky::before,.stage{--h:max(calc(var(--W) * .625),var(--H));--w:calc(var(--h) * 1.6);position:absolute;top:calc((var(--H) - var(--h)) * var(--up,.62));left:calc((var(--W) - var(--w)) / 2);width:var(--w);height:var(--h)}
 .dawn-sky::before{content:'';background:linear-gradient(180deg,#07090F,var(--high) 26%,var(--air) calc(var(--hz) - 12%),var(--haze) calc(var(--hz) - 3%),var(--glow) var(--hz),#0C101B calc(var(--hz) + 3.5%),#07090F 80%)}
 [data-scene=t]{--hz:54%}[data-scene=s]{--hz:62%;--glow:#34508C;--haze:#16254A;--air:#070A12;--high:#05070B}
 .stage{transform-origin:var(--ox,50%) var(--oy,56%);--s:17% 40%;--m:50% 58%;--t:84% 56%}
@@ -43,7 +45,8 @@
 
 @media (max-aspect-ratio:1/1){
   .dawn-sky{--hz:53%}
-  .dawn-sky::before,.stage{--h:max(200cqw,100cqh);--w:calc(var(--h) / 2);top:calc((100cqh - var(--h)) * .5)}
+  .dawn-sky{--up:.5}
+  .dawn-sky::before,.stage{--h:max(calc(var(--W) * 2),var(--H));--w:calc(var(--h) / 2)}
   .dawn-sky::before{background:linear-gradient(180deg,#07090F,var(--high) calc(var(--hz) - 36%),var(--air) calc(var(--hz) - 17%),var(--haze) calc(var(--hz) - 6%),var(--glow) var(--hz),#10131D calc(var(--hz) + 6%),#07090F 94%)}
   [data-scene=sm]{--hz:66%}[data-scene=mt]{--hz:35%}[data-scene=st]{--hz:66%}[data-scene=s]{--hz:70%}[data-scene=m]{--hz:52%}[data-scene=t]{--hz:43%}
   .ember{--sun:80%}
@@ -51,9 +54,17 @@
   .sky+.ember{background:radial-gradient(70% 17% at var(--sun) var(--hz),rgb(120 40 30 / .34),rgb(138 52 36 / 0))}
   .stage{--s:60% 22%;--m:42% 58%;--t:66% 76%}
 }
+/* A tablet held upright shows less of the tall picture's height, so there the plume is drawn a little smaller: its foot stays
+   on the horizon and its head stays in the window. */
+@media (min-aspect-ratio:11/20) and (max-aspect-ratio:1/1){
+  .dawn-sky{--up:.38}
+  .plume img{transform:scale(.8);transform-origin:44% 59%}
+  [data-scene=sm] .plume img{transform-origin:55% 66%}[data-scene=st] .plume img{transform-origin:56% 66%}[data-scene=s] .plume img{transform:scale(.9);transform-origin:22% 70%}
+}
+@media (min-aspect-ratio:4/5) and (max-aspect-ratio:1/1){.plume img{transform:scale(.66)}[data-scene=s] .plume img{transform:scale(.78)}}
 @media (max-height:480px) and (min-aspect-ratio:1/1){
-  .dawn-sky::before,.stage{top:calc((100cqh - var(--h)) * .36)}
-  [data-scene=s]::before,[data-scene=s] .stage{top:calc((100cqh - var(--h)) * .8)}
+  .dawn-sky{--up:.36}
+  .dawn-sky[data-scene=s]{--up:.8}
   .dawn-sky::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,rgb(var(--dark) / .82),rgb(var(--dark) / .66) 22%,rgb(var(--dark) / .3) 36%,rgb(var(--dark) / 0) 50%)}
 }
 @media (max-width:640px){.bar{min-height:64px;gap:6px}.mark{font-size:17px;gap:10px}.mark svg{width:27px;height:27px}}

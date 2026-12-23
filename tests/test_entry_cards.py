@@ -80,8 +80,12 @@ class EntryCardTests(unittest.TestCase):
             text = self.client.get('/').text
             self.assertEqual(''.join(land[0] for land in self.lands(text)), scene)
             self.assertIn(f'data-count="{len(scene)}"', text)
-            self.assertEqual(re.findall(r'<img src="/dawn/([\w-]+)\.avif"', text), [f'{scene}-{layer}' for layer in SCENES[scene]])
-            self.assertEqual(re.findall(r'srcset="/dawn/([\w-]+)\.avif"', text), [f'{scene}-tall-{layer}' for layer in SCENES[scene]])
+            # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
+            for picture, layer in zip(re.findall(r'<picture class="layer.*?</picture>', text), SCENES[scene], strict=True):
+                self.assertEqual(re.findall(r'(?:srcset|src)="/dawn/([\w.-]+)"', picture),
+                                 [f'{scene}-tall-{layer}.avif', f'{scene}-{layer}.avif', f'{scene}-tall-{layer}.webp', f'{scene}-{layer}.webp'])
+                self.assertEqual(picture.count('type="image/avif"'), 2)
+                self.assertIn(f'<img src="/dawn/{scene}-{layer}.webp"', picture)
         self.directory.members[3]['attributes']['portal']['grants'] = {app: deny for app in LANDS}
         text = self.client.get('/').text
         self.assertEqual(self.lands(text), [])
@@ -107,11 +111,12 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual(found and found.group(1), lit, referrer)
 
     def test_every_scene_is_complete_and_light_enough_for_a_first_view(self):
-        self.assertEqual({path for path in PUBLIC_ASSETS if path.endswith('.avif')}, {f'/dawn/{file.name}' for file in (DIST / 'dawn').glob('*.avif')})
+        self.assertEqual({path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}, {f'/dawn/{file.name}' for file in (DIST / 'dawn').iterdir()})
         for scene, layers in SCENES.items():
             for shape, limit in (('', 260_000), ('-tall', 120_000)):
-                size = sum((DIST / f'dawn/{scene}{shape}-{layer}.avif').stat().st_size for layer in layers)
-                self.assertLessEqual(size, limit, scene + shape)
+                for kind in ('avif', 'webp'):
+                    size = sum((DIST / f'dawn/{scene}{shape}-{layer}.{kind}').stat().st_size for layer in layers)
+                    self.assertLessEqual(size, limit, scene + shape + kind)
 
     def test_the_picture_moves_by_transform_and_opacity_only(self):
         for name in ('dawn.css', 'home.css', 'gate.css'):

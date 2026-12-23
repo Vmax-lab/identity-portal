@@ -2,6 +2,7 @@
 
   python scene.py                      every scene, at full quality, into dist/dawn/
   python scene.py smt --draft out/     one scene, small and fast, as PNG
+  python scene.py --places             only the small windows of the account panel, cut from what is published
 
 A scene is named after the platforms on it: s = STARGATE (the edge of the planet and a launch), m = Mission (mountains
 in mist), t = Tail (the sea with lamps). "smt" is all three, "m" is the mountains alone. -tall is the phone version.
@@ -40,8 +41,8 @@ def wide(name):
         s.orbit = lambda u: 1 - sm(.05, .44, u)
         s.curve = lambda u: .55 * np.clip(.40 - u, 0, 1) ** 1.95
         s.start, s.end = (.070, None), (.262, .165)
-        s.mist = lambda u: sm(.12, .42, u) * (1 - sm(.58, .80, u))
-        s.wet = ramp(.55, .66)
+        s.mist = lambda u: sm(.12, .42, u) * (1 - sm(.65, .83, u))
+        s.wet = ramp(.44, .56)
         s.box, s.ends = (-13, 13, 7, 46), (-.180, .165)
         s.land = [(-.9, 25.5, 2.5, 1.9, .25, 5.6, .9), (-4.0, 36, 3.0, 2.4, -.1, 5.2, .9), (3.1, 35, 2.8, 2.2, -.25, 4.4, .9),
                   (1.55, 17.0, 1.25, 1.0, -.35, 2.0, .9), (-1.75, 15.0, 1.2, .9, .3, 1.6, .9), (.15, 10.0, 2.0, .50, .10, .43, 1.)]
@@ -295,7 +296,7 @@ def stack(layers):
     return img
 
 
-def pixels(layer, rng):
+def pixels(layer, rng=None):
     """One layer as 8-bit pixels. Rounding is dithered, and what is see-through takes its neighbours' colour, so no
     edge shows when the browser scales it."""
     c, a = layer
@@ -312,8 +313,8 @@ def pixels(layer, rng):
         k = np.clip(a * 12, 0, 1)[..., None]
         out = far + (out - far) * k
         out = np.concatenate([out, (a * 255)[..., None]], -1)
-    noise = rng.random(out.shape) + rng.random(out.shape) - 1
-    return np.clip(np.round(out + noise * .5), 0, 255).astype(np.uint8)
+    noise = (rng.random(out.shape) + rng.random(out.shape) - 1) * .5 if rng else 0
+    return np.clip(np.round(out + noise), 0, 255).astype(np.uint8)
 
 
 def shrink(a, size):
@@ -327,12 +328,13 @@ def shrink(a, size):
 
 
 QUALITY = {'sky': 78, 'plume': 68, 'sea': 60, 'far': 68, 'near': 66}
+OLD = {'sky': 80, 'plume': 72, 'sea': 60, 'far': 68, 'near': 66}
 
 
 def publish(name, layers, size):
-    """dist/dawn/<scene>-<layer>.avif"""
+    """dist/dawn/<scene>-<layer>.avif, and .webp for browsers that are too old for it"""
     OUT.mkdir(exist_ok=True)
-    rng, total = np.random.default_rng(1), 0
+    rng, total = np.random.default_rng(1), {'avif': 0, 'webp': 0}
     for layer, (c, a) in layers.items():
         if isinstance(a, np.ndarray):
             if layer == 'near' and a.mean() < .01:
@@ -342,11 +344,39 @@ def publish(name, layers, size):
             c = p[..., :3] / np.maximum(p[..., 3:], 1e-4)
         else:
             c = shrink(c, size)
-        f = OUT / f'{name}-{layer}.avif'
-        Image.fromarray(pixels((c, a), rng)).save(f, quality=QUALITY[layer] - (12 if name.endswith('-tall') and layer == 'sea' else 0), speed=1, subsampling='4:2:0', max_threads=8)
-        total += f.stat().st_size
-        print(f'  {f.name}: {f.stat().st_size / 1000:.0f} KB')
-    print(f'{name}: {total / 1000:.0f} KB')
+        im = Image.fromarray(pixels((c, a), rng))
+        # WebP is no good at grain: left in, it would cost the see-through layers four times the bytes. Three quarters of the size is enough here.
+        plain = Image.fromarray(pixels((c, a), None if im.mode == 'RGBA' else rng)).resize((size[0] * 3 // 4, size[1] * 3 // 4), Image.LANCZOS)
+        less = 12 if name.endswith('-tall') and layer == 'sea' else 0
+        for kind, picture, how in (('avif', im, dict(quality=QUALITY[layer] - less, speed=1, subsampling='4:2:0', max_threads=8)),
+                                   ('webp', plain, dict(quality=OLD[layer] - less, method=6))):
+            f = OUT / f'{name}-{layer}.{kind}'
+            picture.save(f, **how)
+            total[kind] += f.stat().st_size
+            print(f'  {f.name}: {f.stat().st_size / 1000:.0f} KB')
+    print(f'{name}: {total["avif"] / 1000:.0f} KB, webp {total["webp"] / 1000:.0f} KB')
+
+
+# The windows in the account panel: name, the layers it is made of, and the part of the picture in fractions of its width and height.
+PLACES = {**{f'home-{name}': (name, ('sky', 'plume', 'sea', 'far', 'near'), (0, .13, 1, .81)) for name in ('smt', 'sm', 'mt', 'st', 's', 'm', 't')},
+          'orbit': ('smt', ('sky', 'plume'), (0, .13, .46, .71)),
+          'ridge': ('smt', ('sky', 'sea', 'far', 'near'), (.26, .39, .70, .73)),
+          'sea': ('smt', ('sky', 'sea'), (.64, .42, 1, .72))}
+
+
+def places():
+    """dist/places/<name>.webp, cut from the published layers: the panel shows the very picture the home page does."""
+    out = OUT.parent / 'places'
+    out.mkdir(exist_ok=True)
+    for name, (scene, layers, (x0, y0, x1, y1)) in PLACES.items():
+        im = None
+        for file in (OUT / f'{scene}-{layer}.avif' for layer in layers):
+            if file.exists():
+                im = Image.alpha_composite(im, Image.open(file).convert('RGBA')) if im else Image.open(file).convert('RGBA')
+        W, H = im.size
+        im = im.convert('RGB').crop((round(x0 * W), round(y0 * H), round(x1 * W), round(y1 * H)))
+        im.resize((800, round(800 * im.height / im.width)), Image.LANCZOS).save(out / f'{name}.webp', quality=62 if name == 'sea' else 80, method=6)
+        print(f'  places/{name}.webp: {im.size} {(out / f"{name}.webp").stat().st_size / 1000:.0f} KB')
 
 
 def grain():
@@ -362,7 +392,10 @@ def main():
     p.add_argument('scenes', nargs='*')
     p.add_argument('--draft')
     p.add_argument('--scale', type=float)
+    p.add_argument('--places', action='store_true')
     o = p.parse_args()
+    if o.places:
+        return places()
     every = [n + t for n in ('smt', 'sm', 'mt', 'st', 's', 'm', 't') for t in ('', '-tall')]
     for name in o.scenes or every:
         s = tall(name[:-5]) if name.endswith('-tall') else wide(name)
@@ -372,7 +405,9 @@ def main():
             Image.fromarray(pixels((stack(L), None), np.random.default_rng(1))).save(f'{o.draft}/{name}.png')
         else:
             publish(name, L, s.size)
-            grain()
+    if not o.draft:
+        grain()
+        places()
 
 
 if __name__ == '__main__':

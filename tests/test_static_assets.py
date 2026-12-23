@@ -62,7 +62,7 @@ class StaticAssetTests(unittest.TestCase):
         self.sign_in()
         root = Path(self.app.static_folder)
         with self.client.get('/') as response:
-            paths = set(re.findall(r'(?:src|href|srcset)="(/[^"]+\.(?:woff2|css|js|svg|avif))"', response.text))
+            paths = set(re.findall(r'(?:src|href|srcset)="(/[^"]+\.(?:woff2|css|js|svg|avif|webp|png))"', response.text))
         for path in list(paths):
             if path.endswith('.css'):
                 css = (root / path[1:]).read_text()

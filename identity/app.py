@@ -33,8 +33,8 @@ LANDS = {'amax': 's', 'mission': 'm', 'network': 't'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
 PUBLIC_ASSETS = frozenset({
-    '/styles.css', '/account.css', '/favicon.svg', '/gate.css', '/gate.js', '/dawn.css', '/dawn.js', '/dawn/grain.png',
-    *(f'/dawn/{scene}{shape}-{layer}.avif' for scene, layers in SCENES.items() for shape in ('', '-tall') for layer in layers),
+    '/styles.css', '/account.css', '/favicon.svg', '/icon-180.png', '/gate.css', '/gate.js', '/dawn.css', '/dawn.js', '/dawn/grain.png',
+    *(f'/dawn/{scene}{shape}-{layer}.{kind}' for scene, layers in SCENES.items() for shape in ('', '-tall') for layer in layers for kind in ('avif', 'webp')),
     '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
 })

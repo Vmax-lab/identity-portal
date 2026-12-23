@@ -1,5 +1,5 @@
 /* The gate: the same morning a little earlier, before its light is up. 登录 brings the light. */
-.gate{position:relative;isolation:isolate;overflow:hidden;min-height:max(100svh,320px);display:flex;flex-direction:column}
+.gate{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:max(100svh,320px);display:flex;flex-direction:column}
 .gate>.before{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity 1s var(--ease);
   background:linear-gradient(180deg,rgb(var(--dark) / .46),rgb(var(--dark) / .36) 56%,rgb(var(--dark) / .70))}
 .gate:has(#enter:is(:hover,:focus-visible))>.before{opacity:.55}
@@ -7,36 +7,31 @@
 .gate.open>.before,.gate.open .ember{opacity:0!important}
 .gate .stage{transition:transform 1.4s var(--walk)}
 .gate.open .stage{transform:scale(1.08)}
-.only{font-size:15px;color:var(--ink-2)}
-.gate-text{position:relative;z-index:1;flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;padding-bottom:clamp(36px,6.4svh,76px)}
-.gate-text>*{padding:0 24px 0 var(--g);margin:0}
-.gate h1{margin:0 0 24px;font-size:clamp(31px,3.35vw,64px);line-height:1.12;font-weight:500;letter-spacing:-.018em;white-space:nowrap}
-.gate-btn{display:flex;align-items:center;justify-content:center;width:min(240px,100%);min-height:54px;border-radius:8px;background:var(--ink);color:var(--on-ink);font-size:17px;font-weight:500;transition:transform .5s var(--ease)}
+.gate-text{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:0 var(--g) clamp(28px,5vh,60px)}
+.gate-text>*{margin:0}
+.gate h1{margin-bottom:22px;font-size:clamp(31px,3.35vw,64px);line-height:1.15;font-weight:500;letter-spacing:-.018em;text-wrap:balance}
+.gate-btn{display:flex;align-items:center;justify-content:center;width:min(264px,100%);min-height:54px;border-radius:8px;background:var(--ink);color:var(--on-ink);font-size:17px;font-weight:500;transition:transform .5s var(--ease)}
 .gate-btn:active{transform:scale(.975)}
-.gate-reason{margin:0 0 20px;max-width:30em;font-size:16px;line-height:1.6;color:var(--ink)}
-.gate-next{margin:12px 0 0;font-size:15px;color:var(--ink-2)}
-.gate-more{font-size:15px;line-height:1.6;color:var(--ink-2)}
-.gate-more p{margin:0;text-wrap:balance}
+.gate-reason{margin-bottom:18px!important;max-width:30em;font-size:16px;line-height:1.6;color:var(--ink)}
+.gate-next{margin-top:12px!important;font-size:15px;color:var(--ink-2)}
+.gate-more{display:grid;grid-template-columns:auto minmax(0,19em);gap:0 28px;margin-top:14px!important}
 .gate-more :is(a,summary){display:inline-flex;align-items:center;min-height:44px;font-size:16px;white-space:nowrap;color:var(--ink);text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px;cursor:pointer}
 .gate-more summary{list-style:none}
 .gate-more summary::-webkit-details-marker{display:none}
-.gate-more[open]{display:flex;flex-direction:column-reverse}
+.gate-more p{margin:2px 0 8px}
+.gate-more p,.gate-hint{font-size:15px;line-height:1.6;color:var(--ink-2)}
 @media (max-aspect-ratio:1/1){
   .gate>.before{background:linear-gradient(180deg,rgb(var(--dark) / .50),rgb(var(--dark) / .34) 50%,rgb(var(--dark) / .80) 70%,rgb(var(--dark) / .88))}
-  .gate-text{grid-template-columns:1fr auto;align-content:end;gap:18px 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
-  .gate-in{grid-column:1/-1;padding-right:var(--g)}
-  .gate h1{margin-bottom:18px;font-size:clamp(31px,8.4vw,52px)}
+  .gate-text{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  .gate h1{margin-bottom:18px;font-size:clamp(30px,8.2vw,52px)}
   .gate-btn{width:100%;max-width:420px}
-  .gate-text>.gate-more{padding-right:0;font-size:14px}
-  .gate-text>details.gate-more{align-self:end;padding:0 var(--g) 0 12px}
-  .gate-text>details.gate-more[open]{grid-column:1/-1;padding-left:var(--g)}
 }
-@media (max-width:360px){.gate-text>.gate-more{font-size:13px}}
 @media (max-height:480px) and (min-aspect-ratio:1/1){
   .bar{min-height:60px}
-  .gate-text{padding-bottom:18px}
+  .gate-text{padding-bottom:10px}
   .gate h1{margin-bottom:12px;font-size:27px}
   .gate-btn{min-height:46px}
-  .gate-reason{margin-bottom:10px;font-size:15px}
+  .gate-reason{margin-bottom:10px!important;font-size:15px}
+  .gate-more{margin-top:4px!important}
 }
 @media (prefers-reduced-motion:reduce){.gate *{transition:none!important}.gate.open .stage{transform:none}}

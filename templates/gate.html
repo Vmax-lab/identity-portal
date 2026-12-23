@@ -1,16 +1,14 @@
 {% from 'dawn.html' import mark, picture %}<!doctype html>
-<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#06070C"><title>登录 · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/gate.css"><script src="/dawn.js" defer blocking="render"></script></head>
+<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#06070C"><title>登录 · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="preload" href="/fonts/instrument-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/gate.css"><script src="/dawn.js" defer blocking="render"></script></head>
 <body><div class="gate" id="gate">
 {{ picture('smt', gate_layers) }}<i class="before" aria-hidden="true"></i>
-<header class="bar">{{ mark() }}<span class="only">仅限团队成员</span></header>
+<header class="bar">{{ mark() }}</header>
 <main class="gate-text" id="main">
-<div class="gate-in">
 {% if reason %}<p class="gate-reason" role="status">{{ reason }}</p>
-{% endif %}<h1>登录 J4RV1S</h1>
+{% endif %}<h1>用团队账号继续</h1>
 <a class="gate-btn" id="enter" href="{{ login_href or '/auth/login' }}"{% if next_label %} aria-describedby="gate-next"{% endif %}>登录</a>
 {% if next_label %}<p class="gate-next" id="gate-next">登录后回到：{{ next_label }}</p>
-{% endif %}</div>
-<div class="gate-more"><p>新成员请向站务管理员领取邀请码。</p><a href="/register">用邀请码注册</a></div>
-<details class="gate-more"><summary>忘记密码</summary><p>请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p></details>
+{% endif %}<div class="gate-more"><a href="/register">用邀请码注册</a><details><summary>忘记密码</summary><p>请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p></details></div>
+<p class="gate-hint">仅限团队成员。新成员请向站务管理员领取邀请码。</p>
 </main>
 </div></body></html>
