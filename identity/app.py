@@ -42,7 +42,8 @@ PUBLIC_ASSETS = frozenset({
 })
 MEMBER_ASSETS = frozenset({
     *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{scene}' for scene in SCENES))),
-    '/home.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
+    *(f'/strips/{scene}.webp' for scene in SCENES),
+    '/home.css', '/inner.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 

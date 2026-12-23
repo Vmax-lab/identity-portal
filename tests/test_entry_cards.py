@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import re
 import unittest
 
-from identity.app import LANDS, PUBLIC_ASSETS, SCENES
+from identity.app import LANDS, MEMBER_ASSETS, PUBLIC_ASSETS, SCENES
 import test_http_permissions as fixtures
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
@@ -119,7 +119,7 @@ class EntryCardTests(unittest.TestCase):
                     self.assertLessEqual(size, limit, scene + shape + kind)
 
     def test_the_picture_moves_by_transform_and_opacity_only(self):
-        for name in ('dawn.css', 'home.css', 'gate.css'):
+        for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css'):
             css = (DIST / name).read_text()
             for value in re.findall(r'(?<![\w-])transition:([^;}]+)', css):
                 for part in re.sub(r'\([^()]*\)', '', value).split(','):
@@ -137,6 +137,18 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('>进入</a>', rows['media'])
         self.assertNotIn('在新标签页打开', rows['media'])
         self.assertIn('>进入</a>', rows['amax'])
+
+    def test_account_page_stands_under_its_own_horizon_and_shows_each_platform_by_its_landscape(self):
+        self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
+        for pk, scene in ((1, 'smt'), (3, 'm')):
+            self.login(pk)
+            page = self.client.get('/account').text
+            self.assertIn(f'<img src="/strips/{scene}.webp"', page)
+            self.assertNotIn('account-card', page)
+        views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', page)
+        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'ridge'), (' data-shut', 'sea'), (' data-shut', '')])
+        self.assertEqual({path for path in MEMBER_ASSETS if path.startswith('/strips/')}, {f'/strips/{file.name}' for file in (DIST / 'strips').iterdir()})
+        self.assertLess(max(file.stat().st_size for file in (DIST / 'strips').iterdir()), 60_000)
 
     def test_change_password_goes_straight_to_the_identity_service_and_back(self):
         self.login(2)

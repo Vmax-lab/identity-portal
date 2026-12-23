@@ -2,7 +2,7 @@
 
   python scene.py                      every scene, at full quality, into dist/dawn/
   python scene.py smt --draft out/     one scene, small and fast, as PNG
-  python scene.py --places             only the windows of the account panel, cut from what is published
+  python scene.py --places             only the windows of the account panel and the strips on inner pages, cut from what is published
 
 A scene is named after the platforms on it: s = STARGATE (the edge of the planet and a launch), m = Mission (mountains
 in mist), t = Tail (the sea with lamps). "smt" is all three, "m" is the mountains alone. -tall is the phone version.
@@ -384,6 +384,16 @@ def places():
         print(f'  places/{name}.webp: {im.size} {(out / f"{name}.webp").stat().st_size / 1000:.0f} KB')
 
 
+def strips():
+    """dist/strips/<scene>.webp: the horizon on top of the pages inside the site, one flat picture each."""
+    out = OUT.parent / 'strips'
+    out.mkdir(exist_ok=True)
+    for name in ('smt', 'sm', 'mt', 'st', 's', 'm', 't'):
+        im = published(name, ('sky', 'plume', 'sea', 'far', 'near'), (0, .20, 1, .64) if name != 's' else (0, .24, 1, .68))
+        im.save(out / f'{name}.webp', quality=74, method=6)
+        print(f'  strips/{name}: {im.size} {(out / f"{name}.webp").stat().st_size / 1000:.0f} KB')
+
+
 def grain():
     """A tile of noise two or three steps deep. It is laid over the whole window and hides the steps of dark gradients."""
     rng = np.random.default_rng(9)
@@ -400,7 +410,7 @@ def main():
     p.add_argument('--places', action='store_true')
     o = p.parse_args()
     if o.places:
-        return places()
+        return places(), strips()
     every = [n + t for n in ('smt', 'sm', 'mt', 'st', 's', 'm', 't') for t in ('', '-tall')]
     for name in o.scenes or every:
         s = tall(name[:-5]) if name.endswith('-tall') else wide(name)
@@ -413,6 +423,7 @@ def main():
     if not o.draft:
         grain()
         places()
+        strips()
 
 
 if __name__ == '__main__':

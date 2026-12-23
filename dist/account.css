@@ -20,9 +20,6 @@
 .room-nav a:hover,.back-to:hover,.people-back:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .back-to{min-height:44px;display:inline-flex;align-items:center;font-weight:500}
 .back-to::before,.people-back::before{content:'';flex:none;width:7px;height:7px;margin:0 10px 0 3px;border:solid currentColor;border-width:0 0 1.5px 1.5px;transform:rotate(45deg)}
-.whoami{display:flex;align-items:center;gap:14px;min-width:0}
-.whoami>span:last-child{display:flex;flex-direction:column;min-width:0;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
-.whoami b{font-size:16px;font-weight:500;color:var(--ink)}
 .account-card{background:var(--surface);border-radius:3px;box-shadow:inset 0 0 0 1px var(--line);padding:28px 32px 32px;min-width:0;display:flex;flex-direction:column;gap:18px;overflow-wrap:anywhere;scroll-margin-top:24px}
 .account-card form{margin:0}
 
@@ -49,31 +46,12 @@
 .line-more[open]>summary::after,.member[open]>summary::after{margin-top:4px;transform:rotate(-135deg)}
 .line-more>.line{padding-top:0}
 
-/* Account */
-.rn-account{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
-.rn-help{font-size:14px;color:var(--muted)}
-.rn-fields{width:100%;display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);gap:12px}
-.rn-err{display:block;margin-top:6px;font-size:13px;line-height:1.5;color:var(--danger)}
-.kv{margin:0;padding-top:18px;border-top:1px solid var(--line-2);display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 12px;font-size:14px}
-.kv dt{color:var(--muted)}.kv dd{margin:0}
 /* Services: the openings from the hall, on one threshold line. Shut means no light comes through. */
 .gap{flex:none;width:52px;height:56px;display:flex;align-items:flex-end;justify-content:center}
 .gap .ap-amax{width:18px;height:54px}.gap .ap-mission{width:32px;height:40px}.gap .ap-network{width:25px;height:46px}.gap .ap-media{width:52px;height:26px}.gap .ap-other{width:22px;height:36px}
 .gap:not([data-state=open]) .ap{background:linear-gradient(90deg,transparent calc(50% - .5px),var(--line-3) 0 calc(50% + .5px),transparent 0),var(--chip);box-shadow:inset 0 0 0 1px var(--line-3)}
 .gap:is([data-state=needs_profile],[data-state=provisioning]) .ap{background:linear-gradient(90deg,transparent calc(50% - 1px),var(--warn) 0 calc(50% + 1px),transparent 0),var(--chip)}
 .gap[data-state=unavailable] .ap{background:repeating-linear-gradient(135deg,var(--line-3) 0 1.5px,transparent 0 6px),var(--chip)}
-.svc-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto;align-items:center;gap:4px 20px;padding:14px 0;border-top:1px solid var(--line-2);scroll-margin-top:24px}
-#services{gap:0}
-#services h2{margin-bottom:8px}
-h2+.svc-row{border-top:0}
-.svc-name{display:flex;flex-direction:column;line-height:1.45}
-.svc-name b{font-size:17px;font-weight:500}
-.svc-name small{font-size:14px;color:var(--muted)}
-.svc-state{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--muted)}
-.svc-note{grid-column:2/-1;font-size:14px;color:var(--muted)}
-.svc-note a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
-/* Arriving from 「查看原因」: a line down the side says which one was meant. */
-.svc-row:target{box-shadow:-32px 0 0 var(--surface),-34px 0 0 var(--ink)}
 
 /* Members: find the person, then act on that one person. */
 .people{display:grid;grid-template-columns:400px minmax(0,1fr);gap:0 64px;align-items:start}
@@ -118,8 +96,8 @@ h2+.svc-row{border-top:0}
 .person+.person{margin-top:64px}
 .people[data-live] .person{margin-top:0}
 .phead{display:flex;align-items:center;gap:20px;min-width:0}
-.phead .ident,.whoami .ident{flex:none;grid-template-columns:repeat(7,6px);gap:2px}
-.phead .ident .cell,.whoami .ident .cell{width:6px;height:6px}
+.phead .ident{flex:none;grid-template-columns:repeat(7,6px);gap:2px}
+.phead .ident .cell{width:6px;height:6px}
 .phead>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .phead h2{font-size:34px;line-height:1.2;font-weight:400}
 .phead h2:focus{outline:0}
@@ -214,15 +192,9 @@ h2+.svc-row{border-top:0}
   .person{gap:28px}
   .phead{align-items:flex-start;flex-wrap:wrap;gap:12px 16px}
   .phead>div{flex-basis:200px}
-  .rn-fields{grid-template-columns:minmax(0,1fr)}
   .grant-form{grid-template-columns:minmax(0,1fr)}
   .line{flex-wrap:wrap}
   .line form{flex:1 1 100%;justify-content:space-between}
-  .svc-row{grid-template-columns:52px minmax(0,1fr) auto;gap:2px 16px}
-  .svc-row .gap{grid-row:1/3}
-  .svc-row .svc-name,.svc-row .svc-state{grid-column:2}
-  .svc-row>.button,.svc-row>form{grid-column:3;grid-row:1/3}
-  .svc-note{grid-column:1/-1;margin-top:6px!important}
   .svc{flex-wrap:wrap;gap:10px 16px}
   .svc-seg{flex:1 1 100%}
   .svc-seg button{flex:1}

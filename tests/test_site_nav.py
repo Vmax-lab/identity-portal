@@ -25,8 +25,9 @@ class SiteNavTests(unittest.TestCase):
         self.directory.members[2]['attributes']['portal'].update(headscale_user_id='202', grants={'network': {'state': 'allow'}})
 
     def test_home_is_one_click_away_and_the_current_site_is_marked(self):
+        self.directory.members[2]['attributes']['portal'].update(portal_admin=True)
         self.login(2)
-        for path, here, name in (('/account', 'portal', 'J4RV1S 主站'), ('/network', 'network', 'Tail')):
+        for path, here, name in (('/manage/settings', 'portal', 'J4RV1S 主站'), ('/network', 'network', 'Tail')):
             block = nav(self.client.get(path).text)
             self.assertIn('<a class="sites-home" href="/">回主站</a>', block, path)
             self.assertIn(f'aria-label="站点切换，当前为 {name}"', block, path)
@@ -34,11 +35,12 @@ class SiteNavTests(unittest.TestCase):
             self.assertEqual(re.findall(r'data-site="(\w+)" aria-current="page"', block), [here], path)
             self.assertNotRegex(block, r'https?://', 'rows are pointed at the sites by the script, from the portal\'s own list')
 
-    def test_home_itself_has_only_its_mark_at_the_top_left(self):
+    def test_pages_of_the_new_morning_have_only_the_mark_at_the_top_left(self):
         self.login(2)
-        text = self.client.get('/').text
-        self.assertNotIn('class="sites"', text)
-        self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')
+        for path in ('/', '/account'):
+            text = self.client.get(path).text
+            self.assertNotIn('class="sites"', text)
+            self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')
 
     def test_rows_that_cannot_be_entered_lead_to_the_reason(self):
         script = (DIST / 'shell.js').read_text()
