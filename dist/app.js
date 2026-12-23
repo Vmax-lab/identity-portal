@@ -110,6 +110,7 @@
       play(end, p => ({transform: matrix(...doors(p))}));
       play(knot, p => ({transform: `scale(${(tied.width / full.width / small[0]) ** (1 - p)},${(tied.height / full.height / small[1]) ** (1 - p)})`}));
       for (const leaf of [left, right]) fade(leaf, ramp(.10, .52));
+      fade(part('.eaves'), p => .92 * ramp(.34, .72)(p));
       // The dark round the edges belongs to the window, not to the doors: it stays where it is while they grow.
       play(part('.edge'), p => { const [x, y, e, f] = doors(p); return {opacity: ramp(.3, .92)(p), transform: matrix(1 / x, 1 / y, -e / x, -f / y)}; });
       return link => { const to = new URL(link.href); to.searchParams.set('from', 'home'); return to; };

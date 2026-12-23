@@ -152,7 +152,7 @@ KNOT = np.vstack([cords.cord(-1), cords.cord(1)])      # both cords' middle line
 # box: left, top from the skyline, width, height. The lines land where the ground is.
 SHAPES = dict(
     wide=dict(q=2, hz=540, wide=1440, s=(-20, -424, 480, 504), m=((392, -96, 396, 222), (588, 37.5, 0)), t=((772, -444, 332, 556), (918, -314, 1., [(816, 60, .9, 4), (912, 96, 1., 5), (1018, 48, .7, 3)])), e=((1020, -92, 420, 222), (1240, 42, 0))),
-    tall=dict(q=2.5, hz=620.5, wide=390, s=(-24, -570, 240, 390), m=((0, -50, 204, 124), (98, 19.6, 2)), t=((196, -444, 194, 480), (288, -358.5, .60, [(190 + 10, 26, .9, 4), (384 - 4, 14, .8, 3)], 1.24, .94, -20)), e=((178, -50, 212, 124), (291, 21.4, 2))),
+    tall=dict(q=2.5, fine=dict(m=4), hz=620.5, wide=390, s=(-24, -570, 240, 390), m=((0, -50, 204, 124), (98, 19.6, 2)), t=((196, -444, 194, 480), (288, -358.5, .60, [(190 + 10, 26, .9, 4), (384 - 4, 14, .8, 3)], 1.24, .94, -20)), e=((178, -50, 212, 124), (291, 21.4, 2))),
     # Alone on the page: the same things from close by, drawn finer. The house and the screen serve every window; the satellites spread out over theirs.
     near=dict(q=4, m=((392, -96, 396, 222), (588, 37.5, 0)), e=((1020, -92, 420, 222), (1240, 42, 0))),
     nearwide=dict(q=1.8, t=((330, -650, 1060, 800), (850, -326, 2.2, [(395, 38, .8, 2), (610, 84, .95, 4), (948, 128, 1., 5), (1256, 66, .85, 3), (1340, 30, .6, 1)]))),
@@ -162,7 +162,7 @@ SHAPES = dict(
 def layer(shape, key):
     s = SHAPES[shape]
     if key == 's': L = Layer(s['s'], s['q']); plume(L, shape, s['wide'], s['hz']); return L, None
-    L = Layer(s[key][0], s['q']); return L, dict(m=mission, t=tail, e=emby)[key](L, *s[key][1])
+    L = Layer(s[key][0], s.get('fine', {}).get(key, s['q'])); return L, dict(m=mission, t=tail, e=emby)[key](L, *s[key][1])
 
 
 if __name__ == '__main__':
