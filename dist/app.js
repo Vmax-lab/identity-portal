@@ -75,9 +75,10 @@
       travel(limb, p => at(p, 1, turn * (p - 1), grow ** (p - 1), end), tall ? ramp(.28, .66) : ramp(.06, .46));
       fade(orbit.firstElementChild, ramp(.40, .88));
       // The trail stands up and draws together into one thin line of light, which stands there when STARGATE opens.
-      const line = ramp(.50, .76), foothold = p => [between(foot[0], end[0], p), between(tall ? skyline : foot[1], end[1], p)];
+      // It gets to its place a little ahead of everything else: on a quick line STARGATE takes over before the last frames here.
+      const line = ramp(.50, .76), ahead = p => p + p * p * (1 - p), foothold = p => [between(foot[0], end[0], ahead(p)), between(tall ? skyline : foot[1], end[1], p)];
       play(part('.beam'), p => {
-        const [x, y] = foothold(p), wide = 1 + 5 * (1 - line(p)), high = 1 + 2.4 * (1 - ramp(.62, 1)(p));
+        const [x, y] = foothold(p), wide = 1 + 5 * (1 - line(p)), high = 1 + 2.4 * (1 - ramp(.56, .88)(p));
         return {opacity: .9 * line(p), transform: `translate(${(x - end[0]).toFixed(3)}px,${(y - end[1]).toFixed(3)}px) scale(${wide.toFixed(4)},${high.toFixed(4)})`};
       });
       // Squeezed after it is turned, so the two are kept apart: a browser blends them badly inside one matrix.
@@ -86,7 +87,7 @@
         const x = .2 ** p * (1 - .94 * ramp(.26, .62)(p)), y = between(foot[1], end[1], p) - top + raised * (1 - p);
         return {
           opacity: 1 - ramp(.54, .72)(p),
-          transform: `translate(${(between(foot[0], end[0], p) - left).toFixed(3)}px,${y.toFixed(3)}px) scale(${x.toFixed(5)},${(1.6 ** p).toFixed(5)}) rotate(${(-lean * Math.min(p / .72, 1)).toFixed(5)}rad) translate(${left - foot[0]}px,${top - foot[1]}px)`,
+          transform: `translate(${(between(foot[0], end[0], ahead(p)) - left).toFixed(3)}px,${y.toFixed(3)}px) scale(${x.toFixed(5)},${(1.6 ** p).toFixed(5)}) rotate(${(-lean * Math.min(p / .72, 1)).toFixed(5)}rad) translate(${left - foot[0]}px,${top - foot[1]}px)`,
         };
       });
       return (link => new URL('/auth/login?next=%23from-home', link.href));
