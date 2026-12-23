@@ -172,7 +172,7 @@ class TailMenuScopeTests(unittest.TestCase):
         css = re.sub(r'/\*.*?\*/', '', (DIST / 'tail.css').read_text(), flags=re.S)
         selectors = [part.strip() for block in re.findall(r'([^{}]+)\{[^{}]*\}', css) for part in block.split(',')]
         self.assertTrue([s for s in selectors if s.startswith('.act-menu')], 'the row menu has its own name')
-        self.assertEqual([s for s in selectors if re.search(r'\.(menu|menu-panel|sites-panel|palette|confirm)\b(?!-)', s)], [])
+        self.assertEqual([s for s in selectors if re.search(r'\.(menu|menu-panel|palette|confirm)\b(?!-)', s)], [])
 
 
 if __name__ == '__main__':

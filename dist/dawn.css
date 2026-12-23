@@ -4,8 +4,8 @@
 :root.dawn{
   --ink:#F4EFE8;--ink-rgb:244 239 232;--ink-2:#D8D3CE;--muted:#B3B0B2;--muted-2:#A5A3A8;--faint:#5E606B;
   --bg:#06070C;--bg-rgb:6 7 12;--surface:#10131D;--surface-2:#161A26;--on-ink:#0A0C14;
-  --line:#2A2E3D;--line-2:#1F2331;--line-3:#474C5E;--chip:#1C2130;--cell:rgb(var(--ink-rgb) / .1);
-  --ok:#6CC49A;--ok-bg:#142A23;--ok-ink:#A6DFC3;--warn:#E2AD5E;--danger:#EC8B80;--danger-ink:#F3ADA5;--danger-bg:#37201F;--danger-line:#6B3F3A;
+  --line:#2A2E3D;--line-2:#1F2331;--line-3:#474C5E;--chip:#1C2130;
+  --ok:#6CC49A;--ok-ink:#A6DFC3;--warn:#E2AD5E;--danger:#EC8B80;--danger-ink:#F3ADA5;--danger-line:#6B3F3A;
   --shade:rgb(0 0 0 / .7);
   --g:clamp(20px,4.45vw,96px);--ease:cubic-bezier(.16,1,.3,1);--walk:cubic-bezier(.25,.27,.42,1);--dark:5 6 11;
   color-scheme:dark}

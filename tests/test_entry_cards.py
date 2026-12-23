@@ -26,14 +26,9 @@ def rules(css, media=None):
     return {selector.strip(): body.strip() for selector, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css)}
 
 
-TIMES = ('day', 'dawn', 'dusk', 'night')
-
-
-def tokens(css, time='day'):
-    """The colours of one time of day: the defaults (day), with that theme's own values on top."""
-    def block(start):
-        return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(start):css.index('}', css.index(start))]))
-    return {**block(':root'), **(block(f'[data-time={time}]{{') if time != 'day' else {})}
+def tokens(css):
+    """The site's colours: one set, for every page and every hour."""
+    return dict(re.findall(r'--([\w-]+):\s*(#[0-9A-Fa-f]{6})', css[css.index(':root'):css.index('}', css.index(':root'))]))
 
 
 def luminance(color):
@@ -233,15 +228,13 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('Emby', home)
 
     def test_greys_used_for_words_meet_aa(self):
-        # Every time of day: quiet words on a page or a card, and the words that stand on the wall and on the floor.
-        for time in TIMES:
-            base = tokens(self.shared, time)
-            for words, ground in (('ink', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
-                                  ('danger', 'surface'), ('danger-ink', 'danger-bg'), ('ok-ink', 'ok-bg'), ('ok', 'surface'), ('on-ink', 'danger'),
-                                  ('ink-2', 'wall'), ('ink-2', 'wall-lo'), ('ink-2', 'floor'), ('ink-2', 'floor-lo')):
-                self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (time, words, ground))
+        base = tokens((DIST / 'dawn.css').read_text())
+        for words, ground in (('ink', 'bg'), ('ink-2', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
+                              ('danger', 'surface'), ('danger-ink', 'bg'), ('ok-ink', 'bg'), ('ok', 'surface'),
+                              ('warn', 'bg'), ('on-ink', 'danger')):
+            self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (words, ground))
         # --faint stays for lines and dots only: no rule on the portal pages writes words in it.
-        for name in ('styles.css', 'dawn.css', 'home.css', 'gate.css', 'account.css', 'tail.css'):
+        for name in ('styles.css', 'dawn.css', 'home.css', 'gate.css', 'inner.css', 'manage.css', 'tail.css'):
             for selector, body in rules((DIST / name).read_text()).items():
                 if 'color:var(--faint)' in body.replace(' ', ''):
                     self.fail(f'{name}: {selector} writes text in --faint')

@@ -18,13 +18,11 @@ python3.12 -m venv .venv
 ## 目录
 
 - `identity/` 提供身份接入、权限判断、账号和应用服务。
-- `dist/` 与 `templates/` 提供静态资源和页面。首页和登录前的入口是同一个清晨：一道地平线，光弧升空是 STARGATE，雾里的山是 Mission，有灯的海是 Tail；一个人能进哪几个，画面就由哪几处景组成（`templates/dawn.html`、`dist/dawn.css`、`dist/dawn.js`）。
-  站内页面（目前是账号页，`templates/inner.html`、`dist/inner.css`）上面是同一道地平线裁成的一条（`dist/strips/`），下面是带分隔线的列表，不用卡片。
-  其余页面暂时还是旧的墙面和洞口，颜色随早、中、傍晚、夜里变（`data-time`）。
-  `dist/styles.css` 是公共部分，`home.css`、`gate.css`、`account.css`、`tail.css` 各管一类页面。
-- `art/dawn/` 是画这些景的脚本，网站运行时不需要。改画面后重跑：`python3 -m venv 目录 && 目录/bin/pip install numpy scipy numba pillow && 目录/bin/python art/dawn/scene.py [场景名…]`，结果写进 `dist/dawn/`（每层一份 AVIF，另一份 WebP 给不认 AVIF 的旧内核），并重裁 `dist/places/` 和 `dist/strips/`；只重裁用 `--places`。场景名是 `s`、`m`、`t` 的组合，手机竖版加 `-tall`。
-- 右上角头像的面板（`templates/pass_menu.html`）每页都一样：上面是每个站的一扇窗，下面是账号；没有权限的平台不出现，原因只在账号页写。窗里的小图在 `dist/places/`，是从首页那张画里裁的。
-- 还没改版的内页，左上角仍是 `templates/site_nav.html`。
+- `dist/` 与 `templates/` 提供静态资源和页面。所有页面是同一个清晨的世界：行星边缘上升起的尾迹是 STARGATE，挂着绳结的木屋是 Mission，天上的卫星是 Tail，露天银幕是 Emby；一个人能进哪几个，首页就有哪几样（`templates/dawn.html`、`dist/dawn.css`、`dist/dawn.js`、`dist/home.css`）。世界本身是一张图，每样东西各是一层，图在 `dist/dawn/`。
+  站内页面都用 `templates/inner.html` 和 `dist/inner.css`：上面是同一个世界裁成的一条（`dist/dawn/strip.*`，每页同一张，切页不重新下载），下面是带分隔线的列表，不用卡片。Tail 页上每台设备是地上的一盏灯，连着的才亮，并有一道光接到卫星。出错页和退出页也用它，所以 `inner.css`、`dawn.js` 和这一条图不登录也能取。
+  `dist/styles.css` 是公共部分（字体、按钮、面板、⌘K），颜色在 `dist/dawn.css`；`home.css`、`gate.css`、`manage.css`、`tail.css` 各管一类页面。
+  从首页走进 STARGATE 或 Mission 是一次推近（`dist/app.js`）：最后一帧和对方站的第一帧相同，两边的画法要一起改（`dist/home.css` 的 `.orbit`、`templates/doors.html` 和 `dist/doors.css`）。
+- 右上角头像的面板（`templates/pass_menu.html`）每页都一样：上面是每个站的一扇窗，下面是账号；没有权限的平台不出现，原因只在账号页写。窗里的小图在 `dist/places/`，账号页和 ⌘K 用的是同一组。
 - `tests/` 使用合成数据覆盖身份、权限、网络与恢复行为。
 - `deploy/` 提供可按环境填写的部署示例。
 

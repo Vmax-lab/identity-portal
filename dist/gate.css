@@ -1,4 +1,4 @@
-/* The gate: the same morning a little earlier, close to the first line of light, where the ridge meets the water. 登录 steps
+/* The gate: the same morning a little earlier, close to the first line of light. 登录 steps
    back and brings the light: the sign-in page stands further back in the same place, and the home page is all of it. */
 .gate{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:max(100svh,320px);display:flex;flex-direction:column}
 .gate>.before{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity 1s var(--ease);
