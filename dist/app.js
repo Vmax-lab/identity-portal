@@ -140,7 +140,9 @@
     home.classList.add('going');
     steps[key]();
     fade(part('.fine'), p => 1 - ramp(.4, .9)(p));
-    for (const node of words()) walk.moves.push(node.animate({opacity: [0, 1]}, {duration: 130, delay: 90, easing: 'ease-out', fill: 'both'}));
+    // On a tall window the names stand where Mission's lit doors still are at first: there they come later, and quicker.
+    const over = key === 'm' && innerWidth < innerHeight;
+    for (const node of words()) walk.moves.push(node.animate({opacity: [0, 1]}, {...(over && node === lands ? {duration: 70, delay: 155} : {duration: 130, delay: 90}), easing: 'ease-out', fill: 'both'}));
     const mine = walk;
     Promise.all(mine.moves.map(move => move.finished)).then(() => { if (walk === mine) back(); }, () => {});
   };
