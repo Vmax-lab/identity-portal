@@ -1,7 +1,7 @@
-{% extends 'inner.html' %}{% set site = 'Tail' %}{% set scene = 'tail' %}{% set place = 'at-sea' %}{% block title %}接入新设备{% endblock %}
+{% extends 'inner.html' %}{% from 'dawn.html' import satellites %}{% set site = 'Tail' %}{% set place = 'linked' %}{% block title %}接入新设备{% endblock %}
 {% block css %}<link rel="stylesheet" href="/tail.css">{% endblock %}{% block js %}<script src="/tail.js" defer></script>{% endblock %}
 {# The new device is already out there with its lamp off: it goes on only when the device is really connected, on the list. #}
-{% block strip %}<ul class="fleet"><li class="boat off" data-boat="new"><i class="hull"></i></li></ul>{% endblock %}
+{% block strip %}{{ satellites() }}<ul class="lamps"><li class="lamp off" data-lamp="new"><i class="bulb"></i></li></ul>{% endblock %}
 {% block head %}{% set src = request.values.get('from') if back %}<div class="head"><h1>接入新设备</h1><p class="backs"><a class="back-to" href="{{ network_path }}{{ '?from=' ~ src if src }}">返回设备列表</a>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</p></div>{% endblock %}
 {% block content %}{% set src = request.values.get('from') if back %}<form method="post" action="{{ network_path }}/key"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}
 <section class="part step" aria-labelledby="kind"><h2 id="kind"><span class="num now">1</span>这是什么设备？</h2><div class="kinds" role="radiogroup" aria-labelledby="kind">

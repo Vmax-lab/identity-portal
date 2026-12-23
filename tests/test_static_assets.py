@@ -134,7 +134,7 @@ class StaticAssetTests(unittest.TestCase):
     def test_static_cache_policy_does_not_carry_over_to_html_or_json(self):
         self.sign_in()
         with self.app.app_context():
-            for asset, dynamic in (('/gate.js', '/'), ('/app.js', '/api/me')):
+            for asset, dynamic in (('/dawn.js', '/'), ('/app.js', '/api/me')):
                 with self.client.get(asset) as response:
                     self.assertNotIn('Set-Cookie', response.headers)
                 with self.client.get(dynamic) as response:
@@ -142,7 +142,7 @@ class StaticAssetTests(unittest.TestCase):
                     self.assertIn('Set-Cookie', response.headers)
 
     def test_host_dynamic_session_and_live_directory_checks_still_apply(self):
-        self.assertEqual(self.client.get('/gate.js', headers={'Host': 'other.example'}).status_code, 400)
+        self.assertEqual(self.client.get('/dawn.js', headers={'Host': 'other.example'}).status_code, 400)
         self.sign_in()
         with self.client.get('/api/me') as response:
             self.assertIn('Set-Cookie', response.headers)

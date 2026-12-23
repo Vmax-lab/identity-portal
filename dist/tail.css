@@ -1,25 +1,35 @@
-/* Tail: the same morning from close to the water. Every device that is still in the network is a boat there, and its lamp is on
-   only while it is connected; tail.js finds each one its place. Under it the devices again, line by line. */
-.dawn .at-sea{--strip:clamp(400px,33vw,600px);--over:120px}
-.at-sea .strip{background:linear-gradient(180deg,#262C48,#43425D 18%,#8A6469 32%,#C98A6C 39%,#10131F 39.4%,#0A0E1A 60%,#06070C)}
-.at-sea .strip img{object-position:68% 0;transform-origin:66% 39%}
-.at-sea .strip::after{background:linear-gradient(180deg,rgb(6 7 12 / .5),rgb(6 7 12 / .22) 17%,rgb(6 7 12 / 0) 30%,rgb(6 7 12 / 0) 56%,rgb(6 7 12 / .5) 76%,rgb(6 7 12))}
-
-.fleet{display:none;position:absolute;inset:0;z-index:1;margin:0;padding:0;list-style:none}
-.js .fleet{display:block}
-.boat{position:absolute;left:var(--x);top:var(--y);transition:opacity .35s ease-out}
-.boat i{position:absolute;background:0 0/100% 100% no-repeat}
-.hull{left:calc(var(--u) * -1.2);top:calc(var(--u) * -1.7);width:calc(var(--u) * 2.4);height:calc(var(--u) * 2);background-image:url(/strips/boat.webp)!important;transform:scaleX(var(--f,1))}
-.lamp{left:calc(var(--u) * -1.66);top:calc(var(--u) * -2.9);width:calc(var(--u) * 3.2);height:calc(var(--u) * 6);background-image:url(/strips/lamp.webp)!important;transform-origin:51.9% 24%;transform:scaleX(var(--f,1));transition:opacity .5s ease-out,transform .5s var(--ease)}
-.js .strip:not(.ready) .lamp{opacity:0;transform:scale(.6)}
-.js .strip.ready.lit .lamp{transition-delay:0s}
-.strip.ready .lamp{transition-delay:var(--w,0s)}
-.boat span{position:absolute;top:calc(var(--u) * .16 + 2px);left:0;max-width:calc(var(--slot,120px) + 24px);padding:3px 14px;background:radial-gradient(closest-side,rgb(var(--dark) / .74),rgb(var(--dark) / .6) 55%,rgb(var(--dark) / 0));transform:translateX(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.5;color:var(--ink);text-shadow:0 0 2px rgb(var(--dark)),0 0 5px rgb(var(--dark) / .9),0 0 12px rgb(var(--dark) / .9);transition:opacity .25s ease-out}
-.fleet:not(.named) .boat span{opacity:0}
-.boat.aside{opacity:.22}
-.boat.at{z-index:9!important}
-.fleet .boat.at span{opacity:1}
-.fleet:has(.at) .boat:not(.at){opacity:.45}
+/* Tail: every device that is still in the network is a lamp on the ground. One that is connected is lit and has its ray up to a
+   satellite; tail.js finds each its place. Under it the devices again, line by line. */
+.dawn .linked{--strip:clamp(400px,33vw,600px);--hz:.52;--close:1.25;--across:.72;--veil:.34;--over:120px}
+.sats,.lamps{position:absolute;inset:0;margin:0;padding:0;list-style:none}
+.sats{z-index:3;view-transition-name:satellites}
+.lamps{display:none;z-index:4}
+.js .lamps{display:block}
+/* Three of them in one picture; --sat is the width of the biggest. */
+.sat{position:absolute;left:var(--l);top:var(--t);width:calc(var(--sat) * var(--z,1));aspect-ratio:1.6;transform:translate(-50%,-50%);background:url(/dawn/sats.webp) var(--p,0) 0/300% 100% no-repeat;background-image:image-set(url(/dawn/sats.avif) type("image/avif"),url(/dawn/sats.webp) type("image/webp"))}
+.sats{--sat:clamp(96px,9.4vw,172px)}
+.sat.a{--l:61%;--t:31%}.sat.b{--l:82%;--t:37%;--z:.66;--p:50%}.sat.d{--l:42%;--t:36%;--z:.56;--p:100%}
+.link,.ray{position:absolute;width:1.5px;height:var(--long,0);margin-left:-.75px;transform:rotate(var(--turn,0deg));transform-origin:50% 100%}
+.link{left:var(--x);top:var(--y);margin-top:calc(var(--long,0px) * -1);width:1px;background:linear-gradient(rgb(178 192 255 / .4),rgb(178 192 255 / .4))}
+.lamp{position:absolute;left:var(--x);top:var(--y);transition:opacity .35s ease-out}
+.bulb{position:absolute;left:calc(var(--u) * -1);top:calc(var(--u) * -1);width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;box-shadow:inset 0 0 0 1.5px rgb(196 188 198 / .8);background:rgb(12 13 20 / .7)}
+.on .bulb{box-shadow:none;background:radial-gradient(circle,#FFFBEF 18%,#FFD59A 34%,rgb(255 186 104 / .5) 52%,rgb(255 170 90 / 0) 100%);transform:scale(1.7)}
+/* What the lamp lights of the ground. */
+.on .bulb::after{content:'';position:absolute;z-index:-1;left:-300%;top:-10%;width:700%;height:170%;background:radial-gradient(closest-side,rgb(255 178 98 / .42),rgb(255 160 84 / .16) 46%,rgb(255 150 80 / 0))}
+.ray{bottom:0;left:0;background:linear-gradient(0deg,rgb(255 216 160 / .85),rgb(236 206 190 / .34) 40%,rgb(190 198 255 / .16));transition:opacity .5s ease-out}
+.on .bulb{transition:opacity .5s ease-out}
+.js .strip:not(.ready) :is(.ray,.sat,.link),.js .strip:not(.ready) .on .bulb{opacity:0}
+.strip.ready .on :is(.ray,.bulb){transition-delay:var(--w,0s)}
+.strip.ready :is(.sat,.link){transition:opacity .7s ease-out}
+.strip.here :is(.sat,.link){transition:none}
+.js .strip.ready.lit .on :is(.ray,.bulb){transition-delay:0s}
+.lamp span{position:absolute;top:calc(var(--u) + 3px);left:0;max-width:calc(var(--slot,120px) + 24px);padding:3px 14px;background:radial-gradient(closest-side,rgb(var(--dark) / .62),rgb(var(--dark) / .44) 55%,rgb(var(--dark) / 0));transform:translateX(-50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.5;color:var(--ink);text-shadow:0 0 2px rgb(var(--dark)),0 0 5px rgb(var(--dark) / .9);transition:opacity .25s ease-out}
+.lamp.off span{color:var(--ink-2)}
+.lamps:not(.named) .lamp span{opacity:0}
+.lamp.aside{opacity:.2}
+.lamp.at{z-index:9!important}
+.lamps .lamp.at span{opacity:1}
+.lamps:has(.at) .lamp:not(.at){opacity:.4}
 
 .backs{display:flex;flex-wrap:wrap;gap:0 24px}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 32px;margin-top:4px;font-size:16px}
@@ -56,7 +66,7 @@
 .trow{position:relative;min-height:66px}
 .trow[hidden]{display:none}
 .c-dev{display:flex;align-items:center;gap:14px;min-width:0}
-/* The same lamp, small: lit, out, or gone from the water. */
+/* The same lamp, small: lit, out, or taken away. */
 .dot{flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted-2)}
 .dot.on{background:#FFE2B4;box-shadow:0 0 0 3px rgb(255 206 140 / .16),0 0 12px 3px rgb(255 190 110 / .5)}
 .dot.exp{width:11px;height:1.5px;margin:0 -1px;border-radius:0;background:var(--muted-2);box-shadow:none}
@@ -157,7 +167,9 @@
 @keyframes shine{from{opacity:0}}
 @media (hover:none){.copy .ic{opacity:1}}
 @media (max-width:760px){
-  .dawn .at-sea{--strip:clamp(440px,104vw,520px);--over:150px}
+  .dawn .linked{--strip:clamp(440px,104vw,520px);--hz:.45;--across:.8;--over:150px}
+  .sats{--sat:96px}
+  .sat.a{--l:60%;--t:26%}.sat.b{--l:86%;--t:34%}.sat.d{--l:24%;--t:31%}
   .head.sides{flex-direction:column;align-items:flex-start}
   .head.sides .button{width:100%}
   .tools{flex-direction:column;align-items:stretch;gap:10px}
@@ -186,4 +198,4 @@
   .acts{align-self:stretch}
 }
 @media (max-width:480px){.how .row:not(.quiet){flex-direction:row!important}}
-@media (prefers-reduced-motion:reduce){.boat,.boat span,.lamp,.kind::before,.seg button::after,.chip::after,.ostabs label::after,.copy .ic{transition:none}.act-menu,.act.closing .act-menu,.code span,.os-p{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.lamp,.lamp span,.ray,.on .bulb,.strip.ready :is(.sat,.link),.kind::before,.seg button::after,.chip::after,.ostabs label::after,.copy .ic{transition:none}.act-menu,.act.closing .act-menu,.code span,.os-p{animation:none!important}}

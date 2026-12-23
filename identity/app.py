@@ -29,23 +29,22 @@ from .network import expire_member_network, install_network, member_network_summ
 # The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
 # this person, s = STARGATE, m = Mission, t = Tail, e = Emby, left to right. s and t are in the sky, m and e on the ground.
 LANDS = {'amax': 's', 'mission': 'm', 'network': 't', 'media': 'e'}
-# Inner pages and the account panel still show strips and windows cut from the earlier picture; it has one for every mix of s, m and t.
-MIXES = ('smt', 'sm', 'mt', 'st', 's', 'm', 't')
-VIEWS = {'amax': 'orbit', 'mission': 'ridge', 'network': 'sea'}
+# What stands for each of them in the account panel, on the account page and in the palette (dist/places).
+VIEWS = {'amax': 'orbit', 'mission': 'house', 'network': 'satellites', 'media': 'screen'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
 PUBLIC_ASSETS = frozenset({
-    '/styles.css', '/account.css', '/favicon.svg', '/icon-180.png', '/gate.css', '/gate.js', '/dawn.css', '/dawn.js', '/dawn/grain.png',
+    '/styles.css', '/favicon.svg', '/icon-180.png', '/gate.css', '/dawn.css', '/dawn.js', '/inner.css', '/dawn/grain.png',
+    '/dawn/strip.avif', '/dawn/strip.webp',
     *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')),
     '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
 })
 MEMBER_ASSETS = frozenset({
     *(f'/dawn/{name}.{kind}' for key in LANDS.values() for name in (key, f'{key}-tall') for kind in ('avif', 'webp')),
-    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 't-near', 't-near-tall', 'west') for kind in ('avif', 'webp')),
-    *(f'/places/{view}.webp' for view in (*VIEWS.values(), *(f'home-{mix}' for mix in MIXES))),
-    *(f'/strips/{name}.webp' for name in (*MIXES, 'tail', 'boat', 'lamp')),
-    '/home.css', '/doors.css', '/inner.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
+    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 't-near', 't-near-tall', 'west', 'sats') for kind in ('avif', 'webp')),
+    *(f'/places/{view}.webp' for view in ('home', *VIEWS.values())),
+    '/home.css', '/doors.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 
@@ -321,6 +320,8 @@ def create_app(config=None, directory=None):
             g.catalogue = directory.applications()
         return g.catalogue
 
+    app.jinja_env.globals['VIEWS'] = VIEWS
+
     @app.context_processor
     def helpers():
         def can_use(app_id):
@@ -479,14 +480,10 @@ def create_app(config=None, directory=None):
             g.ways_in = {item['id']: item for item in map(entry, catalogue()) if item}
         return g.ways_in
 
-    def scene_of(entries):
-        mix = ''.join(key for app_id, key in LANDS.items() if app_id in entries)
-        return mix.replace('e', '') or 'smt'
-
     def places(here, entries=None):
         """The windows in the account panel: this site and the platforms this person can see on the home page."""
         entries = ways_in() if entries is None else entries
-        windows = [{'id': 'portal', 'href': '/', 'view': 'home-' + scene_of(entries)}]
+        windows = [{'id': 'portal', 'href': '/', 'view': 'home'}]
         windows += [{'id': app_id, 'app': entries[app_id], 'href': entries[app_id]['href'], 'view': view} for app_id, view in VIEWS.items() if app_id in entries]
         return [{**window, 'here': window['id'] == here} for window in windows]
 

@@ -45,20 +45,20 @@ class TailPageTests(unittest.TestCase):
         # The home card counts devices that can still connect.
         self.assertEqual(self.client.get('/api/network/summary').json, {'online': 1, 'total': 2})
 
-    def boats(self, path):
+    def lamps(self, path):
         page = self.client.get(path).text
-        return re.findall(r'<li class="boat (\w+)" data-boat="(\w+)"><i class="hull"></i>(<i class="lamp"></i>)?', page)
+        return re.findall(r'<li class="lamp (\w+)" data-lamp="(\w+)">(<i class="ray"></i>)?<i class="bulb"></i>', page)
 
-    def test_only_a_connected_device_has_its_lamp_on(self):
+    def test_only_a_connected_device_is_lit_and_joined_to_a_satellite(self):
         self.login(2)
-        lamp = '<i class="lamp"></i>'
-        self.assertEqual(self.boats('/network'), [('off', '30', ''), ('on', '20', lamp)])  # the revoked one is not on the water
-        # Every boat has its line in the list, which says the same in words.
+        ray = '<i class="ray"></i>'
+        self.assertEqual(self.lamps('/network'), [('off', '30', ''), ('on', '20', ray)])  # the revoked one is not on the ground
+        # Every lamp has its line in the list, which says the same in words.
         page = self.client.get('/network').text
         self.assertEqual(re.findall(r'data-node="(\w+)" data-state="(\w+)"', page), [('31', 'exp'), ('30', 'off'), ('20', 'on')])
         # A device that is only about to join waits without a light, also once it has its code.
-        self.assertEqual(self.boats('/network/new'), [('off', 'new', '')])
-        self.assertNotIn('class="lamp"', self.post('/network/key', os='unix').text)
+        self.assertEqual(self.lamps('/network/new'), [('off', 'new', '')])
+        self.assertNotIn('class="ray"', self.post('/network/key', os='unix').text)
 
     def test_no_revoked_filter_when_nothing_is_revoked(self):
         self.network.nodes.pop()

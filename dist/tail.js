@@ -1,4 +1,4 @@
-// Tail device pages: the boats, copy buttons, list filters, row menus, countdown and local times (confirmations: shell.js).
+// Tail device pages: the lamps, copy buttons, list filters, row menus, countdown and local times (confirmations: shell.js).
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const pad = number => String(number).padStart(2, '0');
 
@@ -22,28 +22,41 @@ all('[data-deadline]').forEach(node => {
   if (!isNaN(end)) tick();
 });
 
-// The water: every device gets a place of its own that stays the same from visit to visit. Far ones are small and near the
-// skyline. Names stand under them while there is room; with more devices the line under the pointer names its boat.
-const fleet = document.querySelector('.fleet'), boats = fleet ? [...fleet.children] : [];
-const boatOf = id => boats.find(boat => boat.dataset.boat === id);
-if (boats.length) {
+// The ground: every device gets a place of its own that stays the same from visit to visit. Far ones are small and near the
+// skyline. Names stand under them while there is room; with more devices the line under the pointer names its lamp. A lit one
+// is joined to the nearest satellite.
+const ground = document.querySelector('.lamps'), lamps = ground ? [...ground.children] : [];
+const lampOf = id => lamps.find(lamp => lamp.dataset.lamp === id);
+if (ground) {
   const chance = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261) / 2 ** 32;
-  const order = boats.map(boat => [chance(boat.dataset.boat + 'x'), boat]).sort((a, b) => a[0] - b[0]);
+  const order = lamps.map(lamp => [chance(lamp.dataset.lamp + 'x'), lamp]).sort((a, b) => a[0] - b[0]);
+  const join = (line, x, y, to) => {
+    line.style.setProperty('--long', Math.hypot(to.x - x, to.y - y) + 'px');
+    line.style.setProperty('--turn', Math.atan2(to.x - x, y - to.y) + 'rad');
+  };
   const place = () => {
-    const width = fleet.clientWidth, height = fleet.clientHeight, skyline = Math.max(width / 2.56, height) * .33;
-    const edge = width * .05, slot = (width - 2 * edge) / boats.length, named = slot >= 84;
-    const near = document.querySelector('.head').offsetTop - (named ? 44 : 22), far = skyline + Math.max(12, 48 - boats.length * 3), most = Math.min(slot * .62, width < 640 ? 34 : 58);
-    fleet.classList.toggle('named', named);
-    order.forEach(([, boat], i) => {
-      const own = chance(boat.dataset.boat), depth = boats.length === 1 ? .86 : ((i * .618 + .9) % 1) ** 1.25, y = far + (near - far) * depth;
-      const set = (name, value) => boat.style.setProperty(name, value);
-      set('--x', edge + slot * (i + (boats.length === 1 ? .36 : .5 + (own - .5) * .4)) + 'px');
+    const width = ground.clientWidth, height = ground.clientHeight, skyline = height * parseFloat(getComputedStyle(ground).getPropertyValue('--hz'));
+    const sats = all('.sat').map(sat => ({x: sat.offsetLeft, y: sat.offsetTop + sat.offsetHeight * .14}));
+    all('.link').forEach((line, i) => {
+      line.style.setProperty('--x', sats[0].x + 'px');
+      line.style.setProperty('--y', sats[0].y + 'px');
+      join(line, sats[0].x, sats[0].y, sats[i + 1]);
+    });
+    const edge = width * .05, slot = (width - 2 * edge) / lamps.length, named = slot >= 84;
+    const near = document.querySelector('.head').offsetTop - (named ? 36 : 16), far = skyline + 14;
+    ground.classList.toggle('named', named);
+    order.forEach(([, lamp], i) => {
+      const own = chance(lamp.dataset.lamp), depth = lamps.length === 1 ? .7 : ((i * .618 + .9) % 1) ** 1.1;
+      const x = edge + slot * (i + (lamps.length === 1 ? .62 : .5 + (own - .5) * .4)), y = far + (near - far) * depth;
+      const set = (name, value) => lamp.style.setProperty(name, value);
+      set('--x', x + 'px');
       set('--y', y + 'px');
-      set('--u', Math.max(7, Math.min(most, (y - skyline) * .4)) + 'px');
-      set('--f', own < .4 ? -1 : 1);
+      set('--u', Math.min(slot * .3, 3.2 + 3.6 * depth) + 'px');
       set('--slot', Math.max(120, slot - 10) + 'px');
-      set('--w', Math.min(i * 110, 1100) / 1000 + .25 + 's');
-      boat.style.zIndex = Math.round(depth * 8);
+      set('--w', Math.min(i * 90, 900) / 1000 + .25 + 's');
+      lamp.style.zIndex = Math.round(depth * 8);
+      const ray = lamp.querySelector('.ray');
+      if (ray) join(ray, x, y, sats.reduce((best, sat) => Math.abs(sat.x - x) < Math.abs(best.x - x) ? sat : best));
     });
   };
   place();
@@ -84,12 +97,12 @@ if (rows) {
       const match = (view.state === 'all' || row.dataset.state === view.state)
         && (!view.owner || row.dataset.owner === view.owner) && row.dataset.search.includes(view.text);
       row.hidden = !match;
-      boatOf(row.dataset.node)?.classList.toggle('aside', !match);
+      lampOf(row.dataset.node)?.classList.toggle('aside', !match);
       shown += match;
     }
     document.querySelector('[data-none]').hidden = shown > 0;
   });
-  const look = (event, on) => { const row = event.target.closest('.trow'); if (row) boatOf(row.dataset.node)?.classList.toggle('at', on); };
+  const look = (event, on) => { const row = event.target.closest('.trow'); if (row) lampOf(row.dataset.node)?.classList.toggle('at', on); };
   rows.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') look(event, true); });
   rows.addEventListener('pointerout', event => look(event, false));
   rows.addEventListener('focusin', event => look(event, true));

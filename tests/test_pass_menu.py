@@ -99,21 +99,28 @@ class PassMenuTests(unittest.TestCase):
                 for tag in re.findall(r'<a class="place".*?</a>', panel)]
 
     def test_the_panel_has_a_window_for_each_site_this_person_can_enter(self):
-        amax, mission = ('amax', 'https://compute.example', 'orbit', False), ('mission', 'https://mission.example', 'ridge', False)
+        amax, mission = ('amax', 'https://compute.example', 'orbit', False), ('mission', 'https://mission.example', 'house', False)
         # Two platforms are open to everyone; Tail has to be granted, and what is not granted is not there.
-        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home-sm', True), amax, mission])
+        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home', True), amax, mission])
         for path in ('/', '/account'):
-            self.assertEqual(self.windows(self.page(2, path)), [('portal', '/', 'home-smt', True), amax, mission, ('network', '/network', 'sea', False)])
+            self.assertEqual(self.windows(self.page(2, path)), [('portal', '/', 'home', True), amax, mission, ('network', '/network', 'satellites', False)])
         # Tail is a place of its own on this site, so there it is the one that says 当前.
         self.assertEqual([(site, here) for site, _, _, here in self.windows(self.page(2, '/network'))],
                          [('portal', False), ('amax', False), ('mission', False), ('network', True)])
         self.assertIn('data-count="4"', self.page(2, '/'))
         # A network manager looks after everyone's devices without Tail of their own.
-        self.assertIn(('network', '/manage/network', 'sea', False), self.windows(self.page(4, '/')))
+        self.assertIn(('network', '/manage/network', 'satellites', False), self.windows(self.page(4, '/')))
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny'}, 'mission': {'state': 'deny'}}
         text = self.page(3, '/')
-        self.assertEqual(self.windows(text), [('portal', '/', 'home-smt', True)])
+        self.assertEqual(self.windows(text), [('portal', '/', 'home', True)])
         self.assertIn('data-count="1"', text)
+        # Emby has its window as soon as it is granted, and only then.
+        self.directory.members[2]['attributes']['portal'].update(legacy_media=True)
+        self.directory.members[2]['attributes']['portal'].setdefault('grants', {})['media'] = {'state': 'allow', 'revision': 'g1'}
+        text = self.page(2, '/account')
+        self.assertEqual([(site, view) for site, _, view, _ in self.windows(text)],
+                         [('portal', 'home'), ('amax', 'orbit'), ('mission', 'house'), ('network', 'satellites'), ('media', 'screen')])
+        self.assertIn('data-count="5"', text)
 
     def test_a_platform_out_of_service_keeps_its_window_and_leads_to_the_reason(self):
         self.directory.apps[0]['enabled'] = False

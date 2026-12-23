@@ -3,21 +3,6 @@
   const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (!mac) document.querySelectorAll('[data-hotkey]').forEach(node => { node.textContent = 'Ctrl K'; });
 
-  // The building tells the time: which light is on the wall, and where the patch of sun has got to.
-  const root = document.documentElement;
-  const light = () => {
-    const now = new Date(), h = now.getHours() + now.getMinutes() / 60, time = h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night';
-    const p = time === 'night' ? .42 : (h - 5) / 14;
-    root.dataset.time = time;
-    root.style.setProperty('--sx', (p * 74 - 10).toFixed(2) + 'vw');
-    root.style.setProperty('--sk', (p * 72 - 38).toFixed(2) + 'deg');
-    const theme = document.querySelector('meta[name=theme-color]');
-    if (theme && !theme.hasAttribute('data-fixed')) theme.content = getComputedStyle(root).getPropertyValue('--wall-hi').trim();
-  };
-  light();
-  setInterval(() => { if (!document.hidden) light(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) light(); });
-
   let pending;
   const me = () => pending ||= fetch('/api/me', {credentials: 'same-origin', cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); });
@@ -48,10 +33,9 @@
   };
   document.querySelectorAll('[data-ident]').forEach(node => ident(node, node.dataset.ident));
 
-  // ⌘K palette. The platforms are shown by their landscape, everything else by a line drawing.
-  const VIEW = {amax: 'orbit', mission: 'ridge', network: 'sea'};
+  // ⌘K palette. The platforms are shown by what stands for them in the world, everything else by a line drawing.
+  const VIEW = {amax: 'orbit', mission: 'house', network: 'satellites', media: 'screen'};
   const SVG = {
-    media: '<svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="m6.7 5.9 3.6 2.1-3.6 2.1z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>',
     lock: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="6" width="8" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 6V4.5a2 2 0 0 1 4 0V6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
     people: '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 12c.6-2.2 2.4-3.4 4.5-3.4s3.9 1.2 4.5 3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
     pass: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="3" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 6h3M4 8.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
@@ -228,7 +212,7 @@
       to?.focus();
     });
   }
-  // Going to another site walks into its picture, as on the home page. A slow answer says so after a moment; a press or Esc stays here.
+  // Going to another site walks into its picture, into the dark every one of them opens from. A slow answer says so after a moment; a press or Esc stays here.
   function walkInto(event, link) {
     const picture = link.querySelector('img');
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('data-shut')
@@ -238,7 +222,7 @@
     walk.className = 'walk';
     says.setAttribute('role', 'status');
     says.append(`正在打开 ${link.querySelector('b').textContent}…`, Object.assign(document.createElement('small'), {textContent: '点一下就留在这里'}));
-    walk.append(picture.cloneNode(), says);
+    walk.append(picture.cloneNode(), document.createElement('i'), says);
     document.body.append(walk);
     const x = from.left + from.width / 2 - innerWidth / 2, y = from.top + from.height / 2 - innerHeight / 2;
     walk.animate([{opacity: 0, transform: `translate(${x}px,${y}px) scale(${Math.max(from.width / innerWidth, from.height / innerHeight)})`}, {opacity: 1, offset: .1}, {opacity: 1, transform: 'none'}],
@@ -256,30 +240,10 @@
   }
   addEventListener('pageshow', () => document.querySelectorAll('.walk').forEach(walk => walk.remove()));
 
-  // The two menus in the header: one open at a time; a click or the focus going elsewhere closes them.
+  // A click or the focus going elsewhere closes the menu.
   const leave = target => document.querySelectorAll('details[data-menu][open]').forEach(menu => { if (!menu.contains(target)) menu.open = false; });
   document.addEventListener('click', event => leave(event.target));
   document.addEventListener('focusin', event => leave(event.target));
-
-  // Site switcher: the same decision as the home page says where a row leads. Not known yet: the row keeps its link to
-  // the entry's own status on the account page.
-  document.querySelectorAll('.sites-menu').forEach(menu => menu.addEventListener('toggle', async () => {
-    if (!menu.open || menu.dataset.ready) return;
-    let data = null;
-    try { data = await me(); } catch {}
-    if (!data?.user) return;
-    menu.dataset.ready = '1';
-    for (const row of menu.querySelectorAll('[data-site]')) {
-      const app = data.apps.find(item => item.id === row.dataset.site), state = row.querySelector('.s-state');
-      if (row.hasAttribute('aria-current')) { row.addEventListener('click', event => { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); }); continue; }
-      if (!app) continue;
-      const ok = canEnter(app, data.user);
-      row.classList.toggle('shut', !ok);
-      row.href = link(app, data.user);
-      state.textContent = ok ? '' : '查看原因';
-      if (ok && app.id === 'media') { row.target = '_blank'; row.rel = 'noopener'; state.textContent = '新标签页'; }
-    }
-  }));
 
   // Confirmations: one dialog for the portal and Tail, the same single question as before. data-confirm on the
   // button or form is the question; data-body (else the text after the first ？) says what happens; the confirm

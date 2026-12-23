@@ -150,7 +150,7 @@ class EntryCardTests(unittest.TestCase):
         public = {path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}
         self.assertEqual(public | {path for path in MEMBER_ASSETS if path.startswith('/dawn/')}, files)
         # What names a platform is for members only.
-        self.assertEqual(public, {'/dawn/grain.png', *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp'))})
+        self.assertEqual(public, {'/dawn/grain.png', *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')), '/dawn/strip.avif', '/dawn/strip.webp'})
         weigh = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
         for kind in ('avif', 'webp'):
             for shape, limit in (('', 260_000), ('-tall', 200_000)):
@@ -178,17 +178,21 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('在新标签页打开', rows['media'])
         self.assertIn('>进入</a>', rows['amax'])
 
-    def test_account_page_stands_under_its_own_horizon_and_shows_each_platform_by_its_landscape(self):
-        self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
-        for pk, scene in ((1, 'smt'), (3, 'm')):
-            self.login(pk)
-            page = self.client.get('/account').text
-            self.assertIn(f'<img src="/strips/{scene}.webp"', page)
-            self.assertNotIn('account-card', page)
-        views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', page)
-        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'ridge'), (' data-shut', 'sea'), (' data-shut', '')])
-        self.assertEqual({path for path in MEMBER_ASSETS if path.startswith('/strips/')}, {f'/strips/{file.name}' for file in (DIST / 'strips').iterdir()})
-        self.assertLess(max(file.stat().st_size for file in (DIST / 'strips').iterdir()), 80_000)
+    def test_every_page_inside_stands_under_the_same_world(self):
+        self.directory.members[3]['attributes']['portal'].update(grants={'amax': {'state': 'deny', 'revision': 'g1'}}, portal_admin=True)
+        self.login(3)
+        for path in ('/account', '/manage', '/manage/settings', '/manage/members/id2', '/no-such-page'):
+            page = self.client.get(path).text
+            self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
+            # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
+            self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
+        # What stands for each platform, dark while it cannot be entered.
+        views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
+        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'house'), (' data-shut', 'satellites'), (' data-shut', 'screen')])
+        # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
+        size = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
+        self.assertLess(size('strip.avif', 'sats.avif'), 40_000)
+        self.assertLess(size('strip.webp'), 40_000)
 
     def test_change_password_goes_straight_to_the_identity_service_and_back(self):
         self.login(2)

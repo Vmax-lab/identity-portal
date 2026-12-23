@@ -1,13 +1,32 @@
-/* The pages inside the site: a strip of the morning on top, everything else as lines on the dark ground. A page chooses its own
-   view and says how tall it is (--strip) and how far its title reaches up into it (--over). */
-.dawn body{position:relative;overflow-x:hidden;--strip:clamp(232px,25vw,440px);--bar:80px;--over:58px}
-.strip{position:absolute;inset:0 0 auto;z-index:-1;height:var(--strip);overflow:hidden;pointer-events:none;background:linear-gradient(180deg,#07090F,#131A2C 30%,#3B3E58 60%,#7C5F6B 76%,#A3756A 82%,#0C101B 86%,#07090F)}
-.strip[data-scene=s]{background:linear-gradient(180deg,#05070B,#070A12 50%,#16254A 72%,#34508C 82%,#0C101B 86%,#07090F)}
-.strip img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:46% 100%;transform-origin:50% 82%}
-.strip::after{content:'';position:absolute;inset:0;background:radial-gradient(clamp(230px,27vw,460px) 34% at var(--g) 88%,rgb(6 7 12 / .62),rgb(6 7 12 / .5) 45%,rgb(6 7 12 / 0)),linear-gradient(180deg,rgb(6 7 12 / .56),rgb(6 7 12 / .34) 20%,rgb(6 7 12 / 0) 46%,rgb(6 7 12 / 0) 70%,rgb(6 7 12 / .24) 82%,rgb(6 7 12 / .72) 92%,rgb(6 7 12))}
-.strip>.fine{position:absolute;inset:0;background:url(/dawn/grain.png) 0 0/128px 128px}
-.js .strip img{opacity:0;transform:scale(1.05)}
-.js .strip.ready img{opacity:1;transform:none;transition:opacity .7s ease-out,transform 1.8s var(--ease)}
+/* The pages inside the site: a strip of the home page's world on top, everything else as lines on the dark ground. A page says how
+   tall its strip is (--strip), how far down it the skyline lies (--hz), how close the picture is (--close) and which side of it a
+   narrow window sees (--across), and how far its title reaches up into it (--over). */
+.dawn body{position:relative;overflow-x:hidden;--strip:clamp(232px,25vw,440px);--hz:.8;--close:1;--across:.24;--bar:80px;--over:58px}
+.strip{--sh:max(calc(100vw * var(--close) / 1.951),calc(var(--strip) * max(var(--hz) / .61,(1 - var(--hz)) / .39) + 1px));--sw:calc(var(--sh) * 1.951);--y:calc(var(--hz) * 100%);
+  position:absolute;inset:0 0 auto;z-index:-1;height:var(--strip);overflow:hidden;pointer-events:none;background:linear-gradient(90deg,rgb(6 9 14 / .9),rgb(6 9 14 / 0) 34%),linear-gradient(180deg,#07090F,#131A2C calc(var(--y) * .4),#3B3E58 calc(var(--y) * .74),#7C5F6B calc(var(--y) * .92),#A3756A var(--y),#171419 calc(var(--y) + .4%),#07090F)}
+.strip>picture img{position:absolute;left:calc((100vw - var(--sw)) * var(--across));top:calc(var(--strip) * var(--hz) - var(--sh) * .61);width:var(--sw);max-width:none;height:var(--sh)}
+.strip::before,.strip::after{content:'';position:absolute;inset:0;z-index:1}
+/* Behind the words on top and under the title; the foot of the strip goes over into the page. */
+.strip::before{background:linear-gradient(180deg,rgb(6 7 12 / .5),rgb(6 7 12 / var(--veil,.26)) 80px,rgb(6 7 12 / 0) calc(80px + var(--strip) * .16))}
+.strip::after{background:linear-gradient(180deg,rgb(6 7 12 / 0) calc(var(--y) - 4%),rgb(6 7 12 / .34) calc(var(--y) + (100% - var(--y)) * .34),rgb(6 7 12 / .8) calc(var(--y) + (100% - var(--y)) * .7),rgb(6 7 12))}
+.strip>.fine{position:absolute;inset:0;z-index:2;background:url(/dawn/grain.png) 0 0/128px 128px}
+@media (min-resolution:1.5dppx){.strip>.fine{background-size:64px 64px}}
+.js .strip picture{opacity:0}
+.js .strip.ready picture{opacity:1;transition:opacity .7s ease-out}
+.js .strip.here picture{transition:none}
+/* With little to say, the page has more sky: the words stand on the ground right under the skyline. */
+.dawn .says{--strip:clamp(420px,72vh,820px);--hz:.6;--over:calc(var(--strip) * .27)}
+.says .head{max-width:680px}
+.head>p:not(.acts){max-width:44em;font-size:17px;line-height:1.65;color:var(--ink-2);text-wrap:pretty}
+.head>h1+p{padding-top:14px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.says .acts{padding-top:26px}
+/* Signed out there is no avatar: one way on, or that nobody can say who this is. */
+.ways{display:flex;align-items:center;gap:18px;font-size:15px}
+.ways a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.ways a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.unsure{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2)}
+.unsure::before{content:'';width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted)}
 
 .inner{max-width:calc(1360px + 2 * var(--g));padding:0 var(--g) 96px;margin-top:calc(var(--strip) - var(--bar) - var(--over))}
 .inner :is(h1,h2,h3,p,dl,dd,form){margin:0}
@@ -60,12 +79,12 @@
 .rn-fields input[aria-invalid=true]{border-color:var(--danger)}
 .rn-err{display:block;margin-top:6px;color:var(--danger)}
 
-/* What this account can enter. A platform's own landscape stands for it; what is not open lies in the dark, with the reason. */
+/* What this account can enter, each by what stands for it in the world; what is not open lies in the dark, with the reason. */
 .svc-row{position:relative;display:grid;grid-template-columns:92px minmax(0,1fr) auto auto;align-items:center;gap:6px 20px;padding:16px 0;scroll-margin-top:24px}
 .view{display:grid;place-items:center;width:92px;height:58px;border-radius:8px;overflow:hidden;background:#0C0F18;color:var(--ink-2);font-size:20px;font-weight:500}
 .view:not(:has(img)){box-shadow:inset 0 0 0 1px var(--line)}
-.view img{width:100%;height:100%;object-fit:cover;object-position:50% 60%}
-.view[data-shut] :is(img,svg){opacity:.3}
+.view img{width:100%;height:100%;object-fit:cover}
+.view[data-shut] img{opacity:.3}
 .svc-name b{display:block;font-size:17px;line-height:1.45;font-weight:500}
 .svc-name small{font-size:14px;color:var(--muted)}
 .svc-state{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink-2)}
@@ -82,6 +101,7 @@
 
 @media (max-width:760px){
   .dawn body{--over:46px}
+  .dawn .says{--strip:clamp(400px,64svh,620px);--hz:.56;--over:calc(var(--strip) * .3)}
   .inner{padding-bottom:64px}
   .part{grid-template-columns:minmax(0,1fr)}
   .part>h2{padding-top:14px;font-size:15px;color:var(--muted)}
@@ -101,4 +121,4 @@
   .rn-fields label:last-child{grid-column:1/-1}
   .rn-account .button{align-self:stretch}
 }
-@media (prefers-reduced-motion:reduce){.head,.part{animation:none}.js .strip.ready img{transition:none}}
+@media (prefers-reduced-motion:reduce){.head,.part{animation:none}.js .strip.ready picture{transition:none}}

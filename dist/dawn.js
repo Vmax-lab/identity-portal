@@ -72,7 +72,10 @@
 
   const sky = document.getElementById('dawn');
   if (!sky) return;
-  const images = [...sky.querySelectorAll('img')], decoded = images.map(image => image.decode().catch(() => {}));
+  const images = [...sky.querySelectorAll('img')];
+  // From page to page inside the site the strip is already here: it stays where it is instead of coming in again.
+  if (images.every(image => image.complete && image.naturalWidth)) sky.classList.add('here', 'ready');
+  const decoded = images.map(image => image.decode().catch(() => {}));
   const wait = time => new Promise(done => setTimeout(done, time));
   Promise.race([Promise.all(decoded), decoded[0].then(() => wait(4000))]).then(() => {
     sky.classList.add('ready');

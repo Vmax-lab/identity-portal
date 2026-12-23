@@ -1,7 +1,7 @@
-{% extends 'inner.html' %}{% set site = 'Tail' %}{% set scene = 'tail' %}{% set place = 'at-sea' %}{% block title %}设备接入码{% endblock %}
+{% extends 'inner.html' %}{% from 'dawn.html' import satellites %}{% set site = 'Tail' %}{% set place = 'linked' %}{% block title %}设备接入码{% endblock %}
 {% block css %}<link rel="stylesheet" href="/tail.css">{% endblock %}{% block js %}<script src="/tail.js" defer></script>{% endblock %}
 {# Still dark: a code is not a connection yet. #}
-{% block strip %}<ul class="fleet"><li class="boat off" data-boat="new"><i class="hull"></i></li></ul>{% endblock %}
+{% block strip %}{{ satellites() }}<ul class="lamps"><li class="lamp off" data-lamp="new"><i class="bulb"></i></li></ul>{% endblock %}
 {% block head %}{% set src = request.values.get('from') if back %}<div class="head"><h1>接入码已生成</h1><p class="backs"><a class="back-to" href="{{ network_path }}{{ '?from=' ~ src if src }}">返回设备列表</a>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</p></div>{% endblock %}
 {% block content %}{% set src = request.values.get('from') if back %}<section class="part step done"><h2><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 1 步，已完成</span></span>选好设备</h2><div class="step-b"><p>{{ {"win": "Windows", "mobile": "手机 / 平板"}.get(os, "Linux / macOS") }}</p></div></section>
 <section class="part step done"><h2><span class="num done"><svg width="12" height="10" viewBox="0 0 12 10" aria-hidden="true"><path d="M1 5.2 4.4 8.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span class="sr-only">第 2 步，已完成</span></span>生成接入码</h2><div class="step-b"><p>到 <time datetime="{{ expiry }}" data-time>{{ expiry[11:16] }} UTC</time> 失效，只能接入一台设备。</p></div></section>

@@ -156,13 +156,14 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 
 /* The windows. This site has the whole horizon; under it (or beside it, when there is only one) are the others. */
 .places{display:grid;gap:2px;grid-template-columns:repeat(var(--n,1),minmax(0,1fr))}
-.places[data-count="2"],.places[data-count="3"]{--n:2}.places[data-count="4"]{--n:3}
+.places:is([data-count="2"],[data-count="3"],[data-count="5"]){--n:2}.places[data-count="4"]{--n:3}
 .place{position:relative;display:flex;align-items:flex-end;min-width:0;height:118px;padding:0 12px 13px 16px;overflow:hidden;background:#0a0d16;color:#fff}
 .place:first-child{grid-column:1/-1;height:152px}
 .places[data-count="2"] .place{grid-column:auto;height:168px}
 .place img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.place[data-site=portal] img{object-position:50% 60%}
-.places[data-count="2"] .place[data-site=portal] img{object-position:42% 60%}
+.places[data-count="5"] .place{height:104px}.places[data-count="5"] .place:first-child{height:132px}
+.place[data-site=portal] img{object-position:26% 50%}
+.place:is([data-site=mission],[data-site=media]) img{object-position:82% 40%}
 .place::before,.place::after{content:'';position:absolute;inset:0;z-index:1}
 .place::before{background:linear-gradient(rgb(5 7 13 / 0) 34%,rgb(5 7 13 / .80))}
 .place::after{background:#05070d;opacity:0}
@@ -212,7 +213,7 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 /* Going in from the panel: the window grows until it is all there is, and the next page takes over from it. */
 .walk{position:fixed;inset:0;z-index:90;overflow:hidden;background:#0a0d16;cursor:pointer}
 .walk img{width:100%;height:100%;object-fit:cover}
-.walk img[src*=orbit]{object-position:40% 12%}
+.walk i{position:absolute;inset:0;background:#05070d;animation:dim .42s .08s ease-in both}
 .walk p{position:absolute;left:clamp(20px,4.45vw,96px);bottom:40px;margin:0;font-size:20px;color:#fff;text-shadow:0 0 12px rgb(5 7 13 / .8);animation:dim .4s 1.6s ease-out backwards}
 .walk small{display:block;margin-top:6px;font-size:14px;color:#e0e2ea}
 @keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
@@ -255,13 +256,13 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .confirm-actions .confirm-ok[data-tone=primary]{border-color:var(--ink);background:var(--ink)}
 .ico{flex:none;width:32px;height:32px;display:grid;place-items:center;color:inherit;font-size:13px;font-weight:600}
 .ico svg{display:block}
-/* A platform's sign is a small round window onto its landscape, the same picture as in the account panel. */
+/* A platform's sign is a small round window, the same picture as in the account panel. */
 .ico img{width:32px;height:32px;border-radius:50%;object-fit:cover}
 .ico-letter{box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .3)}
 
 @media (max-width:480px){
   .menu-panel,.sites-panel{position:fixed;left:8px;right:8px;top:62px;width:auto;max-height:calc(100vh - 74px);max-height:calc(100dvh - 74px);overflow-y:auto}
-  .place{height:104px}.place:first-child{height:132px}.places[data-count="2"] .place{height:150px}
+  .place{height:104px}.place:first-child,.places[data-count="5"] .place:first-child{height:124px}.places[data-count="2"] .place{height:150px}
 }
 .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:3px;border:1px solid var(--line-3);background:none;color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap}
 .button:hover{border-color:var(--ink)}

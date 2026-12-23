@@ -1,4 +1,4 @@
-{% extends 'inner.html' %}{% from 'site_nav.html' import site_name, view %}{% set scene = 'tail' if network_only else 'm' %}{% set place = 'low' ~ (' one' if single_member) %}{% block title %}{{ "组网资格" if network_only else "成员管理" }}{% endblock %}
+{% extends 'inner.html' %}{% from 'site_nav.html' import site_name, view %}{% set place = 'low' ~ (' one' if single_member) %}{% block title %}{{ "组网资格" if network_only else "成员管理" }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/manage.css">{% endblock %}
 {# Find the person first, then act on that one person: the list on the left, one person at a time on the right (phones:
    the list, then the person). Without the script everybody's details follow the list. Who may do what is decided by the
