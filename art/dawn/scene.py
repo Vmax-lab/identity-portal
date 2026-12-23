@@ -24,10 +24,11 @@ RAD = np.pi / 180
 class Scene:
     size, hz, sun, spread = (2560, 1600), .56, .70, .32
     fov, mid, lift = 46.0, .5, 1.7               # degrees across, column that looks straight ahead, vertical stretch
-    orbit = curve = wet = None                   # per column
+    orbit = curve = wet = start = None           # per column; start: where the climb begins
     air, level, split, seed = .60, None, 12.6, 5   # height of the air in frame heights, height of the eye in km
     top, base, fade = .33, None, .5              # top of the mist in km; rows between which the near land sinks into shadow
     fall = (.66, .93)                            # where the ground sinks into the dark the names stand on
+    ground = lambda self, u: 1 - sm(.62, .80, u)   # how far the planet's night side runs on under the mountains and the sea, where a walk into STARGATE uncovers it
 
 
 def ramp(a, b):
@@ -101,7 +102,7 @@ def tall(name):
     if name == 'smt':
         s.hz, s.sun, s.base = .590, .80, (.575, .66)
     elif name == 'sm':
-        s.hz, s.sun, s.fall, s.start = .660, .80, (.82, .97), (.55, None)
+        s.hz, s.sun, s.fall, s.start, s.ground = .660, .80, (.82, .97), (.55, None), lambda u: 1 + 0 * u
     elif name == 'mt':
         s.hz, s.sun, s.base = .400, .80, (.385, .48)
     elif name == 'st':
@@ -158,10 +159,10 @@ def render(s, scale, log=print):
     img += air.stars(W, H, rng, 5200, keep)
     # ---- the planet's night side, and plain dark under everything that is not land or sea
     floor = np.broadcast_to(INK, (H, W, 3)).copy()
-    if s.wet is None and not s.orbit:
+    if s.wet is None and not s.start:
         b = np.maximum(-h, 0)
         floor += (air_near(u, s) * .9 - floor) * np.exp(-b / .10)[..., None]
-    if orbit.max() > 0:
+    if s.start and s.wet is None or orbit.max() > 0:
         cover, relief = np.zeros((H, W)), np.zeros((H, W))
         air.night_side(W, H, hz, asp, s.sun, 31, cover, relief)
         b = np.maximum(-h, 0)
@@ -171,7 +172,7 @@ def render(s, scale, log=print):
         cloud = tint * (cover * (.10 + .90 * relief) * lit)[..., None]
         ground = np.array([10, 14, 24.]) + tint * (.10 * np.exp(-b / .035))[..., None]
         ground += air_near(u, s) * (np.exp(-b / .016) * (1 - orbit) * .8)[..., None]        # deeper air softens the edge
-        floor += (ground * (1 - .55 * cover[..., None] * lit[..., None]) + cloud - floor) * (sm(0, .5, orbit)[None, :, None])
+        floor += (ground * (1 - .55 * cover[..., None] * lit[..., None]) + cloud - floor) * np.maximum(sm(0, .5, orbit), s.ground(u))[None, :, None]
     edge = np.clip(-h * H + .5, 0, 1)
     img += (floor - img) * edge[..., None]
     # the lit edge itself: one thin line that follows the horizon while there is little air in front of it
@@ -184,7 +185,7 @@ def render(s, scale, log=print):
     log(f'  sky {time.time() - t0:.0f}s')
 
     # ---- the climb
-    if hasattr(s, 'start'):
+    if s.start:
         a = (s.start[0], float(np.interp(s.start[0], u, hz)))
         layers['plume'] = air.plume(W, H, a, s.end, hz[None, :]) * sm(-.001, .004, h)[..., None], 'add'
         log(f'  plume {time.time() - t0:.0f}s')
