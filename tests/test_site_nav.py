@@ -27,7 +27,7 @@ class SiteNavTests(unittest.TestCase):
     def test_home_is_one_click_away_and_the_current_site_is_marked(self):
         self.directory.members[2]['attributes']['portal'].update(portal_admin=True)
         self.login(2)
-        for path, here, name in (('/manage/settings', 'portal', 'J4RV1S 主站'), ('/network', 'network', 'Tail')):
+        for path, here, name in (('/manage/settings', 'portal', 'J4RV1S 主站'),):
             block = nav(self.client.get(path).text)
             self.assertIn('<a class="sites-home" href="/">回主站</a>', block, path)
             self.assertIn(f'aria-label="站点切换，当前为 {name}"', block, path)
@@ -36,8 +36,9 @@ class SiteNavTests(unittest.TestCase):
             self.assertNotRegex(block, r'https?://', 'rows are pointed at the sites by the script, from the portal\'s own list')
 
     def test_pages_of_the_new_morning_have_only_the_mark_at_the_top_left(self):
+        self.directory.members[2]['attributes']['portal'].update(portal_admin=True, network_admin=True)
         self.login(2)
-        for path in ('/', '/account'):
+        for path in ('/', '/account', '/network', '/network/new', '/manage', '/manage/members/id3', '/manage/network', '/manage/network/members'):
             text = self.client.get(path).text
             self.assertNotIn('class="sites"', text)
             self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')

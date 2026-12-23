@@ -8,7 +8,7 @@
 {% endif %}<h1>用团队账号继续</h1>
 <a class="gate-btn" id="enter" href="{{ login_href or '/auth/login' }}"{% if next_label %} aria-describedby="gate-next"{% endif %}>登录</a>
 {% if next_label %}<p class="gate-next" id="gate-next">登录后回到：{{ next_label }}</p>
-{% endif %}<div class="gate-more"><a href="/register">用邀请码注册</a><details><summary>忘记密码</summary><p>请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p></details></div>
+{% endif %}<div class="gate-more"><a href="/register">用邀请码注册</a><details data-fold><summary>忘记密码</summary><div class="fold"><p>请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p></div></details></div>
 <p class="gate-hint">仅限团队成员。新成员请向站务管理员领取邀请码。</p>
 </main>
 </div></body></html>

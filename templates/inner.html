@@ -1,15 +1,15 @@
-{# A page inside this site: the horizon of the home page as one strip on top (art/dawn/scene.py cut it from the same picture),
-   the page itself on the dark ground under it, as lines and never as cards. Top left is the mark alone; the panel behind the
-   avatar is the way across. -#}
-{% from 'pass_menu.html' import pass_menu with context %}{% from 'dawn.html' import mark %}{% set scene = places("portal")[0].view[5:] %}<!doctype html>
-<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06070C" data-fixed><meta name="robots" content="noindex"><title>{% block title %}{% endblock %} · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/inner.css"><script src="/dawn.js" defer blocking="render"></script><script src="/shell.js" defer></script><script src="/account.js" defer></script></head>
-<body><a class="skip-link" href="#main">跳转到主要内容</a>
-<div class="strip" id="dawn" data-scene="{{ scene }}" aria-hidden="true"><img src="/strips/{{ scene }}.webp" alt="" decoding="async" fetchpriority="high" draggable="false"><i class="fine"></i></div>
+{# A page inside this site: one strip of the same morning on top, the page itself on the dark ground under it, as lines and never
+   as cards. Every page looks at the morning from its own place: the account page has its owner's own horizon, Tail the water with a
+   boat for every device, the member list the ridge. Top left is the mark alone; the panel behind the avatar is the way across. -#}
+{% from 'pass_menu.html' import pass_menu with context %}{% from 'dawn.html' import mark, search %}{% set scene = scene|default(places("portal")[0].view[5:]) %}<!doctype html>
+<html lang="zh-CN" class="dawn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06070C" data-fixed><meta name="robots" content="noindex"><title>{% block title %}{% endblock %}{% if site %} · {{ site }}{% endif %} · J4RV1S 主站</title><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/dawn.css"><link rel="stylesheet" href="/inner.css">{% block css %}{% endblock %}<script src="/dawn.js" defer blocking="render"></script><script src="/shell.js" defer></script>{% block js %}<script src="/account.js" defer></script>{% endblock %}</head>
+<body{% if place %} class="{{ place }}"{% endif %}><a class="skip-link" href="#main">跳转到主要内容</a>
+<div class="strip" id="dawn" data-scene="{{ scene }}" aria-hidden="true"><img src="/strips/{{ scene }}.webp" alt="" decoding="async" fetchpriority="high" draggable="false">{% block strip %}{% endblock %}<i class="fine"></i></div>
 <header class="bar">{{ mark() }}
-<button class="search-pill" type="button" data-palette aria-haspopup="dialog" aria-label="去哪里？打开快捷面板" aria-keyshortcuts="Meta+K Control+K"><svg width="15" height="15" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>去哪里？</span><kbd data-hotkey>⌘K</kbd></button>
-{{ pass_menu(user, csrf) }}
+{{ search() }}
+{{ pass_menu(user, csrf, site or 'J4RV1S 主站') }}
 </header>
 <main id="main" class="inner">
-<div class="head"><h1>{{ self.title() }}</h1>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</div>
+{% block head %}<div class="head"><h1>{{ self.title() }}</h1>{% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</div>{% endblock %}
 {% include 'notices.html' %}{% block content %}{% endblock %}
 </main></body></html>

@@ -1,6 +1,4 @@
-{% extends 'inner.html' %}{% from 'pass_menu.html' import logout_here, logout_note with context %}{% from 'site_nav.html' import site_name, site_use %}{% block title %}账号与安全{% endblock %}
-{# A platform's own landscape, dark while it cannot be entered; Emby and anything else have a plain sign. #}
-{% macro view(app, open) %}{% set file = {'amax': 'orbit', 'mission': 'ridge', 'network': 'sea'}.get(app.id) %}<span class="view"{% if not open %} data-shut{% endif %} aria-hidden="true">{% if file %}<img src="/places/{{ file }}.webp" alt="" decoding="async" draggable="false">{% elif app.id == 'media' %}<svg width="26" height="26" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="m6.7 5.9 3.6 2.1-3.6 2.1z"/></svg>{% else %}{{ site_name(app)[:1]|upper }}{% endif %}</span>{% endmacro %}
+{% extends 'inner.html' %}{% from 'pass_menu.html' import logout_here, logout_note with context %}{% from 'site_nav.html' import site_name, site_use, view %}{% block title %}账号与安全{% endblock %}
 {% block content %}{% set src = request.values.get('from') if back %}{% set keep = '?from=' ~ src if src else '' %}{% set portal = user.attributes.portal %}{% set rn = rn_typed or portal.get('realname') or {} %}{% set errs = rn_errors or {} %}{% set first = (['cohort', 'advisor', 'real_name']|select('in', errs)|first) %}
 <section class="part" id="profile" aria-labelledby="profile-title"><h2 id="profile-title">个人资料</h2><div class="rows">
 <dl class="row pair"><div><dt>用户名</dt><dd>{{ user.username }}</dd></div><div><dt>身份</dt><dd>{{ role_label(user) }}</dd></div></dl>
@@ -9,7 +7,7 @@
 <section class="part" id="security" aria-labelledby="security-title"><h2 id="security-title">密码与登录</h2><div class="rows">
 <div class="row"><div><h3>密码</h3><p>修改后，三个网站和两个命令行都要重新登录。已登录的播放器请在 Emby 中退出。</p></div><a class="button" href="/account/password{{ keep }}">修改密码</a></div>
 <div class="row"><div><h3>{{ '这一次登录' if g.logout_together else '这个浏览器' }}</h3><p>{{ logout_note() }}</p></div>{{ logout_here(csrf, 'button', short=true) }}</div>
-<details class="more"><summary>管理其他登录</summary><div class="row"><div><h3>所有设备</h3><p>包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。</p></div><form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button danger" type="submit" data-confirm="撤销所有设备的登录？" data-body="包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。" data-ok="撤销所有登录">撤销所有设备的登录</button></form></div></details>
+<details class="more" data-fold><summary>管理其他登录</summary><div class="fold"><div class="row"><div><h3>所有设备</h3><p>包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。</p></div><form method="post" action="/account/logout-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button danger" type="submit" data-confirm="撤销所有设备的登录？" data-body="包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。" data-ok="撤销所有登录">撤销所有设备的登录</button></form></div></div></details>
 <p class="row quiet">忘记密码时，请联系所有者领取重设链接。链接 30 分钟内有效，请勿转发。</p>
 </div></section>
 <section class="part" id="services" aria-labelledby="access-title"><h2 id="access-title">我的服务</h2><div class="rows">

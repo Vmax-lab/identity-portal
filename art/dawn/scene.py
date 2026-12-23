@@ -2,6 +2,7 @@
 
   python scene.py                      every scene, at full quality, into dist/dawn/
   python scene.py smt --draft out/     one scene, small and fast, as PNG
+  python scene.py --sea                only the sea of the Tail page, its boat and its lamp
   python scene.py --places             only the windows of the account panel and the strips on inner pages, cut from what is published
 
 A scene is named after the platforms on it: s = STARGATE (the edge of the planet and a launch), m = Mission (mountains
@@ -251,7 +252,7 @@ def render(s, scale, log=print):
     if s.wet is not None:
         cam = np.full(W, s.level or .20)               # the water is seen from lower down than the mountains
         out = np.zeros((H, W, 3))
-        lamps = np.array([((x - s.mid) * s.fov * RAD, d, b) for x, d, b in s.lamps])
+        lamps = np.array([((x - s.mid) * s.fov * RAD, d, b) for x, d, b in s.lamps], float).reshape(-1, 3)
         sky_soft = gaussian_filter(sky_only, (2 * scale, 6 * scale, 0))
         air.water(W, H, row, row, az, sun_az, cam, step, px, sky_soft, skyline, 41, lamps, out, 8)
         for x, d, b in s.lamps:
@@ -395,6 +396,60 @@ def strips():
         print(f'  strips/{name}: {im.size} {(out / f"{name}.webp").stat().st_size / 1000:.0f} KB')
 
 
+def boats():
+    """dist/strips/tail.webp, boat.webp and lamp.webp: the sea of the Tail page from close to the water, one boat, and what its lamp
+    adds. The page puts a boat there for every device and lights only those that are connected, so the sea itself has none."""
+    s = Scene()
+    s.name, s.size, s.hz, s.sun, s.fov, s.lift, s.level, s.air = 'tail', (2560, 1000), .33, .66, 34.0, 2.2, .10, .66
+    s.wet, s.lamps, s.fall = lambda u: 1 + 0 * u, [], (.50, .92)
+    L = render(s, 1.5)
+    c = shrink(stack(L), s.size)
+    keep = {'tail': (Image.fromarray(pixels((c, None), np.random.default_rng(1))), 58)}
+
+    # One boat from the side. A unit is half its length, y = 0 is the water; the pictures below share this measure.
+    unit, over = 80, 4
+    X, Y = np.meshgrid(np.arange(-1.2, 1.2, 1 / unit / over) + .5 / unit / over, np.arange(-1.7, .3, 1 / unit / over) + .5 / unit / over)
+    deck = -.20 - .13 * np.clip(X, 0, 2) ** 2.2 - .05 * np.clip(-X, 0, 2) ** 2
+    hull = (Y > deck) & (Y < .10 - .10 * np.clip((np.abs(X) - .55) / .40, 0, 1) ** 2) & (X < .86 + .16 * np.clip(-Y / .36, 0, 1.3)) & (X > -.90 - .03 * np.clip(-Y / .3, 0, 1))
+    rail = (np.abs(Y - deck + .075) < .011) & (X < .95) & (X > .12) | (np.abs(((X - .12) / .135) % 1 - .5) < .055) & (Y > deck - .075) & (Y < deck) & (X > .12) & (X < .94)
+    house = (X > -.62) & (X < -.10 - .10 * np.clip((-.20 - Y) / .34, 0, 1)) & (Y > -.62) & (Y < -.15) | (X > -.68) & (X < -.12) & (np.abs(Y + .64) < .022)
+    pole = (np.abs(X + .06) < .014) & (Y > -1.42) & (Y < -.18) | (np.abs(Y + .30 + .62 * (X + .06)) < .012) & (X > -.06) & (X < .62)
+    glass = (X > -.54) & (X < -.26) & (Y > -.54) & (Y < -.40)
+    small = lambda m: m.astype(float).reshape(m.shape[0] // over, over, m.shape[1] // over, over).mean((1, 3))
+    a, g = small(hull | rail | house | pole), small(glass)
+    rim = np.clip(a - np.roll(a, 1, 0), 0, 1)[..., None]
+    keep['boat'] = (Image.fromarray(pixels((np.array([8, 11, 19.]) + np.array([104, 76, 66.]) * rim + np.array([20, 26, 40.]) * g[..., None], a))), 82)
+
+    # The lamp: a point on the mast, its glow in the damp air, the window under it, and its light on the water below.
+    W, H, level = 2400, 1600, np.full(2400, .10)
+    px = 34.0 * RAD / 3840
+    step, u = px / 2.2, (np.arange(W) + .5) / W
+    sea = []
+    for b in (1., 0.):
+        o = np.zeros((H, W, 3))
+        air.water(W, H, 100, 100, (u - .5) * W * px, 9., level, step, px, np.zeros((H, W, 3)), np.full(W, -1.), 41, np.array([[0, 7., b]]), o, 8)
+        sea.append(o)
+    top = 100 + int(round(.10 * (1 / 7 - 1 / 50) / step))
+    streak = np.clip(sea[0] - sea[1], 0, None)[top:top + 616, W // 2 - 340:W // 2 + 340]
+    k = .39
+    streak = np.stack([np.asarray(Image.fromarray(streak[..., i].astype(np.float32)).resize((round(680 * k), round(616 * k)), Image.LANCZOS)) for i in range(3)], -1)
+    x, y = np.meshgrid(np.arange(-1.66, 1.54, 1 / unit) + .5 / unit, np.arange(-2.9, 3.1, 1 / unit) + .5 / unit)
+    r = np.hypot(x + .06, y + 1.42)
+    glow = np.exp(-(r / .05) ** 2) * 1.8 + np.exp(-r / .13) * .72 + np.exp(-r / .50) * .34
+    light = glow[..., None] * np.array([255, 212, 158.])
+    gy, gx = int(round((-.54 + 2.9) * unit)), int(round((-.54 + 1.66) * unit))
+    light[gy:gy + 11, gx:gx + 22] += np.array([190, 138, 84.])
+    y0, x0 = int(round(2.96 * unit)), int(round(1.60 * unit)) - streak.shape[1] // 2
+    cut = max(-x0, 0)
+    light[y0:y0 + streak.shape[0], max(x0, 0):max(x0, 0) + min(streak.shape[1] - cut, light.shape[1])] += np.clip(streak[:light.shape[0] - y0, cut:cut + light.shape[1]], 0, None) * 2.6
+    fade = np.clip(np.minimum(np.minimum(x + 1.66, 1.54 - x) / .3, np.minimum(y + 2.9, 3.1 - y) / .3), 0, 1)[..., None]
+    keep['lamp'] = (Image.fromarray(pixels((light * fade, 'add'))), 80)
+    for name, (im, q) in keep.items():
+        f = OUT.parent / 'strips' / f'{name}.webp'
+        im.save(f, quality=q, method=6)
+        print(f'  strips/{name}: {im.size} {f.stat().st_size / 1000:.0f} KB')
+
+
 def grain():
     """A tile of noise two or three steps deep. It is laid over the whole window and hides the steps of dark gradients."""
     rng = np.random.default_rng(9)
@@ -409,9 +464,12 @@ def main():
     p.add_argument('--draft')
     p.add_argument('--scale', type=float)
     p.add_argument('--places', action='store_true')
+    p.add_argument('--sea', action='store_true')
     o = p.parse_args()
     if o.places:
         return places(), strips()
+    if o.sea:
+        return boats()
     every = [n + t for n in ('smt', 'sm', 'mt', 'st', 's', 'm', 't') for t in ('', '-tall')]
     for name in o.scenes or every:
         s = tall(name[:-5]) if name.endswith('-tall') else wide(name)
@@ -425,6 +483,7 @@ def main():
         grain()
         places()
         strips()
+        boats()
 
 
 if __name__ == '__main__':

@@ -1,3 +1,4 @@
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 import unittest
@@ -7,6 +8,35 @@ from urllib.parse import urljoin
 from identity.app import MEMBER_ASSETS, PUBLIC_ASSETS
 from identity.directory import DirectoryError
 import test_http_permissions as fixtures
+
+
+class FoldTests(unittest.TestCase):
+    def test_every_fold_has_one_box_with_one_child(self):
+        """dawn.js moves the box one way and its only child the other way; anything else would be left standing."""
+        class Parser(HTMLParser):
+            void, path, folds = {'input', 'br', 'img', 'path', 'circle', 'rect', 'link', 'meta'}, [], []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if self.path:
+                    self.path[-1][1].append((tag, attrs.get('class')))
+                if tag not in self.void:
+                    self.path.append((tag, []))
+                    if 'data-fold' in attrs:
+                        self.folds.append(self.path[-1][1])
+                    elif attrs.get('class') == 'fold':
+                        self.folds.append(self.path[-1][1])
+            def handle_startendtag(self, tag, attrs): pass
+            def handle_endtag(self, tag):
+                if tag not in self.void: self.path.pop()
+        templates = Path(__file__).resolve().parent.parent / 'templates'
+        for name in ('account.html', 'network.html', 'gate.html'):
+            text = (templates / name).read_text()
+            for piece in re.findall(r'<details[^>]*data-fold>.*?</details>', text, re.S):
+                parser = Parser(); parser.path, parser.folds = [], []
+                parser.feed(piece)
+                self.assertEqual(parser.folds[0], [('summary', parser.folds[0][0][1]), ('div', 'fold')], name)
+                self.assertEqual(len(parser.folds[1]), 1, name)
+            self.assertIn('data-fold', text, name)
 
 
 class StaticAssetTests(unittest.TestCase):

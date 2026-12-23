@@ -205,7 +205,7 @@ class ConfirmationTests(unittest.TestCase):
         self.assertNotIn('<dialog', (ROOT / 'templates/network.html').read_text())
         # Tail loads the shared styles, so there is one look for it too.
         self.assertIn('.confirm-actions .confirm-ok[data-tone=primary]', (ROOT / 'dist/styles.css').read_text())
-        self.assertIn('href="/styles.css"', (ROOT / 'templates/tail-base.html').read_text())
+        self.assertIn('href="/styles.css"', (ROOT / 'templates/inner.html').read_text())
 
     def test_each_action_keeps_exactly_its_one_confirmation(self):
         self.directory.members[3]['attributes']['portal']['grants'] = {'media': {'state': 'allow'}}

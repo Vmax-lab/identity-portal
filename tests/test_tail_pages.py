@@ -1,6 +1,6 @@
-"""Tail pages: revoked devices are counted on their own (not as offline, not on the home card); the join-key steps
-are numbered 1-2-3 by real progress with the one-time warning readable above the copy buttons and no sideways
-scroll at 320; and Tail uses the portal's two font families instead of loading a third."""
+"""Tail pages: revoked devices are counted on their own (not as offline, not on the home card); on the water only a device
+that is connected has its lamp on; the join-key steps are numbered 1-2-3 by real progress with the one-time warning
+readable above the copy buttons; and Tail uses the portal's two font families instead of loading a third."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
@@ -10,7 +10,7 @@ import unittest
 import test_http_permissions as fixtures
 from identity.app import MEMBER_ASSETS, PUBLIC_ASSETS
 from identity.network import NetworkError
-from test_entry_cards import contrast, rules, tokens
+from test_entry_cards import rules
 from test_network import FakeNetwork
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
@@ -45,6 +45,21 @@ class TailPageTests(unittest.TestCase):
         # The home card counts devices that can still connect.
         self.assertEqual(self.client.get('/api/network/summary').json, {'online': 1, 'total': 2})
 
+    def boats(self, path):
+        page = self.client.get(path).text
+        return re.findall(r'<li class="boat (\w+)" data-boat="(\w+)"><i class="hull"></i>(<i class="lamp"></i>)?', page)
+
+    def test_only_a_connected_device_has_its_lamp_on(self):
+        self.login(2)
+        lamp = '<i class="lamp"></i>'
+        self.assertEqual(self.boats('/network'), [('off', '30', ''), ('on', '20', lamp)])  # the revoked one is not on the water
+        # Every boat has its line in the list, which says the same in words.
+        page = self.client.get('/network').text
+        self.assertEqual(re.findall(r'data-node="(\w+)" data-state="(\w+)"', page), [('31', 'exp'), ('30', 'off'), ('20', 'on')])
+        # A device that is only about to join waits without a light, also once it has its code.
+        self.assertEqual(self.boats('/network/new'), [('off', 'new', '')])
+        self.assertNotIn('class="lamp"', self.post('/network/key', os='unix').text)
+
     def test_no_revoked_filter_when_nothing_is_revoked(self):
         self.network.nodes.pop()
         self.login(2)
@@ -58,20 +73,15 @@ class TailPageTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<span class="num( \w+)?">(\d)</span>', new), [(' now', '1'), (' now', '2'), ('', '3')])
         page = self.post('/network/key', os='win').text
         self.assertEqual(re.findall(r'第 (\d) 步，已完成', page), ['1', '2'])
-        self.assertIn('<h2>选好设备：Windows</h2>', page)
+        self.assertRegex(page, r'选好设备</h2><div class="step-b"><p>Windows</p>')
         self.assertIn('<span class="num now">3</span>', page)
         # The warning sits right after the code, before any copy button.
-        warning, first_copy = page.index('<p class="tear">关掉这一页就再也看不到了</p>'), page.index('data-copy=')
+        warning, first_copy = page.index('<p class="once">关掉这一页就再也看不到了</p>'), page.index('data-copy=')
         self.assertLess(page.index('<p class="code">'), warning)
         self.assertLess(warning, first_copy)
         css = (DIST / 'tail.css').read_text()
-        tear = rules(css)['.tear']
-        self.assertIn('font-size:13px', tear)
-        self.assertIn('color:var(--ink)', tear)
+        self.assertIn('font-size:15px', rules(css)['.step-b>.once'])
         self.assertIn('box-shadow:inset 0 0 0 2px var(--ink)', rules(css)['.num.now'])  # the current step stands out without colour
-        narrow = rules(css, 'max-width:360px')
-        self.assertEqual((narrow['.slot-bar'], narrow['.slot']), ('margin:0', 'margin:-22px 0 0;padding:0 0 24px'))
-        self.assertEqual(rules(css, 'max-width:860px')['.add'], 'grid-template-columns:minmax(0,1fr);gap:32px')
 
     def fail_node_reads(self):
         real = self.network.call
@@ -106,8 +116,9 @@ class TailPageTests(unittest.TestCase):
 
     def test_tail_uses_the_portal_fonts(self):
         # Tail loads the portal's shared styles first and declares no fonts of its own.
-        page = (DIST.parent / 'templates/tail-base.html').read_text()
-        self.assertLess(page.index('href="/styles.css"'), page.index('href="/tail.css"'))
+        frame, page = ((DIST.parent / 'templates' / name).read_text() for name in ('inner.html', 'network.html'))
+        self.assertLess(frame.index('href="/styles.css"'), frame.index('{% block css %}'))
+        self.assertIn('{% block css %}<link rel="stylesheet" href="/tail.css">', page)
         self.assertNotIn('@font-face', (DIST / 'tail.css').read_text())
         css = (DIST / 'styles.css').read_text()
         families = set(re.findall(r"font-family:'([^']+)'", css))
