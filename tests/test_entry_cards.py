@@ -174,6 +174,13 @@ class EntryCardTests(unittest.TestCase):
         for name in ('.from:not(.inside) .orbit', '.home.from.inside .end'):
             self.assertIn(name, css)
 
+    def test_every_page_reads_its_styles_before_the_first_paint(self):
+        # Without it Chrome drops the transition between two pages nearly every time.
+        self.assertIn('@view-transition{navigation:auto}', (DIST / 'styles.css').read_text())
+        self.assertIn('getComputedStyle(document.documentElement)', (DIST / 'dawn.js').read_text())
+        for page in ('home.html', 'inner.html', 'gate.html'):
+            self.assertIn('<script src="/dawn.js" defer blocking="render">', (DIST.parent / 'templates' / page).read_text())
+
     def test_the_line_of_light_stands_exactly_where_stargate_has_its_beam(self):
         # STARGATE's splash.css: 1px wide in the middle, 200px high, its foot 140px under the middle, .9 light when it opens.
         css = (DIST / 'home.css').read_text()

@@ -2,6 +2,9 @@
 // to start after a while; whatever comes later fades in by itself.
 (() => {
   document.documentElement.classList.add('js');
+  // The styles are read once before the first paint. Otherwise the browser decides whether one page goes over into the next
+  // before it has seen the rule that asks for it (@view-transition in styles.css), and simply cuts.
+  getComputedStyle(document.documentElement).getPropertyValue('color');
   const still = matchMedia('(prefers-reduced-motion:reduce)');
 
   // A fold: <details data-fold><summary/><div class="fold"><one child/></div></details>. Opening uncovers the content from
