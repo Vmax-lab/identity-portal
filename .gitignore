@@ -5,3 +5,4 @@ __pycache__/
 .env
 portal.local.json
 portal-data/
+art/dawn/work/

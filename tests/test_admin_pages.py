@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 import unittest
+from unittest.mock import patch
 
 import test_http_permissions as fixtures
 from identity.administration import OPERATIONS, describe_events
@@ -174,6 +175,17 @@ class OperationLogTests(unittest.TestCase):
             'Member 2 · 撤销设备接入 · 设备 lab-laptop',
             'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', 'Emby 同步 · Emby 账号已同步 · Member 3',
             'Member 1 · 删除账号 · Former member', 'Member 1 · 更换邀请码 · 注册邀请'])
+
+    def test_paused_registration_offers_one_way_back(self):
+        # Pausing throws the code away, so the only way back is a new one: the button says so, and nothing is left to pause.
+        self.login(1)
+        for enabled in (True, False):
+            catalog = {'pk': 'catalog', 'attributes': {'applications': self.directory.applications(), 'invitation': {'enabled': enabled}}}
+            with patch.object(self.directory, 'catalog', return_value=catalog):
+                page = self.client.get('/manage/settings').text
+            buttons = re.findall(r'<button[^>]*name="action" value="(\w+)"[^>]*>([^<]+)</button>', page)
+            self.assertEqual(buttons, [('rotate', '生成新邀请码'), ('disable', '暂停注册')] if enabled else [('rotate', '生成新邀请码并恢复注册')])
+            self.assertIn('data-confirm="生成新邀请码？"', page)
 
     def test_settings_page_shows_words_and_filters(self):
         self.login(1)

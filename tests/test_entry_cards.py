@@ -163,6 +163,50 @@ class EntryCardTests(unittest.TestCase):
             for near in ('m-near', 'e-near'):
                 self.assertLessEqual(weigh(f'world.{kind}', f'{near}.{kind}'), 200_000, near + kind)
 
+    def test_coming_back_starts_on_the_frame_the_walk_ended_on(self):
+        # app.js puts that frame there, so it has to run before the page is first painted; without it the page simply stands.
+        self.login(1)
+        page = self.client.get('/?from=mission').text
+        self.assertRegex(page, r'data-at="m" data-back')
+        self.assertIn('<script src="/app.js" defer blocking="render"></script>', page)
+        self.assertNotRegex(page, r'class="home [^"]*from')
+        css = (DIST / 'home.css').read_text()
+        for name in ('.from:not(.inside) .orbit', '.home.from.inside .end'):
+            self.assertIn(name, css)
+        # However the walk or the way back ends (played, stopped, restored from the browser's memory), it is over: the entry in
+        # the history forgets it, or a later Back would play it a second time.
+        script = (DIST / 'app.js').read_text()
+        ending = script[script.index('const back = () => {'):script.index('const words = ')]
+        self.assertIn('history.replaceState({...history.state, walked: null}', ending)
+        # The names are not kept waiting for pictures that are not at hand.
+        waiting = re.search(r'waiting\.timer = setTimeout\(.*?\n    \}, (\d+)\);', script, re.S)
+        self.assertLessEqual(int(waiting[1]), 150)
+
+    def test_every_page_reads_its_styles_before_the_first_paint(self):
+        # Without it Chrome drops the transition between two pages nearly every time.
+        self.assertIn('@view-transition{navigation:auto}', (DIST / 'styles.css').read_text())
+        self.assertIn('getComputedStyle(document.documentElement)', (DIST / 'dawn.js').read_text())
+        for page in ('home.html', 'inner.html', 'gate.html'):
+            self.assertIn('<script src="/dawn.js" defer blocking="render">', (DIST.parent / 'templates' / page).read_text())
+
+    def test_the_line_of_light_stands_exactly_where_stargate_has_its_beam(self):
+        # STARGATE's splash.css: 1px wide in the middle, 200px high, its foot 140px under the middle, .9 light when it opens.
+        css = (DIST / 'home.css').read_text()
+        self.assertIn('.beam{position:absolute;left:50%;top:calc(50% - 60px);width:1px;height:200px;background:linear-gradient(to top,#F3F8FF,rgb(243 248 255/0));transform-origin:50% 100%}', css)
+        self.assertIn('.from .orbit>.beam{opacity:.9}', css)
+        self.assertIn('opacity: .9 * line(p)', (DIST / 'app.js').read_text())
+        self.login(1)
+        self.assertIn('</span><i class="beam"></i></div>', self.client.get('/').text)
+
+    def test_the_dark_screen_is_fetched_only_when_reached_for(self):
+        # app.js names it after whichever drawing of the screen the page shows; the page itself never asks for it.
+        for shown in ('', '-tall', '-near'):
+            for kind in ('avif', 'webp'):
+                self.assertIn(f'/dawn/e-off{shown}.{kind}', MEMBER_ASSETS)
+        self.assertIn(".replace('/dawn/e', '/dawn/e-off')", (DIST / 'app.js').read_text())
+        for page in ('home.html', 'dawn.html'):
+            self.assertNotIn('e-off', (DIST.parent / 'templates' / page).read_text())
+
     def test_the_picture_moves_by_transform_and_opacity_only(self):
         for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
             css = (DIST / name).read_text()

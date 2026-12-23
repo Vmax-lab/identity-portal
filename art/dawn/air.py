@@ -198,62 +198,6 @@ def mist(az, cam, slope_top, step, rows, stop, d0, d1, weight, shade, x0, y0, dx
                 out_h[j, i] = hz_ / tot
 
 
-@njit(cache=True, fastmath=True, parallel=True)
-def water(W, H, first, hz_row, az, sun_az, cam, step, px, sky_img, skyline, seed, lamps, out, ss):
-    """The sea as tilted facets, each showing the piece of sky (or lamp) it mirrors. Waves too small for the distance
-    become roughness, so glints close up towards the horizon the way they do on real water."""
-    OCT = 9
-    for j in prange(first, H):
-        for i in range(W):
-            c0 = c1 = c2 = 0.0
-            for q in range(ss):
-                a = (j + (q + .5) / ss - hz_row) * step + cam[i] / 50         # how far down we look; the sea ends 50 km out
-                d = cam[i] / a
-                x = np.sin(az[i]) * d + ((q * 7 % ss) / ss - .5) * px * d
-                y = np.cos(az[i]) * d
-                fx, fy = d * px * 2.0, d * d / cam[i] * step * 1.1
-                gx = gy = lost = 0.0
-                lam, amp = .085, .034
-                for o in range(OCT):
-                    keep = min(max(lam / fy / .30, 0.0), 1.0) ** .55 * min(max((lam / fx - 1.0) / 2.0, 0.0), 1.0)
-                    if keep > 0:
-                        r = .35 * np.sin(o * 2.1)
-                        X, Y = (x * np.cos(r) - y * np.sin(r)) / (lam * 2.6), (x * np.sin(r) + y * np.cos(r)) / lam
-                        e = .12
-                        b = n2(X, Y, seed + o)
-                        gx += keep * amp * (n2(X + e, Y, seed + o) - b) / e * 4.6
-                        gy += keep * amp * (n2(X, Y + e, seed + o) - b) / e * 7.0
-                    lost += (1 - keep) * amp * amp * 22
-                    lam *= .66
-                    amp *= .96
-                rough = np.sqrt(lost)
-                up = a + 2 * abs(gy + .16 * rough + .004)                       # facets that face away are hidden
-                side = az[i] + 2 * gx * (a * 1.2 + .020)
-                fres = .05 + .95 * (1 - min(.5 * (up + a), 1.0)) ** 6
-                row = hz_row - up * .62 / step
-                col = (side - az[0]) / (az[W - 1] - az[0]) * (W - 1)
-                ci = min(max(int(col), 0), W - 1)
-                if up * .62 < skyline[ci]:
-                    r0, r1, r2 = 30.0, 28.0, 36.0
-                    k = min(up * .62 / max(skyline[ci], 1e-6), 1.0)
-                    r0, r1, r2 = r0 * (1.3 - .5 * k), r1 * (1.3 - .5 * k), r2 * (1.3 - .5 * k)
-                else:
-                    ri = min(max(int(row), 0), hz_row - 1)
-                    r0, r1, r2 = sky_img[ri, ci, 0], sky_img[ri, ci, 1], sky_img[ri, ci, 2]
-                g = np.exp(-((side - sun_az) / (.022 + .30 * a)) ** 2 - (up / .20) ** 2) * 2.6
-                r0, r1, r2 = r0 + g * 255, r1 + g * 186, r2 + g * 128
-                for m in range(lamps.shape[0]):
-                    D = lamps[m, 1]
-                    if d < D:
-                        el = .012 / max(D - d, .05) + a * .10
-                        w = np.exp(-((az[i] + gx * a - lamps[m, 0]) / .0030) ** 2 - ((up - el) / .13) ** 2) * lamps[m, 2] * 6.5 * (d / D) ** 2.2
-                        r0, r1, r2 = r0 + w * 255, r1 + w * 200, r2 + w * 140
-                c0 += min(9 + fres * r0, 420.0)
-                c1 += min(13 + fres * r1, 400.0)
-                c2 += min(21 + fres * r2, 380.0)
-            out[j, i, 0], out[j, i, 1], out[j, i, 2] = c0 / ss, c1 / ss, c2 / ss
-
-
 @njit(cache=True, fastmath=True)
 def _puffs(n, seed, path, wind, unit, buf, hot):
     H, W = buf.shape

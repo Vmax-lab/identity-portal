@@ -70,18 +70,30 @@
 .going :is(.stage,.subject,.end){transform-origin:0 0;transition:none!important}
 .home.inside .end{left:0;top:0;width:100%;height:100%}
 .inside .end .doors{overflow:visible;background:none}
-.inside .knot{transform-origin:50% 38.6%}.inside .edge{transform-origin:0 0}
-.going[data-at=s] .subject[data-land=s]{z-index:1}
-.orbit{--r:150vw;position:fixed;inset:0;visibility:hidden}
+/* Under the eaves it is dark: the roof and the walls round the doors sink into it before they are too close to be sharp. */
+.eaves{z-index:1;opacity:0;background:linear-gradient(#0d0a0c,#150d0a 60%,#0e0a0a)}.inside .end{z-index:1}
+.inside .knot{transform-origin:50% 33.97%}.inside .edge{transform-origin:0 0}
+.going[data-at=s] .subject[data-land=s]{z-index:2}
+.orbit{--r:150vw;position:fixed;z-index:1;inset:0;visibility:hidden}
 .going .orbit{visibility:visible}
 .orbit>*{opacity:0}
 .night{position:absolute;inset:0;background:#000}
 .limb{position:absolute;left:-25vw;right:-25vw;top:calc(50% + 24px);height:calc(50% - 24px);transform-origin:0 0}
 .limb i{position:absolute;inset:0;background:radial-gradient(circle at 50% calc(120px + var(--r)),transparent calc(var(--r) - 34px),#0A1A34 calc(var(--r) - 9px),#4A7FC4 calc(var(--r) - 2px),#F3F8FF calc(var(--r) - .8px),#F3F8FF calc(var(--r) + .6px),#A9CBF5 calc(var(--r) + 2px),rgba(74,127,196,0) calc(var(--r) + 5px));-webkit-mask-image:radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12));mask-image:radial-gradient(ellipse 52vw 300px at 50% 120px,#000,rgb(0 0 0/.5) 40%,rgb(0 0 0/.12))}
 .limb .air{background:radial-gradient(circle at 50% calc(120px + var(--r)),transparent var(--r),#4A7FC4 calc(var(--r) + 1px),#1C3F74 calc(var(--r) + 17px),#0A1A34 calc(var(--r) + 42px),transparent calc(var(--r) + 118px))}
+/* The light that stands on it: what the trail draws together into, and STARGATE's own beam at its height. */
+.beam{position:absolute;left:50%;top:calc(50% - 60px);width:1px;height:200px;background:linear-gradient(to top,#F3F8FF,rgb(243 248 255/0));transform-origin:50% 100%}
 @media (max-width:759px){.orbit{--r:112vw}}
+/* Coming back: that last frame again, until the pictures are here and the camera draws back from it. */
+.from :is(.bar,.hello,.lands,.also){opacity:0}
+.from:not(.inside) .orbit{visibility:visible}.from .orbit>*{opacity:1}.from .orbit>.beam{opacity:.9}
+.home.from.inside .end{opacity:1;transform:none;transition:none}.from.inside .end :is(.leaf,.edge){opacity:1}
+
 /* The night beyond the left edge of the wide world: the camera turns that way. */
 .home[data-mix^=s] .stage::before{content:'';position:absolute;top:0;right:calc(100% - var(--sw) * .0042);width:calc(var(--sw) * .30417);height:100%;background:url(/dawn/west.webp) 0 0/100% 100%;background-image:image-set(url(/dawn/west.avif) type("image/avif"),url(/dawn/west.webp) type("image/webp"))}
+
+/* Emby's screen with the projector off, under the lit one: only seen while the light is out (app.js). */
+.home .dawn-sky .subject .off{opacity:0;transition:none}
 
 /* The words are there with the first colour; they only settle. */
 @keyframes settle{from{opacity:0;transform:translateY(14px)}}

@@ -72,6 +72,9 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .places[data-count="5"] .place{height:104px}.places[data-count="5"] .place:first-child{height:132px}
 .place[data-site=portal] img{object-position:26% 50%}
 .place:is([data-site=mission],[data-site=media]) img{object-position:82% 40%}
+/* Where a window is narrow, the house and the screen keep to the right of their name. */
+.places:is([data-count="2"],[data-count="4"]) .place[data-site=mission] img{object-position:12% 40%}
+.places:is([data-count="2"],[data-count="4"]) .place[data-site=media] img{object-position:40% 40%}
 .place::before,.place::after{content:'';position:absolute;inset:0;z-index:1}
 .place::before{background:linear-gradient(rgb(5 7 13 / 0) 34%,rgb(5 7 13 / .80))}
 .place::after{background:#05070d;opacity:0}
