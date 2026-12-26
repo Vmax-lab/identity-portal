@@ -158,6 +158,9 @@ class PassMenuTests(unittest.TestCase):
             self.assertIn('/network', links)
             self.assertFalse([link for link in links if link.startswith(('/network/new', '/manage/network'))], path)
         self.assertTrue(me['user']['network_viewer'])
+        self.assertEqual(self.client.get('/network').status_code, 200)
+        for path in ('/network/new', '/manage/network'):
+            self.assertEqual(self.client.get(path).status_code, 403, path)
 
     def test_left_notice_only_names_known_sites_from_our_own_list(self):
         for query, said in (('?left=mission', '已退出 Mission · 其他网站仍保持登录'), ('?left=amax', '已退出 STARGATE · 其他网站仍保持登录'),

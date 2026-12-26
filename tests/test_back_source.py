@@ -194,8 +194,13 @@ class BackSourceTests(unittest.TestCase):
     def test_network_pages_pass_and_preserve_back_without_weakening_permissions(self):
         # Member 3 may view devices. A return target never grants enrollment.
         self.login(3)
-        self.assertEqual(self.client.get('/network?from=mission').status_code, 200)
+        response, (template, context) = self.fetch('/network?from=mission')
+        self.assertEqual((response.status_code, template), (200, 'network.html'))
+        self.assertEqual(context['back'], {'name': 'Mission', 'url': 'https://mission.example/resume'})
+        self.assertFalse(context['can_enroll'])
         self.assertEqual(self.client.get('/network/new?from=mission').status_code, 403)
+        self.assertEqual(self.post('/network/key', **{'from': 'mission'}).status_code, 403)
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.network.calls))
 
         self.login(2)
         # GET /network with valid from, without from, and with hostile from.

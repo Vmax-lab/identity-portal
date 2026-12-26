@@ -238,9 +238,9 @@ class EntryCardTests(unittest.TestCase):
             self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
             # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
             self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
-        # What stands for each platform, dark while it cannot be entered.
+        # The Tail list opens even when the member cannot enroll a new device.
         views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
-        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'house'), (' data-shut', 'satellites'), (' data-shut', 'screen')])
+        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'house'), ('', 'satellites'), (' data-shut', 'screen')])
         # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
         size = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
         self.assertLess(size('strip.avif', 'sats.avif'), 40_000)
@@ -267,13 +267,16 @@ class EntryCardTests(unittest.TestCase):
         self.assertIn('data-state="denied"', rows['amax'])
         self.assertIn('管理员已拒绝访问', rows['amax'])
         self.assertIn('此账号暂不能使用 STARGATE。要使用，请联系站务管理员。', rows['amax'])
-        # Network is not on unified accounts yet: its existing ways in still work, so that note stays and gains the contact.
-        self.assertIn('现有接入方式继续保留，统一账号接入尚未完成。要使用，请联系网络管理员。', rows['network'])
-        self.assertNotIn('单独开通', rows['network'])
+        self.assertIn('href="/network">查看设备</a>', rows['network'])
+        self.assertIn('需管理员开通', rows['network'])
+        self.assertIn('可以查看实验室共用设备。要接入新设备，请联系网络管理员开通 Tail。', rows['network'])
+        self.assertNotIn('统一账号接入尚未完成', rows['network'])
+        self.assertNotIn('/network/new', rows['network'])
+        self.assertNotIn('自助领取', rows['network'])
         self.assertIn('尚未开通 Emby，需要单独开通。要使用，请联系站务管理员。', rows['media'])
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
-        # Owner decision: blocked and not-yet-granted entries stay off home and ⌘K; only the account page explains.
+        # STARGATE and Emby are blocked here. Tail viewing remains available without enrollment.
         self.assertIn('const out = apps.filter(app => canEnter(app, user)).map(', self.shell)
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
         self.login(3)
@@ -283,6 +286,7 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('STARGATE', home)
         self.assertNotIn('compute.example', home)
         self.assertNotIn('Emby', home)
+        self.assertIn('data-app-id="network"', home)
 
     def test_greys_used_for_words_meet_aa(self):
         base = tokens((DIST / 'dawn.css').read_text())
