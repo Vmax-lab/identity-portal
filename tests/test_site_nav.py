@@ -20,7 +20,7 @@ class SiteNavTests(unittest.TestCase):
     def test_every_page_has_only_the_mark_at_the_top_left(self):
         self.directory.members[2]['attributes']['portal'].update(portal_admin=True, network_admin=True)
         self.login(2)
-        for path in ('/', '/account', '/network', '/network/new', '/manage', '/manage/settings', '/no-such-page', '/manage/members/id3', '/manage/network', '/manage/network/members'):
+        for path in ('/', '/account', '/network', '/manage/network/new', '/manage', '/manage/settings', '/no-such-page', '/manage/members/id3', '/manage/network'):
             text = self.client.get(path).text
             self.assertRegex(text, r'<header class="bar"><a class="mark" href="/">')
 

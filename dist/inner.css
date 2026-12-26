@@ -41,8 +41,6 @@
 .also-here a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;color:var(--ink-2)}
 .back-to{display:inline-flex;align-items:center;min-height:44px;margin:4px 0 -14px;font-size:16px}
 .notice{margin-bottom:28px!important;padding:14px 0;border-top:1px solid var(--ok);font-size:15px;line-height:1.6;color:var(--ok-ink)}
-.notice.undo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
-.notice.undo button{min-height:44px;padding:0 18px;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;font-weight:500}
 
 /* One part of the page: what it is on the left, its lines on the right. */
 .part{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:0 48px;border-top:1px solid var(--line-3);scroll-margin-top:16px}

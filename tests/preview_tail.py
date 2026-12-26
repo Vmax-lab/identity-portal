@@ -17,13 +17,12 @@ from test_network import FakeNetwork
 def demo(folder, port=5108, ui=None):
     origin = f'http://127.0.0.1:{port}'
     directory = DirectoryFixture()
-    for pk, name in enumerate(('示例管理员', '示例成员', '尚未开通的成员'), 1):
+    for pk, name in enumerate(('示例管理员', '示例成员', '示例访客'), 1):
         member = directory.members[pk]
         member['name'] = member['attributes']['portal']['realname']['name'] = name
         attrs = member['attributes']['portal']
         attrs['amax_role'] = 'member'
         if pk < 3:
-            attrs['grants']['network'] = {'state': 'allow'}
             attrs['headscale_user_id'] = str(101*pk)
     app = create_app({
         'origin': origin, 'identity_url': 'https://identity.example', 'session_secret': secrets.token_hex(32),

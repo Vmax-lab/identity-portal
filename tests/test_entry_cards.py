@@ -1,6 +1,4 @@
-"""Ways in: the home page is one world, and every platform open to this person stands in it as a layer of its own, with nothing
-for the others; one that is only out of service for now stays, says so and leads to the reason. 「修改密码」 goes straight to the identity service and back; the account page tells a member whom to ask about
-a blocked entry, while home and ⌘K keep hiding it (owner decision)."""
+"""Home scenes, service status and role-filtered entry points."""
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import re
@@ -69,18 +67,15 @@ class EntryCardTests(unittest.TestCase):
         return [re.findall(r'(?:srcset|src)="/dawn/([\w.-]+)"', picture) for picture in re.findall(r'<picture.*?</picture>', text)]
 
     def test_home_draws_exactly_the_platforms_open_to_this_person(self):
-        allow, deny = {'state': 'allow', 'revision': 'g1'}, {'state': 'deny', 'revision': 'g1'}
         self.directory.apps[2]['integrated'] = True
         portal = self.directory.members[3]['attributes']['portal']
         # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
         both = lambda name, one=False: ([] if one else [f'{name}-tall.avif']) + [f'{name}.avif'] + ([] if one else [f'{name}-tall.webp']) + [f'{name}.webp']
-        apps = dict(zip('smte', LANDS))
         catalogue = self.directory.apps
         for mix in ('smte', 'smt', 'sme', 'sm', 'mt', 'st', 'te', 's', 'm', 't', 'e'):
-            # Tail stays visible without a grant. Exercise layouts without it by omitting it from the catalogue.
-            self.directory.apps = [a for a in catalogue if a['id'] != 'network' or 't' in mix]
-            portal['grants'] = {app: allow if key in mix else deny for key, app in apps.items()}
-            portal['legacy_media'] = 'e' in mix
+            # Include partial catalogues for the less common layouts.
+            self.directory.apps = [a for a in catalogue if LANDS[a['id']] in mix]
+            portal.update(network_admin='t' in mix, portal_admin='e' in mix, legacy_media='e' in mix)
             self.login(3)
             text = self.client.get('/').text
             self.assertEqual(''.join(land[0] for land in self.lands(text)), mix)
@@ -94,7 +89,7 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual(text.count('class="orbit"'), 's' in mix)
             self.assertEqual('Emby' in text, 'e' in mix)
             self.assertEqual('target="_blank"' in text, 'e' in mix)
-        portal['grants'] = {app: deny for app in LANDS}
+        self.directory.apps = []
         portal['legacy_media'] = False
         text = self.client.get('/').text
         self.assertEqual((self.lands(text), self.pictures(text)), ([], [both('world')]))
@@ -144,7 +139,7 @@ class EntryCardTests(unittest.TestCase):
 
     def test_coming_back_lights_the_landscape_that_was_left(self):
         self.directory.apps[2]['integrated'] = True
-        self.directory.members[3]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
+        self.directory.members[3]['attributes']['portal']['network_admin'] = True
         self.login(3)
         for query, lit in (('', None), ('?from=amax', 's'), ('?from=mission', 'm'), ('?from=media', None), ('?from=//evil.example', None)):
             found = re.search(r'data-mix="\w+" data-at="(\w)" data-back', self.client.get('/' + query).text)
@@ -221,7 +216,7 @@ class EntryCardTests(unittest.TestCase):
             self.assertIn('prefers-reduced-motion:reduce', css)
 
     def test_a_service_that_cannot_be_entered_has_no_way_in(self):
-        self.directory.members[3]['attributes']['portal']['grants'] = {'media': {'state': 'allow', 'revision': 'g1'}}
+        self.directory.members[3]['attributes']['portal'].update(portal_admin=True, grants={'media': {'state': 'allow', 'revision': 'g1'}})
         self.login(3)
         page = self.client.get('/account')
         rows = dict(re.findall(r'<article class="svc-row" id="(\w+)">(.*?)</article>', page.text, re.S))
@@ -238,9 +233,9 @@ class EntryCardTests(unittest.TestCase):
             self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
             # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
             self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
-        # The Tail list opens even when the member cannot enroll a new device.
+        # A site administrator sees Emby and no Tail entry.
         views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
-        self.assertEqual(views, [(' data-shut', 'orbit'), ('', 'house'), ('', 'satellites'), (' data-shut', 'screen')])
+        self.assertEqual(views, [('', 'orbit'), ('', 'house'), (' data-shut', 'screen')])
         # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
         size = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
         self.assertLess(size('strip.avif', 'sats.avif'), 40_000)
@@ -259,34 +254,29 @@ class EntryCardTests(unittest.TestCase):
         self.assertIn("label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname)", self.shell)
         self.assertIn('<a class="button" href="/account/password">修改密码', self.client.get('/account').text)
 
-    def test_account_page_names_whom_to_ask_about_a_blocked_entry(self):
-        self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
+    def test_account_lists_only_visible_services_and_explains_media_status_to_admins(self):
         self.login(3)
-        page = self.client.get('/account')
-        rows = dict(re.findall(r'<article class="svc-row" id="(\w+)">(.*?)</article>', page.text, re.S))
-        self.assertIn('data-state="denied"', rows['amax'])
-        self.assertIn('管理员已拒绝访问', rows['amax'])
-        self.assertIn('此账号暂不能使用 STARGATE。要使用，请联系站务管理员。', rows['amax'])
-        self.assertIn('href="/network">查看设备</a>', rows['network'])
-        self.assertIn('需管理员开通', rows['network'])
-        self.assertIn('可以查看实验室共用设备。要接入新设备，请联系网络管理员开通 Tail。', rows['network'])
-        self.assertNotIn('统一账号接入尚未完成', rows['network'])
-        self.assertNotIn('/network/new', rows['network'])
-        self.assertNotIn('自助领取', rows['network'])
-        self.assertIn('尚未开通 Emby，需要单独开通。要使用，请联系站务管理员。', rows['media'])
+        page = self.client.get('/account').text
+        self.assertNotIn('id="network"', page)
+        self.assertNotIn('id="media"', page)
+        self.directory.members[3]['attributes']['portal']['portal_admin'] = True
+        page = self.client.get('/account').text
+        self.assertIn('id="media"', page)
+        self.assertIn('Emby 正在开通', page)
+        self.assertNotIn('id="network"', page)
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
-        # STARGATE and Emby are blocked here. Tail viewing remains available without enrollment.
+        # Old deny records must no longer hide a shared entry.
         self.assertIn('const out = apps.filter(app => canEnter(app, user)).map(', self.shell)
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny', 'revision': 'g1'}}
         self.login(3)
         amax = next(app for app in self.client.get('/api/me').get_json()['apps'] if app['id'] == 'amax')
-        self.assertEqual((amax['access']['allowed'], amax['access']['state']), (False, 'denied'))
+        self.assertTrue(amax['access']['allowed'])
         home = self.client.get('/').text
-        self.assertNotIn('STARGATE', home)
-        self.assertNotIn('compute.example', home)
+        self.assertIn('STARGATE', home)
+        self.assertIn('compute.example', home)
         self.assertNotIn('Emby', home)
-        self.assertIn('data-app-id="network"', home)
+        self.assertNotIn('data-app-id="network"', home)
 
     def test_greys_used_for_words_meet_aa(self):
         base = tokens((DIST / 'dawn.css').read_text())

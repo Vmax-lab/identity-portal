@@ -1,4 +1,4 @@
-"""Team membership grants service access; media and devices need an administrator's grant."""
+"""Service access and role checks. Menu visibility is handled separately."""
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -43,7 +43,7 @@ def media_deadline(attrs, applied, now):
         pass
     return None
 
-# Emby 和 Tail 要管理员单独开通；其余入口默认可用，管理员可以关闭。
+# Used only for historical events and the original one-off migration.
 OPT_IN = {'media', 'network'}
 SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}
 
@@ -72,15 +72,14 @@ def desired_decision(user, application, now=None):
         return {"allowed": False, "state": "maintenance", "label": "暂时停用"}
     if application['id'] == 'media' and attrs.get('legacy_media'):
         return {"allowed": False, "state": "legacy", "label": "独立管理员账号"}
-    grant = attrs.get("grants", {}).get(application["id"], {}).get("state")
-    if grant == "deny":
+    if application['id'] == 'media' and not can_manage(user):
+        return {"allowed": False, "state": "not_granted", "label": "仅所有者和站务管理员可用"}
+    if application['id'] not in SITE_NAMES and attrs.get('grants', {}).get(application['id'], {}).get('state') == 'deny':
         return {"allowed": False, "state": "denied", "label": "管理员已拒绝访问"}
-    if application["id"] in OPT_IN and grant != "allow":
-        return {"allowed": False, "state": "not_granted", "label": "需管理员开通"}
     if not real_name(user):
         return {"allowed": False, "state": "needs_profile", "label": "需先实名"}
     if application.get('access_type') == 'devices':
-        return {"allowed": True, "state": "devices", "label": "已开通"}
+        return {"allowed": True, "state": "devices", "label": "设备管理"}
     if not application.get("integrated", False):
         return {"allowed": False, "state": "planned", "label": "尚未接入"}
     return {"allowed": True, "state": "default", "label": "默认可用", "expires_at": None}
@@ -88,8 +87,13 @@ def desired_decision(user, application, now=None):
 
 def provisioning_revision(user, application):
     attrs = user['attributes']['portal']
-    grant = attrs.get('grants', {}).get(application['id']) or {}
-    return str(application.get('revision', 'initial')) + ':' + str(grant.get('revision', 'default'))
+    revision = str(application.get('revision', 'initial'))
+    if application['id'] == 'media':
+        # A late report for an earlier appointment must never renew the current lease.
+        state = 'on' if desired_decision(user, application)['allowed'] else 'off'
+        return f"{revision}:role:{state}:{attrs.get('media_role_revision', 'initial')}"
+    grant = {} if application['id'] in SITE_NAMES else attrs.get('grants', {}).get(application['id']) or {}
+    return revision + ':' + str(grant.get('revision', 'default'))
 
 
 def decision(user, application, now=None):

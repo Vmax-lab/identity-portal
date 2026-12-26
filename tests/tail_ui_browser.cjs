@@ -27,12 +27,14 @@ async function check(browser, width) {
   const page = await browser.newPage({viewport: {width, height: 844}, hasTouch: width < 760,
     reducedMotion: width === 390 ? 'reduce' : 'no-preference'});
   const errors = [], posts = [];
+  let identity;
   page.on('pageerror', error => errors.push(error.message));
   const root = 'https://portal.example', assets = path.join(__dirname, '../dist');
   const html = body => ({body, contentType: 'text/html', headers: {'Content-Security-Policy': "default-src 'self'; img-src 'self' data:"}});
   await page.route('**/*', route => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== root) return route.abort();
+    if (url.pathname === '/api/me') return route.fulfill({json: identity});
     if (url.pathname === '/manage/network/labels') {
       posts.push(new URLSearchParams(request.postData()));
       // A failed POST, an apparently successful but stale response, then the verified result.
@@ -171,6 +173,22 @@ async function check(browser, width) {
   await choose('brook');
   assert.equal(await issue.isEnabled(), true);
   await fits();
+  // Reopening the palette after role loss must discard the previous set of links.
+  for (const [manager, network] of [[true, true], [true, false], [false, true], [false, false]]) {
+    const apps = ['amax', 'mission', ...(manager ? ['media'] : []), ...(network ? ['network'] : [])];
+    identity = {user: {manager, network_manager: network},
+      apps: apps.map(id => ({id, name: id, url: 'https://example.org', access: {allowed: true}}))};
+    await key('Control+k');
+    await get('#pal-list [role=option]').first().waitFor();
+    const text = await get('#pal-list').textContent();
+    assert.equal(text.includes('Emby'), manager);
+    assert.equal(text.includes('Tail'), network);
+    assert.equal(text.includes('签发接入码'), network);
+    assert.equal(text.includes('全部设备'), network);
+    assert.doesNotMatch(text, /组网资格|接入新设备/);
+    await key('Escape');
+    await get('.palette').waitFor({state: 'hidden'});
+  }
   assert.deepEqual(errors, []);
   await page.close();
 }

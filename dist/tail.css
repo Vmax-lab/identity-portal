@@ -64,7 +64,8 @@
 .thead,.trow{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(0,1.5fr) minmax(0,1.2fr) minmax(0,1fr) 44px;align-items:center;gap:20px}
 .admin .thead,.admin .trow{grid-template-columns:minmax(0,2.1fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,.9fr) 44px}
 .shared h2{font-size:clamp(21px,1.8vw,28px);font-weight:500}
-.head.sides>.join-note{font-size:15px;text-wrap:balance}
+.head.sides>.join-note{font-size:15px;max-width:32em;overflow-wrap:anywhere}
+.join-note span{display:block;font-size:14px;color:var(--muted);margin-top:6px}
 .c-ip,.c-st,.c-exp{min-width:0;overflow-wrap:anywhere}
 .thead{min-height:44px;font-size:13px;color:var(--muted)}
 .thead+.rows>:first-child{border-top:1px solid var(--line)}

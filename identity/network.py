@@ -1,11 +1,12 @@
-"""Headscale self-service enrollment and delegated network administration."""
+"""Tail device management and administrator-issued enrollment codes."""
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from math import ceil
 import re
 import requests
 from flask import abort, flash, g, jsonify, redirect, render_template, request
-from .policy import desired_decision, is_owner
+from .directory import DirectoryError
+from .policy import can_manage_network, is_owner, real_name
 from .network_tags import (LAB, OWNER, PERSON, UNASSIGNED, UNAVAILABLE, NetworkError,
                            belongs, get_node, identity, list_records, load_slots, native_id,
                            network_writer, numeric, owner_tag, person_tag,
@@ -30,22 +31,6 @@ class Headscale:
             response.raise_for_status()
             return response.json() if response.content else {}
         except (requests.RequestException, ValueError) as exc:
-            if method == 'POST' and path == 'user' and isinstance(exc, requests.HTTPError):
-                try:
-                    reason = str(response.json().get('message', ''))
-                except ValueError:
-                    reason = ''
-                if response.status_code == 400 or 'username' in reason:
-                    message = '网络服务不接受这个用户名。'
-                    if 'start' in reason:
-                        message = '网络用户名必须以字母开头，不能以数字开头。'
-                    elif 'at least 2' in reason:
-                        message = '网络用户名至少需要两个字符。'
-                    elif 'invalid character' in reason:
-                        message = '网络用户名包含不支持的字符。'
-                    elif 'more than one' in reason:
-                        message = '网络用户名不能包含多个 @。'
-                    raise ValueError(message+'请联系所有者手动关联已有的网络用户。') from exc
             message = '网络管理暂时无法连接，请稍后查看。' if method == 'GET' else '操作结果尚未确认，请先刷新列表核对，不要重复提交。'
             raise NetworkError(message) from exc
 
@@ -234,6 +219,20 @@ def expire_member_network(app, member, audit):
         return shared
 
 
+def has_personal_devices(app, member):
+    """A shortcut, never an authorization check. Shared devices alone do not add it."""
+    api = app.extensions.get('headscale')
+    if not api:
+        return False
+    try:
+        slots = load_slots(app.extensions['workflow'])
+        return bool(has_identity(member, slots)) and any(
+            personal(node, member, slots, api.config) for node in list_records(api, 'node'))
+    except NetworkError:
+        app.logger.warning('Personal device shortcut unavailable')
+        return False
+
+
 def install_network(app, authenticated, audit):
     config = app.extensions['portal_config'].get('headscale')
     if config:
@@ -242,17 +241,24 @@ def install_network(app, authenticated, audit):
     store = app.extensions['workflow']
     directory = app.extensions['directory']
 
-    def can_enroll():
-        application = next((a for a in directory.applications() if a['id'] == 'network'), None)
-        return desired_decision(g.user, application)['allowed']
+    def contacts():
+        try:
+            return [user['name'] for user in directory.users() if real_name(user)
+                    and can_manage_network(user, owner_only=g.owner_only)]
+        except DirectoryError:
+            app.logger.warning('Network contact list unavailable')
+            return None
+
+    def no_issuance():
+        return app.extensions['problem'](403, '添加设备请找网络管理员', '请向网络管理员索取接入码。', '我的设备', '/network')
 
     def access(function):
         @wraps(function)
         def wrapped(*args, **kwargs):
             g.network_admin = request.path.startswith('/manage/')
             if not g.network_viewer or (g.network_admin and not g.network_manager):
-                abort(403)
-            if not g.network_admin and request.path.startswith(('/network/new', '/network/key')) and not can_enroll():
+                if request.endpoint in ('network_new', 'network_key'):
+                    return no_issuance()
                 abort(403)
             if 'headscale' not in app.extensions:
                 raise NetworkError('网络接入尚未启用，请联系管理员。')
@@ -326,9 +332,8 @@ def install_network(app, authenticated, audit):
     def network():
         slots = readable_slots()
         admin = g.network_admin
-        can_issue = admin or can_enroll()
         source = list_records(api(), 'node')
-        keys = list_records(api(), 'preauthkey') if can_issue else []
+        keys = list_records(api(), 'preauthkey') if admin or has_identity(g.user, slots or {}) else []
         members = eligible_members(directory) if admin else [g.user]
         extra = {'label_members': choices(members)} if admin else {}
         lab_nodes = []
@@ -341,7 +346,8 @@ def install_network(app, authenticated, audit):
         nodes = _format_nodes(source, api().config, members=members, slots=slots)
         unused = _format_unused_keys(keys, members=members, slots=slots)
         return render_template('network.html', nodes=nodes, lab_nodes=lab_nodes, keys=unused,
-                               manager=admin, can_enroll=can_issue, labels_available=slots is not None,
+                               manager=admin, labels_available=slots is not None,
+                               network_contacts=[] if g.network_manager else contacts(),
                                network_path=base_path(), server_url=api().config['server_url'],
                                **extra, **page_back_context())
 
@@ -368,37 +374,33 @@ def install_network(app, authenticated, audit):
         return redirect(return_path())
 
     @app.get('/network/new')
+    @authenticated
+    def personal_new():
+        if g.network_manager and g.network_viewer:
+            return redirect('/manage/network/new')
+        return no_issuance()
+
+    @app.post('/network/key')
+    @authenticated
+    def personal_key_removed():
+        return no_issuance()
+
     @app.get('/manage/network/new')
     @authenticated
     @access
     def network_new():
         load_slots(store)
-        extra = {'label_members': choices(eligible_members(directory))} if g.network_admin else {}
-        return render_template('network-new.html', groups=[], tags=[], manager=g.network_admin,
-                               labels_available=True, network_path=base_path(), **extra,
-                               **page_back_context(allow_referer=True))
+        return render_template('network-new.html', label_members=choices(eligible_members(directory)),
+                               labels_available=True, network_path=base_path())
 
-    @app.post('/network/key')
     @app.post('/manage/network/key')
     @authenticated
     @access
     def network_key():
-        if g.network_admin:
-            member, lab = selection()
-            if not (member or lab):
-                raise ValueError('请选择归属成员或设为 lab 共用。')
-            group = native_id(member) if member else None
-        else:
-            member, lab = g.user, False
-            group = native_id(g.user)
-            if not group:
-                load_slots(store)
-                users = api().call('GET', 'user').get('users', [])
-                if any(u['name'] == g.user['username'] for u in users):
-                    raise ValueError('已有同名网络用户，请联系所有者手动关联；不会自动认领其设备。')
-                native = api().call('POST', 'user', {'name': g.user['username']})['user']
-                group = str(native['id'])
-                directory.update_portal(g.user['pk'], lambda attrs: attrs.update(headscale_user_id=group))
+        member, lab = selection()
+        if not (member or lab):
+            raise ValueError('请选择归属成员或设为 lab 共用。')
+        group = native_id(member) if member else None
         tag = person_tag(store, api(), member)
         granted = ([tag] if tag else []) + ([LAB] if lab else [])
         system = request.form.get('os') if request.form.get('os') in ('unix', 'win', 'mobile') else 'unix'
@@ -409,9 +411,8 @@ def install_network(app, authenticated, audit):
         result = api().call('POST', 'preauthkey', body)['preAuthKey']
         audit('network.key.create', str(result['id']), {'group': group, 'tags': granted, 'expires_at': expiry})
         # Response only: not in session, audit, URL or a second key database.
-        return render_template('network-key.html', key=result['key'], expiry=expiry, os=system, manager=g.network_admin,
-                               server=api().config['server_url'], network_path=base_path(),
-                               **page_back_context(allow_referer=True))
+        return render_template('network-key.html', key=result['key'], expiry=expiry, os=system,
+                               server=api().config['server_url'], network_path=base_path())
 
     @app.post('/network/key/revoke')
     @app.post('/manage/network/key/revoke')

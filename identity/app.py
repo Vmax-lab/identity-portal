@@ -15,15 +15,15 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .directory import Directory, DirectoryError, public_message
-from .policy import (OPT_IN, can_manage, can_manage_network, decision, desired_decision,
-                     is_owner, privileged, real_name, role_label, site_name, utc_now)
+from .policy import (can_manage, can_manage_network, decision,
+                     is_owner, privileged, real_name, role_label, site_name)
 from .projection import epoch, request_refresh, status
 from . import web_sessions as web
 from .store import SessionUnavailable, Store, linked
 from .agents import media_api
 from .administration import can_generate_recovery, install_administration
 from .client_login import client_api
-from .network import expire_member_network, install_network, member_network_summary
+from .network import expire_member_network, has_personal_devices, install_network, member_network_summary
 
 
 # The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
@@ -48,9 +48,6 @@ MEMBER_ASSETS = frozenset({
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 
-
-# What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
-CLOSE_NOTES = {'network': '个人设备和接入码会过期，lab 共用设备保留，成员需重新登录主站。', 'media': '此人的 Emby 账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
 NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', 'Tail'),
@@ -303,12 +300,6 @@ def create_app(config=None, directory=None):
     def can_change(target):
         return g.owner or (target['pk'] != g.user['pk'] and not privileged(target))
 
-    def manages_app(app_id):
-        return g.network_manager if app_id == 'network' else g.manager
-
-    def can_grant(target, app_id):
-        return manages_app(app_id) and can_change(target)
-
     def ident(user):
         return user['attributes']['portal']['id']
 
@@ -325,15 +316,10 @@ def create_app(config=None, directory=None):
 
     @app.context_processor
     def helpers():
-        def can_use(app_id):
-            if app_id == 'network':
-                return g.get('network_viewer', False)
-            application = next((a for a in catalogue() if a['id'] == app_id), None)
-            return bool(g.user) and desired_decision(g.user, application)['allowed']
-        return {'csrf': session.get('csrf'), 'user': g.user, 'decision': decision, 'can_use': can_use,
-                'can_change': can_change, 'can_grant': can_grant, 'opt_in': OPT_IN, 'owner_only': owner_only,
+        return {'csrf': session.get('csrf'), 'user': g.user, 'decision': decision,
+                'can_change': can_change, 'owner_only': owner_only,
                 'role_label': lambda member: role_label(member, owner_only=owner_only),
-                'identity_url': identity_url, 'epoch': epoch, 'close_notes': CLOSE_NOTES,
+                'identity_url': identity_url, 'epoch': epoch,
                 'privileged': privileged, 'stargate_member_link': stargate_member_link, 'places': places}
 
     def api_path():
@@ -346,9 +332,9 @@ def create_app(config=None, directory=None):
             return '/'
         return safe_next(ref.path + ('?' + ref.query if ref.query else ''))
 
-    def problem(status, title, message, action, href, extra=None, **context):
+    def problem(status, title, message, action, href, extra=None, *, directory_down=False, **context):
         """One failure card: what happened in plain words, one next step, optionally a way back to the entry cards."""
-        if 'can_use' in context:      # the directory is not answering: only this site itself is sure
+        if directory_down:      # the directory is not answering: only this site itself is sure
             context['places'] = lambda here: places(here, {})
         return render_template('error.html', title=title, message=message, action=action, href=href, extra=extra,
                                tail=bool(g.get('user')) and request.path.startswith(('/network', '/manage/network')), **context), status
@@ -387,7 +373,7 @@ def create_app(config=None, directory=None):
     def unknown_result(status, message):
         # A write that failed part-way: say plainly that the outcome is unknown and send the visitor to check first.
         # The menu must not ask the directory again while drawing this page.
-        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回主站', '/'), can_use=lambda _: False)
+        return problem(status, '这一步结果未知', message, '回去核对', back_path(), ('回主站', '/'), directory_down=True)
 
     @app.errorhandler(SessionUnavailable)
     def session_unavailable(error):
@@ -414,7 +400,7 @@ def create_app(config=None, directory=None):
         g.retry = safe_next(request.full_path.rstrip('?')) if request.method == 'GET' else '/'
         if request.method != 'GET':
             return unknown_result(503, unknown)
-        return problem(503, '暂时无法确认账号状态', public_message(error), '重试', g.retry, ('回主站', '/'), can_use=lambda _: False)
+        return problem(503, '暂时无法确认账号状态', public_message(error), '重试', g.retry, ('回主站', '/'), directory_down=True)
 
     @app.errorhandler(ValueError)
     def input_error(error):
@@ -461,12 +447,16 @@ def create_app(config=None, directory=None):
         if request.method != 'GET':
             return unknown_result(500, '服务器处理时出错了，这一步是否生效暂时无法确认。请先回去核对，再决定是否重做。')
         return problem(500, '页面出了意外', '服务器处理这个页面时出错了。可以重试；一直这样请联系团队管理员。', '重试',
-                       safe_next(request.full_path.rstrip('?')), ('回主站', '/'), can_use=lambda _: False)
+                       safe_next(request.full_path.rstrip('?')), ('回主站', '/'), directory_down=True)
+
+    def visible_apps():
+        # Entry visibility must never feed back into account provisioning.
+        return [a for a in catalogue() if (a['id'] != 'network' or g.network_manager)
+                and (a['id'] != 'media' or g.manager)]
 
     def entry(application):
-        """One way in on the home page, or None: what someone may not open is explained on the account page only."""
+        """A visible entry can lead to service status while it is unavailable."""
         app_id, access = application['id'], decision(g.user, application)
-        # Everyone with a verified profile may view personal and shared devices.
         opens = access['allowed'] or access['state'] == 'legacy' or (app_id == 'network' and g.network_viewer)
         if not opens and access['state'] in ('denied', 'not_granted'):
             return None
@@ -480,7 +470,7 @@ def create_app(config=None, directory=None):
     def ways_in():
         """Everything this person can see on the home page, by id; worked out once per request."""
         if 'ways_in' not in g:
-            g.ways_in = {item['id']: item for item in map(entry, catalogue()) if item}
+            g.ways_in = {item['id']: item for item in map(entry, visible_apps()) if item}
         return g.ways_in
 
     def places(here, entries=None):
@@ -605,9 +595,12 @@ def create_app(config=None, directory=None):
     @app.get('/account')
     @authenticated
     def account():
-        apps = directory.applications()
-        source = request_back_source()
-        return render_template('account.html', apps=apps, **back_context(source, apps))
+        return account_view(request_back_source())
+
+    def account_view(source, **context):
+        shortcut = g.network_viewer and not g.network_manager and has_personal_devices(app, g.user)
+        return render_template('account.html', apps=visible_apps(), personal_devices=shortcut,
+                               **context, **back_context(source, catalogue()))
 
     @app.get('/api/me')
     def me():
@@ -618,21 +611,13 @@ def create_app(config=None, directory=None):
                              'realname': real_name(g.user)},
                        csrf=session['csrf'], apps=[{'id': a['id'], 'name': a['name'], 'description': a.get('description', ''),
                        'url': a['url'], 'category': a.get('category', 'work'),
-                       'access': decision(g.user, a)} for a in directory.applications()])
+                       'access': decision(g.user, a)} for a in visible_apps()])
 
     @app.get('/manage')
     @authenticated
     def manage():
         portal_required()
-        return render_template('manage.html', apps=directory.applications(), users=directory.users())
-
-    @app.get('/manage/network/members')
-    @authenticated
-    def network_members():
-        if not g.network_manager:
-            abort(403)
-        apps = [a for a in directory.applications() if a['id'] == 'network']
-        return render_template('manage.html', apps=apps, users=directory.users(), network_only=True)
+        return render_template('manage.html', apps=catalogue(), users=directory.users())
 
     def build_member_detail(target, apps, *, network_only, devices):
         portal = target.get('attributes', {}).get('portal', {})
@@ -665,18 +650,6 @@ def create_app(config=None, directory=None):
                      'paused': False},
                 ],
             }
-        services = []
-        for application in apps:
-            access = decision(target, application)
-            grant_state = (portal.get('grants') or {}).get(application['id'], {}).get('state')
-            services.append({
-                'id': application['id'], 'name': site_name(application), 'access': access,
-                'grant': grant_state, 'opt_in': application['id'] in OPT_IN,
-                'can_grant': (can_grant(target, application['id'])
-                              and bool(application.get('integrated') or application.get('access_type') == 'devices')
-                              and access['state'] != 'legacy'),
-            })
-        detail['services'] = services
         if devices is not None:
             detail['devices'] = devices
         if not network_only and g.user.get('attributes', {}).get('portal', {}).get('amax_role') == 'admin':
@@ -701,80 +674,18 @@ def create_app(config=None, directory=None):
         if target is None:
             abort(404)
         network_only = not g.manager
-        apps = directory.applications()
-        if network_only:
-            apps = [a for a in apps if a['id'] == 'network']
+        apps = [] if network_only else catalogue()
         devices = member_network_summary(app, target) if g.network_manager else None
         detail = build_member_detail(target, apps, network_only=network_only, devices=devices)
-        list_path = '/manage/network/members' if network_only else '/manage'
+        list_path = '/manage/network' if network_only else '/manage'
         extra = {'member_devices': devices} if devices is not None else {}
         return render_template('manage.html', apps=apps, users=[target], network_only=network_only,
                                single_member=True, list_path=list_path, member=detail, **extra)
-
-    def grant_notice(target, application, action, previous):
-        """Say what changed, with one 撤销 that submits the previous state (the same request, so the same checks)."""
-        name, app_id, optional = target['name'], application['id'], application['id'] in OPT_IN
-        app_name = site_name(application)
-        if action == 'allow':
-            text = f'已为 {name} 开通 {app_name}。'
-        elif optional or action == 'deny':
-            text = f'已关闭 {name} 的 {app_name}。'
-        else:
-            text = f'已将 {name} 的 {app_name} 恢复为默认可用。'
-        if app_id == 'network' and action != 'allow':
-            text = text[:-1] + '，个人设备和接入码已过期。'
-        notice = {'text': text, 'user_pk': str(target['pk']), 'app_id': app_id, 'undo': previous if previous != action else None}
-        # Undoing an opening closes the entry again, so it asks the same question the close button asks.
-        if notice['undo'] in ('inherit', 'deny') and optional and app_id in CLOSE_NOTES:
-            notice.update(confirm=f'关闭 {name} 的 {app_name}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {app_name}')
-        return notice
 
     def revoke_devices(target):
         shared = expire_member_network(app, target, audit)
         if shared:
             flash('已保留 lab 共用设备 ' + '、'.join(shared) + '。')
-
-    @app.post('/manage/grant')
-    @authenticated
-    def grant():
-        app_id = request.form.get('app_id')
-        if not manages_app(app_id):
-            abort(403)
-        application = next((a for a in directory.applications() if a['id'] == app_id), None)
-        if not application or not (application.get('integrated') or application.get('access_type') == 'devices'):
-            raise ValueError('平台尚未完成接入，不能标记为已开通。')
-        target = directory.user(request.form.get('user_pk', ''))
-        if not target.get('attributes', {}).get('portal', {}).get('id'):
-            abort(403)
-        if not can_change(target):
-            abort(403)
-        if app_id == 'media' and target['attributes']['portal'].get('legacy_media'):
-            raise ValueError('这个旧 Emby 管理员账号暂缓迁移，请继续在 Emby 管理其权限。')
-        action = request.form.get('action')
-        if action not in ('deny', 'inherit', 'allow'):
-            raise ValueError('请选择开通、关闭或默认可用。')
-        if action == 'allow' and app_id not in OPT_IN:
-            raise ValueError('这个入口注册即可用，不需要单独开通。')
-        previous = (target['attributes']['portal'].get('grants') or {}).get(app_id, {}).get('state') or 'inherit'
-        revoke_network = app_id == 'network' and action in ('deny', 'inherit')
-        if revoke_network:
-            revoke_devices(target)
-
-        def update(attrs):
-            grants = attrs.setdefault('grants', {})
-            if action == 'inherit':
-                grants.pop(app_id, None)
-            else:
-                grants[app_id] = {'state': action, 'actor': ident(g.user),
-                                  'updated_at': utc_now(), 'revision': secrets.token_hex(12)}
-        directory.update_portal(target['pk'], update)
-        if revoke_network:
-            store.revoke_sessions(target['pk'])
-        audit('grant.'+action, ident(target), {'app': app_id})
-        revoked = action == 'deny' or (action == 'inherit' and app_id in OPT_IN)
-        if notify(revoke_user=ident(target) if revoked else None, revoke_app=app_id if revoked else None):
-            flash(grant_notice(target, application, action, previous), 'undo')
-        return redirect(manage_return('/manage' if g.manager else '/manage/network/members'))
 
     @app.post('/manage/account')
     @authenticated
@@ -845,8 +756,7 @@ def create_app(config=None, directory=None):
             if home:
                 return problem(400, '实名没有保存', next(iter(errors.values())), '回主站重新填写', '/')
             typed = {key: request.form.get(field, '') for key, field in (('cohort', 'cohort'), ('advisor', 'advisor'), ('name', 'real_name'))}
-            apps = directory.applications()
-            return render_template('account.html', apps=apps, rn_typed=typed, rn_errors=errors, **back_context(source, apps)), 400
+            return account_view(source, rn_typed=typed, rn_errors=errors), 400
         record = {'cohort': cohort, 'advisor': advisor, 'name': real}
         try:
             directory.update_portal(g.user['pk'], lambda attrs: attrs.update(realname=record),
@@ -857,7 +767,7 @@ def create_app(config=None, directory=None):
             message = '无法确认实名是否已保存。请稍后重新打开账号与安全核对，再决定是否提交。'
             if wants_json:
                 return jsonify(error=message, unknown=True), 503
-            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else with_from('/account', source), can_use=lambda _: False)
+            return problem(503, '实名保存结果未知', message, '回去核对', '/' if home else with_from('/account', source), directory_down=True)
         audit('profile.realname', ident(g.user), {})
         account_return = with_from('/account', source)
         if not notify():

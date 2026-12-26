@@ -4,7 +4,6 @@
 {% set src = request.values.get('from') if back %}
 {% set keep = '?from=' ~ src if src else '' %}
 {% set available = labels_available|default(not manager or label_members is defined) %}
-{% set enroll = manager or can_enroll|default(can_use('network')) %}
 {% set shared_nodes = lab_nodes|default([]) if not manager else [] %}
 {% set online = nodes|selectattr('state', 'equalto', 'on')|list|length %}
 {% set revoked = nodes|selectattr('state', 'equalto', 'exp')|list|length %}
@@ -29,11 +28,11 @@
 {% block strip %}{{ satellites() }}<ul class="lamps">{% for node in nodes %}{{ lamp(node, node.id) }}{% endfor %}{% for node in shared_nodes %}{{ lamp(node, 'lab-' ~ loop.index, true) }}{% endfor %}</ul>{% endblock %}
 {% block head %}
 <div class="head sides"><div><div class="names"><h1>{{ self.title() }}</h1>
-{% if g.network_manager %}<nav class="also-here" aria-label="Tail">{% if manager and g.network_viewer|default(can_use('network')) %}<a href="/network">我的设备</a>{% elif not manager %}<a href="/manage/network">全部设备</a>{% endif %}<a href="/manage/network/members">组网资格</a></nav>{% endif %}</div>
+{% if g.network_manager %}<nav class="also-here" aria-label="Tail">{% if manager %}<a href="/network">我的设备</a>{% else %}<a href="/manage/network">全部设备</a>{% endif %}</nav>{% endif %}</div>
 <div class="meta">{% if nodes and (available or manager) %}<p class="sum">{{ online }} 在线 · <span>{{ offline }} 离线{% if revoked %} · {{ revoked }} 已撤销{% endif %}</span></p>{% endif %}
-{% if enroll %}<button type="button" class="srv" data-copy="{{ server_url }}" aria-label="复制控制服务器地址 {{ server_url }}">控制服务器 {{ server_url.split('://')[-1] }}<span class="lbl">{{ copy_icon }}</span><span class="ok">已复制</span></button>{% endif %}</div>
+<button type="button" class="srv" data-copy="{{ server_url }}" aria-label="复制控制服务器地址 {{ server_url }}">控制服务器 {{ server_url.split('://')[-1] }}<span class="lbl">{{ copy_icon }}</span><span class="ok">已复制</span></button></div>
 {% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</div>
-{% if not available %}<p class="join-note" role="alert">暂时读不到设备归属，请稍后再试。</p>{% elif enroll %}<a class="button button-dark" href="{{ network_path }}/new{{ keep }}">{{ '签发接入码' if manager else '接入新设备' }}</a>{% else %}<p class="join-note">接入新设备前，请找网络管理员开通 Tail。</p>{% endif %}</div>
+{% if not available %}<p class="join-note" role="alert">暂时读不到设备归属，请稍后再试。</p>{% elif g.network_manager %}<a class="button button-dark" href="/manage/network/new">签发接入码</a>{% else %}<p class="join-note">要添加设备，找网络管理员要接入码。{% if network_contacts %}<span>网络管理员　{{ network_contacts|join('、') }}</span>{% elif network_contacts is none %}<span>暂时读不到管理员名单。</span>{% endif %}</p>{% endif %}</div>
 {% endblock %}
 {% block content %}
 <section data-list aria-label="{{ self.title() }}">
@@ -54,7 +53,7 @@
 {% if node.state != 'exp' %}<form method="post" action="{{ network_path }}/node" data-confirm="撤销 {{ node.label }} 的接入？" data-body="这台设备会马上断开，但仍留在列表里。要再连上，需要在设备上重新授权。" data-ok="撤销接入" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="expire"><button class="item">撤销接入<span>设备留在列表里，要再次授权才能连上</span></button></form>{% endif %}
 <form method="post" action="{{ network_path }}/node" data-confirm="删除 {{ node.label }}？" data-body="这台设备会退出网络，从列表里消失。以后要再加入，需要生成新的接入码。" data-ok="删除设备" data-tone="danger"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="delete"><button class="item red">删除设备<span>从网络里移除，再加入需要新的接入码</span></button></form>
 </div></details></div></li>{% endfor %}</ul><p class="none" data-none role="status" hidden>没有符合条件的设备。</p>
-{% else %}<p class="none">{% if not available %}暂时无法确认个人设备。{% elif manager %}还没有设备接入。{% elif enroll %}还没有个人设备。点「接入新设备」，按提示完成接入。{% else %}还没有个人设备。开通后，再来这里接入。{% endif %}</p>{% endif %}</div>
+{% else %}<p class="none">{% if not available %}暂时无法确认个人设备。{% elif manager %}还没有设备接入。{% else %}还没有个人设备。拿到接入码后，在新设备上按提示操作。{% endif %}</p>{% endif %}</div>
 {% if manager and available and nodes %}
 <form id="editor" method="post" action="/manage/network/labels" aria-label="修改设备归属" hidden>
   <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id">
@@ -71,12 +70,12 @@
 <ul class="rows" data-devices>{% for node in shared_nodes %}<li class="trow" data-ref="lab-{{ loop.index }}" data-search="{{ node.label|lower }}">{{ device_name(node) }}{{ address(node) }}{{ state(node, true) }}</li>{% endfor %}</ul>
 <p class="none" data-none role="status" hidden>没有找到这台共用设备。</p>{% else %}<p class="none">还没有共用设备。</p>{% endif %}</div></section>{% endif %}
 
-{% if enroll and available %}
+{% if available and (manager or keys) %}
 <section class="part" aria-labelledby="keys-title"><h2 id="keys-title">还没用掉的接入码</h2><div class="rows">{% for key in keys %}<div class="row key"><span class="kid">#{{ key.id }}</span><span class="kinfo"><span>{% if manager %}{{ key.user.name if key.user else '实验室共用' if key.lab else '归属待核对' }}{% if key.user and key.lab %} · lab 共用{% endif %} · {% endif %}{{ '可重复使用' if key.reusable else '只能用一次' }}</span>{% if key.minutes %}<small>{{ key.minutes }} 分钟后失效</small>{% endif %}</span><form method="post" action="{{ network_path }}/key/revoke" data-confirm="撤销接入码 #{{ key.id }}？" data-body="还没用它接入的设备就不能再用这个码了。已经接入的设备不受影响。" data-ok="撤销接入码" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ key.id }}"><button class="button">撤销</button></form></div>{% else %}<p class="row quiet">现在没有待用的接入码。</p>{% endfor %}
 <p class="row quiet">接入码只在生成时显示一次。用过或过期的不再列出。</p></div></section>
 {% endif %}
 <section class="part" aria-labelledby="help-title"><h2 id="help-title">怎么用</h2><dl class="rows how">
-{% if enroll and available %}<div class="row"><dt>电脑</dt><dd>点「{{ '签发接入码' if manager else '接入新设备' }}」，把命令复制到终端运行。</dd></div><div class="row"><dt>手机</dt><dd>在 Tailscale 客户端里选自定义服务器，填写 {{ server_url }}。</dd></div>{% endif %}
+{% if available %}<div class="row"><dt>电脑</dt><dd>{% if g.network_manager %}点「签发接入码」，选择成员或实验室共用。{% else %}拿到网络管理员发来的接入命令后，在新设备的终端运行。{% endif %}</dd></div><div class="row"><dt>手机</dt><dd>在 Tailscale 客户端里选自定义服务器，填写 {{ server_url }}。</dd></div>{% endif %}
 <div class="row"><dt>互访</dt><dd>自己的设备可以互连，也能连共用设备和服务器。只供实验室共用的设备可以互连，不能主动连个人设备。点 Tail 地址就能复制。</dd></div></dl></section>
 <p class="sr-only" role="status" id="live"></p>
 {% endblock %}

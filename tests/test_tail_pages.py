@@ -57,8 +57,8 @@ class TailPageTests(unittest.TestCase):
         page = self.client.get('/network').text
         self.assertEqual(re.findall(r'data-node="(\w+)" data-state="(\w+)"', page), [('31', 'exp'), ('30', 'off'), ('20', 'on')])
         # A device that is only about to join waits without a light, also once it has its code.
-        self.assertEqual(self.lamps('/network/new'), [('off', 'new', '')])
-        self.assertNotIn('class="ray"', self.post('/network/key', os='unix').text)
+        self.assertEqual(self.lamps('/manage/network/new'), [('off', 'new', '')])
+        self.assertNotIn('class="ray"', self.post('/manage/network/key', member_id='id2', lab='false', os='unix').text)
 
     def test_no_revoked_filter_when_nothing_is_revoked(self):
         self.network.nodes.pop()
@@ -69,9 +69,9 @@ class TailPageTests(unittest.TestCase):
 
     def test_join_key_steps_count_one_two_three(self):
         self.login(2)
-        new = self.client.get('/network/new').text
+        new = self.client.get('/manage/network/new').text
         self.assertEqual(re.findall(r'<span class="num( \w+)?">(\d)</span>', new), [(' now', '1'), (' now', '2'), ('', '3')])
-        page = self.post('/network/key', os='win').text
+        page = self.post('/manage/network/key', member_id='id2', lab='false', os='win').text
         self.assertEqual(re.findall(r'第 (\d) 步，已完成', page), ['1', '2'])
         self.assertRegex(page, r'选好设备</h2><div class="step-b"><p>Windows</p>')
         self.assertIn('<span class="num now">3</span>', page)

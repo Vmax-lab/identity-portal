@@ -16,9 +16,9 @@ def inventory(users, *, owner_only=False):
         inherited = bool(user.get('is_active') and attrs.get('id'))
         owner = is_owner(user)
         rights = [
-            ('成员/账号、媒体等入口、邀请及目录', inherited, can_manage(user, owner_only=owner_only)),
+            ('成员账号、邀请及目录', inherited, can_manage(user, owner_only=owner_only)),
             ('任免计算管理员', inherited, owner),
-            ('组网资格、全网设备和接入码', inherited, can_manage_network(user, owner_only=owner_only)),
+            ('全网设备和接入码', inherited, can_manage_network(user, owner_only=owner_only)),
             ('生成恢复链接', owner, owner),
         ]
         current = [name for name, before, _ in rights if before]
@@ -33,7 +33,7 @@ def main():
     directory = Directory(config.get('directory_url') or config['identity_url'], config['directory_token'])
     users = directory.pages('core/users/')
     print('启用且有业务 ID 的所有者人数', sum(map(is_owner, users)))
-    print('仅列管理权限。非所有者切换后即使获得授权，也只能修改普通成员的资格，不能操作管理员账号。')
+    print('仅列管理权限。站务管理员只能管理普通成员账号，不能操作管理员账号。')
     for row in inventory(users, owner_only=config.get('owner_only', False) is not False):
         print(json.dumps(row, ensure_ascii=False))
 

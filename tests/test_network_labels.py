@@ -124,13 +124,14 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(detail['keys'], [])
         self.login(3)
         ctx = self.page()
-        self.assertFalse(ctx['can_enroll'])
+        self.assertNotIn('can_enroll', ctx)
         self.assertEqual([n['id'] for n in ctx['nodes']], ['10'])
         self.assertEqual(ctx['keys'], [])
         self.assertFalse(ctx['manager'])
         self.assertNotIn('label_members', ctx)
         self.assertNotIn('member1', self.client.get('/network').text)
-        self.assertIn('href="/network"', self.client.get('/').text)
+        self.assertNotIn('href="/network"', self.client.get('/').text)
+        self.assertIn('href="/network"', self.client.get('/account').text)
         self.assertEqual(self.client.get('/api/network/summary').json, {'online': 1, 'total': 1})
         self.assertEqual(self.client.get('/network/new').status_code, 403)
         self.assertEqual(self.post('/network/key', tags='tag:owner').status_code, 403)
@@ -158,7 +159,7 @@ class LabelTests(unittest.TestCase):
             for action in ('rename', 'expire', 'delete'):
                 result = self.post('/network/node', id=node, action=action, name='cannot')
                 self.assertIn(result.status_code, (400, 403))
-        for path in ('/manage/network', '/manage/network/members', '/manage/members/id3', '/manage/settings'):
+        for path in ('/manage/network', '/manage/members/id3', '/manage/settings'):
             self.assertEqual(self.client.get(path).status_code, 403)
         self.login(3)
         self.assertEqual(self.page()['lab_nodes'], ctx['lab_nodes'])
@@ -183,7 +184,7 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.label().status_code, 302)
         self.assertEqual(self.label('20', 'id3', 'true').status_code, 302)
         self.network.calls.clear()
-        result = self.post('/manage/grant', user_pk='3', app_id='network', action='inherit')
+        result = self.post('/manage/account', user_pk='3', enabled='false')
         self.assertEqual(result.status_code, 302)
         self.assertCountEqual([p for m, p, _ in self.network.calls if m != 'GET'], ['node/10/tags', 'node/10/expire', 'node/20/tags'])
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:unassigned'])
@@ -193,7 +194,7 @@ class LabelTests(unittest.TestCase):
         self.assertIn('My device', notice)
         self.assertIn('lab', notice)
         self.assertNotIn('expiry', self.network.nodes[1])
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='network', action='deny').status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertIn('expiration', self.network.keys[1])
         self.assertNotIn('expiry', self.network.nodes[1])
 
@@ -353,13 +354,13 @@ class LabelTests(unittest.TestCase):
             self.assertCountEqual(self.network.keys[-1]['aclTags'], tags)
         self.assertEqual(self.allocations(), [('id2', 1)])
         self.login(2)
-        self.assertEqual(self.post('/network/key', member_id='id1', lab='true').status_code, 200)
+        self.assertEqual(self.post('/network/key', member_id='id1', lab='true').status_code, 403)
         self.assertEqual(self.network.keys[-1]['aclTags'], ['tag:p01'])
-        self.assertEqual(self.post('/network/key/revoke', id=self.network.keys[-3]['id']).status_code, 403)
+        self.assertEqual(self.post('/network/key/revoke', id=self.network.keys[-2]['id']).status_code, 403)
         self.login(1)
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='network', action='deny').status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertEqual({d['id'] for m,p,d in self.network.calls if p == 'preauthkey/expire'},
-                         {'22', *(k['id'] for k in self.network.keys[-3:])})
+                         {'22', *(k['id'] for k in self.network.keys[-2:])})
 
     def test_allocator_skips_live_unmapped_tags_and_refuses_exhaustion(self):
         self.network.nodes[1]['tags'] = ['tag:p01']
@@ -447,11 +448,11 @@ class LabelTests(unittest.TestCase):
     def test_revoke_refuses_conflicting_numbers_and_handles_staged_owner(self):
         self.assertEqual(self.label().status_code, 302)
         self.network.nodes[0]['tags'].append('tag:p02')
-        result = self.post('/manage/grant', user_pk='3', app_id='network', action='deny')
+        result = self.post('/manage/account', user_pk='3', enabled='false')
         self.assertEqual(result.status_code, 503)
         self.assertNotIn('expiry', self.network.nodes[0])
         self.network.nodes[0]['tags'] = ['tag:p01', 'tag:owner']
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='network', action='deny').status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:unassigned'])
         self.assertIn('expiry', self.network.nodes[0])
 
@@ -472,7 +473,7 @@ class LabelTests(unittest.TestCase):
     def test_tagged_member_key_is_expired_even_without_legacy_link(self):
         self.assertEqual(self.post('/manage/network/key', member_id='id3', lab='true').status_code, 200)
         key_id = self.network.keys[-1]['id']
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='network', action='deny').status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
         self.assertIn(('POST', 'preauthkey/expire', {'id': key_id}), self.network.calls)
 
     def test_allocation_and_browser_write_fail_safely_on_concurrent_changes(self):
@@ -548,7 +549,7 @@ class LabelTests(unittest.TestCase):
         self.network.keys[1]['aclTags'] = ['tag:owner']
         self.network.nodes[1]['tags'] = ['tag:owner']
         self.network.config['protected_node_ids'] = ['20']
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='network', action='deny').status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertIn('expiration', self.network.keys[1])
         self.assertNotIn('expiry', self.network.nodes[1])
         self.assertEqual(self.network.nodes[1]['tags'], ['tag:owner'])

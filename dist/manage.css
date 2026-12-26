@@ -79,18 +79,6 @@
 .dev-keys{padding:14px 0 0;border-top:1px solid var(--line);font-size:14px;color:var(--ink-2)}
 .dev-all a{display:inline-flex;align-items:center;min-height:44px;font-size:15px}
 
-/* Each entry: what is set (two states side by side; press the other one to change it) and what is really true now. */
-.svc{display:flex;align-items:center;gap:18px;min-height:74px;padding:10px 0;border-top:1px solid var(--line)}
-.inner .svc{margin:0}
-.svc:first-child{border-top:0}
-.svc .view{flex:none;width:76px;height:48px;font-size:17px}
-.svc-label{flex:1;min-width:0;display:flex;flex-direction:column;font-size:16px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
-.svc-label small{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:400;color:var(--muted)}
-.svc-seg{flex:none;display:inline-flex;padding:2px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line-3)}
-.svc-seg button{min-width:84px;min-height:44px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:14px}
-.svc-seg button:hover{color:var(--ink)}
-.svc-seg button[aria-pressed=true]{cursor:default;background:rgb(var(--ink-rgb) / .15);color:var(--ink);font-weight:500}
-.svc-seg button:focus-visible{outline-offset:-3px}
 .hold{position:relative;min-width:8em;overflow:hidden;border-color:var(--danger-line)!important;color:var(--danger-ink);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 .hold .fill{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--danger);color:var(--on-ink);transform:translateX(-101%);transition:transform .25s ease}
 .hold .fill span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transform:translateX(101%);transition:transform .25s ease}
@@ -166,12 +154,6 @@
   .dawn .phead .av{width:52px;height:52px}.dawn .phead .av .ident{grid-template-columns:repeat(7,4px);grid-auto-rows:4px}
   .line{flex-wrap:wrap}
   .line form{flex:1 1 100%;justify-content:space-between}
-  .svc{flex-wrap:wrap;gap:10px 14px;padding:14px 0}
-  .svc .view{width:64px;height:44px}
-  .svc-seg{flex:1 1 100%}
-  .svc-seg button{flex:1}
-  .svc .has{flex-basis:100%}
-  .svc .has:empty{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .hold .fill,.hold .fill span,.mnow,.mchips button::after{transition:none}

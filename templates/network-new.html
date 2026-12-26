@@ -1,4 +1,4 @@
-{% extends 'inner.html' %}{% from 'dawn.html' import satellites %}{% from 'network-owner.html' import assignment %}{% set site = 'Tail' %}{% set place = 'linked' %}{% block title %}{{ '签发接入码' if manager else '接入新设备' }}{% endblock %}
+{% extends 'inner.html' %}{% from 'dawn.html' import satellites %}{% from 'network-owner.html' import assignment %}{% set site = 'Tail' %}{% set place = 'linked' %}{% block title %}签发接入码{% endblock %}
 {% block css %}<link rel="stylesheet" href="/tail.css">{% endblock %}{% block js %}<script src="/tail.js" defer></script>{% endblock %}
 {# The new device is already out there with its lamp off: it goes on only when the device is really connected, on the list. #}
 {% block strip %}{{ satellites() }}<ul class="lamps"><li class="lamp off" data-lamp="new"><i class="bulb"></i></li></ul>{% endblock %}
@@ -9,8 +9,7 @@
 <label class="kind"><input type="radio" name="os" value="win"><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 16.5h6M10 12.5v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>Windows</b><span>管理员 PowerShell</span></label>
 <label class="kind"><input type="radio" name="os" value="mobile"><svg width="14" height="20" viewBox="0 0 14 20" aria-hidden="true"><rect x="1.5" y="1.5" width="11" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 15.5h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><b>手机 / 平板</b><span>Tailscale 客户端</span></label>
 </div></section>
-<section class="part step" aria-labelledby="make"><h2 id="make"><span class="num now">2</span>生成接入码</h2><div class="step-b"><p>{{ '一小时内有效，只能接入一台设备，请仅发给团队成员。' if manager else '一小时内有效，只能接入一台设备，接入后归在你的账号下。' }}</p>
-{% if manager and label_members is undefined %}<p role="alert">暂时读不到设备归属，请稍后再试。</p>
-{% else %}{% if manager %}<div class="adm">{{ assignment(label_members, true) }}</div>{% endif %}
-<button type="submit" class="button button-dark"{% if manager %} aria-describedby="effect"{% endif %}>生成接入码</button>{% endif %}</div></section>
+<section class="part step" aria-labelledby="make"><h2 id="make"><span class="num now">2</span>生成接入码</h2><div class="step-b"><p>一小时内有效，只能接入一台设备。请仅发给团队成员。</p>
+<div class="adm">{{ assignment(label_members, true) }}</div>
+<button type="submit" class="button button-dark" aria-describedby="effect">生成接入码</button></div></section>
 <section class="part step later" aria-labelledby="then"><h2 id="then"><span class="num">3</span>在新设备上运行</h2><div class="step-b"><p>运行后回到设备列表。新设备的灯亮着，就接好了。</p></div></section></form>{% endif %}{% endblock %}

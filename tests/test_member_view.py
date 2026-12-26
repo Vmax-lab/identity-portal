@@ -125,16 +125,14 @@ class ReturnLinkTests(unittest.TestCase):
         self.assertIn('>返回 Mission</a>', page)
         self.assertIn('href="/account/password?from=mission"', page)
         self.assertIn('<input type="hidden" name="from" value="mission">', page)
-        for path, onward in (('/network', '/network/new?from=mission'), ('/network/new', '/network?from=mission')):
-            page = self.client.get(path + '?from=mission').text
-            self.assertIn('>返回 Mission</a>', page, path)
-            self.assertIn(f'href="{onward}"', page, path)
         net_page = self.client.get('/network?from=mission').text
+        self.assertIn('>返回 Mission</a>', net_page)
+        self.assertIn('href="/manage/network/new"', net_page)
         self.assertEqual(net_page.count('<input type="hidden" name="from" value="mission">'), 4)
 
     def test_without_a_source_nothing_is_added(self):
         self.login(2)
-        for path in ('/account', '/account?from=elsewhere', '/network', '/network/new'):
+        for path in ('/account', '/account?from=elsewhere', '/network', '/manage/network/new'):
             page = self.client.get(path).text
             self.assertNotIn('?from=', page, path)
             self.assertNotIn('name="from"', page, path)

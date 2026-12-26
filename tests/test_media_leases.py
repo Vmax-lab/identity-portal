@@ -27,9 +27,11 @@ class MediaLeaseTests(unittest.TestCase):
         self.config = self.app.extensions['portal_config']
         self.media = self.directory.apps[-1]
         self.assertEqual(self.media['id'], 'media')
-        self.directory.members[3]['attributes']['portal']['grants']['media'] = {'state': 'allow', 'revision': 'one'}
+        self.directory.members[3]['attributes']['portal']['portal_admin'] = True
+        self.directory.members[1]['attributes']['portal']['legacy_media'] = True
+        self.revision = policy.provisioning_revision(self.directory.user(3), self.media)
         self.headers = {'Authorization': 'Bearer synthetic-agent'}
-        self.data = {'user_id': 'id3', 'revision': 'initial:one', 'state': 'applied', 'external_id': None}
+        self.data = {'user_id': 'id3', 'revision': self.revision, 'state': 'applied', 'external_id': None}
         self.publish = self.app.extensions['publish'] = Mock(return_value=True)
 
     def post(self, **changes):
@@ -49,7 +51,7 @@ class MediaLeaseTests(unittest.TestCase):
             now = 1000 + 15*i
             with patch('time.time', return_value=now):
                 result = self.client.get('/internal/media/desired', headers=self.headers)
-                self.assertEqual(result.json['users'][0]['revision'], 'initial:one')
+                self.assertEqual(result.json['users'][0]['revision'], self.revision)
                 self.assertEqual(self.post().status_code, 200)
                 self.assertTrue(self.access(now+14)['allowed'])
         self.assertEqual(len(self.patches()), 1)
@@ -113,12 +115,12 @@ class MediaLeaseTests(unittest.TestCase):
                 self.assertEqual(len(self.patches()), previous+1)
                 self.assertEqual(self.access(1001)['allowed'], fields.get('state') != 'failed')
             attrs = self.directory.members[3]['attributes']['portal']
-            attrs['grants']['media']['revision'] = 'two'
+            attrs['media_role_revision'] = 'two'
             self.assertFalse(self.access(1001)['allowed'])
             self.assertEqual(self.post().status_code, 409)
-            self.assertEqual(self.post(revision='initial:two').status_code, 200)
+            self.assertEqual(self.post(revision=policy.provisioning_revision(self.directory.user(3), self.media)).status_code, 200)
             self.assertEqual(len(self.patches()), 5)
-            self.directory.members[3]['attributes']['portal']['grants']['media']['state'] = 'deny'
+            self.directory.members[3]['attributes']['portal']['portal_admin'] = False
             self.assertFalse(self.access(1001)['allowed'])
 
     def test_interrupted_atomic_replace_never_extends_prior_lease(self):

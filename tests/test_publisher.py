@@ -145,13 +145,11 @@ class PublisherHttpTests(unittest.TestCase):
     def test_pending_revocations_are_not_reported_as_synchronized(self):
         self.login(1)
         publish = self.app.extensions['publish'] = Mock(return_value=False)
-        self.post('/manage/grant', user_pk='3', action='deny', app_id='mission')
-        publish.assert_called_once_with(revoke_user='id3', revoke_app='mission')
+        self.post('/manage/account', user_pk='3', enabled='false')
+        publish.assert_called_once_with(revoke_user='id3')
         page = self.client.get('/manage')
         self.assertIn('业务平台尚未同步', page.text)
-        self.assertNotIn('服务访问规则已更新', page.text)
-        self.post('/manage/account', user_pk='3', enabled='false')
-        publish.assert_called_with(revoke_user='id3')
+        self.assertNotIn('账号状态已更新', page.text)
         self.post('/manage/application', app_id='amax', name='Compute', url='https://compute.example')
         publish.assert_called_with(revoke_app='amax')
         self.post('/manage/roles', user_pk='2', amax_role='member')
@@ -190,11 +188,11 @@ class PublisherHttpTests(unittest.TestCase):
         collect(path, self.directory, 0)
         with patch('identity.app.request_refresh', side_effect=lambda p, **kw: request_refresh(p, wait=0.01, **kw)), \
                 patch.object(self.directory, 'users', side_effect=AssertionError('foreground collection')):
-            response = self.post('/manage/grant', user_pk='3', action='deny', app_id='mission')
+            response = self.post('/manage/account', user_pk='3', enabled='false')
             self.assertEqual(response.status_code, 302)
         self.assertIn('业务平台尚未同步', self.client.get('/manage').text)
         with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute('SELECT * FROM projection_requests').fetchall(), [(1, 'id3', 'mission')])
+            self.assertEqual(db.execute('SELECT * FROM projection_requests').fetchall(), [(1, 'id3', None)])
             collect(path, self.directory, 1)
             self.assertEqual(db.execute("SELECT allowed FROM identity_access WHERE user_id='id3' AND app_id='mission'").fetchone(), (0,))
             self.assertEqual(db.execute('SELECT * FROM projection_requests').fetchall(), [])

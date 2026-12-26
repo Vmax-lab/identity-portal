@@ -12,7 +12,7 @@ from test_network import FakeNetwork
 
 DIST = Path(__file__).resolve().parent.parent / 'dist'
 LOCAL = '只退出主站，其他网站已有的登录不受影响。'
-CONFIRM, SCOPE = '撤销所有设备的登录？', '包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。Emby、Tail 已接入设备和独立团队账号需分别处理。'
+CONFIRM, SCOPE = '撤销所有设备的登录？', '包括本机。主站、STARGATE、Mission 和两个命令行都要重新登录。播放器、已接入的设备和独立团队账号需分别处理。'
 
 
 class Buttons(HTMLParser):
@@ -89,9 +89,9 @@ class PassMenuTests(unittest.TestCase):
         for pk, path, own in ((2, '/', '/network'), (2, '/account', '/network'), (3, '/', '/network'), (4, '/account', '/network'), (3, '/manage', '/network')):
             text = self.page(pk, path)
             menu = text[text.index('data-pass-menu'):text.index('</details>', text.index('data-pass-menu'))]
-            self.assertIn(f'<a href="{own}">我的设备', menu, pk)
+            self.assertEqual(f'<a href="{own}">我的设备' in menu, pk == 4, pk)
             self.assertEqual('>设备管理</a>' in menu, pk == 4, pk)
-            self.assertEqual('>成员管理</a>' in menu, pk in (3, 4), pk)
+            self.assertEqual('>成员管理</a>' in menu, pk == 3, pk)
 
     def windows(self, text):
         panel = text[text.index('data-pass-menu'):text.index('</nav>', text.index('data-pass-menu'))]
@@ -100,27 +100,21 @@ class PassMenuTests(unittest.TestCase):
 
     def test_the_panel_has_a_window_for_each_site_this_person_can_enter(self):
         amax, mission = ('amax', 'https://compute.example', 'orbit', False), ('mission', 'https://mission.example', 'house', False)
-        # Tail viewing is available to verified members, including those without enrollment permission.
-        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home', True), amax, mission, ('network', '/network', 'satellites', False)])
+        basic = [('portal', '/', 'home', True), amax, mission]
+        media = ('media', '/account#media', 'screen', False)
+        tail = ('network', '/network', 'satellites', False)
+        self.assertEqual(self.windows(self.page(3, '/')), basic + [media])
+        self.assertEqual(self.windows(self.page(4, '/')), basic + [tail])
         for path in ('/', '/account'):
-            self.assertEqual(self.windows(self.page(2, path)), [('portal', '/', 'home', True), amax, mission, ('network', '/network', 'satellites', False)])
-        # Tail is a place of its own on this site, so there it is the one that says 当前.
-        self.assertEqual([(site, here) for site, _, _, here in self.windows(self.page(2, '/network'))],
+            self.assertEqual(self.windows(self.page(2, path)), basic)
+        self.assertEqual([(site, here) for site, _, _, here in self.windows(self.page(4, '/network'))],
                          [('portal', False), ('amax', False), ('mission', False), ('network', True)])
-        self.assertIn('data-count="4"', self.page(2, '/'))
-        # A network manager looks after everyone's devices without Tail of their own.
-        self.assertIn(('network', '/network', 'satellites', False), self.windows(self.page(4, '/')))
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny'}, 'mission': {'state': 'deny'}}
-        text = self.page(3, '/')
-        self.assertEqual(self.windows(text), [('portal', '/', 'home', True), ('network', '/network', 'satellites', False)])
-        self.assertIn('data-count="2"', text)
-        # Emby has its window as soon as it is granted, and only then.
+        self.assertEqual(self.windows(self.page(3, '/')), basic + [media])
         self.directory.members[2]['attributes']['portal'].update(legacy_media=True)
-        self.directory.members[2]['attributes']['portal'].setdefault('grants', {})['media'] = {'state': 'allow', 'revision': 'g1'}
-        text = self.page(2, '/account')
-        self.assertEqual([(site, view) for site, _, view, _ in self.windows(text)],
-                         [('portal', 'home'), ('amax', 'orbit'), ('mission', 'house'), ('network', 'satellites'), ('media', 'screen')])
-        self.assertIn('data-count="5"', text)
+        self.assertEqual(self.windows(self.page(2, '/')), basic)
+        self.directory.members[2]['attributes']['portal'].update(portal_admin=True)
+        self.assertEqual(self.windows(self.page(2, '/')), basic + [('media', 'https://media.example', 'screen', False)])
 
     def test_a_platform_out_of_service_keeps_its_window_and_leads_to_the_reason(self):
         self.directory.apps[0]['enabled'] = False
@@ -150,12 +144,11 @@ class PassMenuTests(unittest.TestCase):
     def test_site_admin_without_enrollment_can_view_but_not_manage_network(self):
         self.login(3)
         me = self.client.get('/api/me').get_json()
-        network = next(app for app in me['apps'] if app['id'] == 'network')
-        self.assertFalse(network['access']['allowed'])
+        self.assertNotIn('network', [app['id'] for app in me['apps']])
         self.assertFalse(me['user']['network_manager'])
         for path in ('/', '/account', '/manage'):
             links = parse(self.client.get(path).text).links
-            self.assertIn('/network', links)
+            self.assertNotIn('/network', links)
             self.assertFalse([link for link in links if link.startswith(('/network/new', '/manage/network'))], path)
         self.assertTrue(me['user']['network_viewer'])
         self.assertEqual(self.client.get('/network').status_code, 200)

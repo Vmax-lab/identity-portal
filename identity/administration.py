@@ -143,6 +143,8 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 revoked = attrs.get(key) is True and value is False
 
             def assign(portal):
+                if key == 'portal_admin' and (portal.get(key) is True) != value and not portal.get('legacy_media'):
+                    portal['media_role_revision'] = secrets.token_hex(12)
                 portal[key] = value
                 if revoked:
                     portal['session_version'] = int(portal.get('session_version', 0)) + 1
@@ -153,7 +155,7 @@ def install_administration(app, authenticated, portal_required, publish, audit):
             audit('account.roles', attrs['id'], {key: value})
         if publish():
             flash('STARGATE 管理权限已更新，网络管理权限随之重新计算。' if key == 'amax_role'
-                  else '已更新这项管理权限，其他角色和服务资格不变。')
+                  else '已更新这项管理权限。')
         return redirect(app.extensions['manage_return']('/manage'))
 
     @app.post('/manage/recovery')

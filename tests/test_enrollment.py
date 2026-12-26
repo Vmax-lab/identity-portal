@@ -43,9 +43,8 @@ class EnrollmentTests(unittest.TestCase):
         for app_id in ('amax','mission'):
             app={'id':app_id, 'integrated':True}
             self.assertTrue(desired_decision(user, app)['allowed'], app_id)
-        for app_id in ('network','media'):
-            app={'id':app_id, 'integrated':True}
-            self.assertEqual(desired_decision(user, app)['state'], 'not_granted', app_id)
+        self.assertTrue(desired_decision(user, {'id': 'network', 'access_type': 'devices'})['allowed'])
+        self.assertEqual(desired_decision(user, {'id': 'media', 'integrated': True})['state'], 'not_granted')
 
     def test_registration_requires_cohort_advisor_and_real_name(self):
         for fields in [{'cohort': ''}, {'cohort': '5'}, {'advisor': ''}, {'real_name': ''}, {'advisor': '甲-丙'}, {'real_name': '戊 乙丁'}]:

@@ -1,19 +1,21 @@
-# Tail 页面接入约定 · v2
+# Tail 页面接入约定 · v3
 
 适用主站 Flask 模板。所有例子均为虚构。**标签会改变实际互访权限。** 页面只选成员和是否共用，不接收用户填写的 Headscale 标签。
 
-## 先做这三个页面
+## 页面与入口
 
 | GET | 页面变量与用途 |
 | --- | --- |
-| `/network` | 已实名的有效成员都可看。个人设备放 `nodes`，共用设备另放 `lab_nodes`。只在 `can_enroll` 为真时显示接入按钮和接入码区域。 |
+| `/network` | 已实名的有效成员都可看。个人设备放 `nodes`，共用设备另放 `lab_nodes`。有个人待用码时显示撤销操作。仅网络管理员能看到签发按钮，其他人看到 `network_contacts` 中的管理员姓名。 |
 | `/manage/network` | 仅网络管理员。全部设备放 `nodes`，共用设备只出现一次。`manager=true`，可改标签。 |
 | `/manage/network/new` | 管理员签发。将原来的设备组、权限复选框换成成员选择和 lab 开关。 |
-| `/network/new` | 仅获准接入的成员。保留系统选择，不传成员或标签。 |
+| `/network/new` | 网络管理员跳转到 `/manage/network/new`。其他成员返回 403。 |
 
-沿用 `network_path`、`manager`、`keys`、`csrf`、`server_url` 和原返回参数。个人页即使由管理员打开，也只按个人范围渲染。空态分清「还没有个人设备」和「网络服务暂时不可用」。未开通时仍展示本人和 lab 列表，提示「接入新设备需要管理员开通」。列表取不到时 HTTP 503，首页 `GET /api/network/summary` 的 `online`、`total` 可以是 null，不能显示成 0。统计仅含本人的未过期、非 lab 设备。
+沿用 `network_path`、`manager`、`keys`、`csrf`、`server_url` 和原返回参数。个人页即使由管理员打开，也只按个人范围渲染。空态分清「还没有个人设备」和「网络服务暂时不可用」。成员页提示「要添加设备，找网络管理员要接入码」。列表取不到时 HTTP 503，首页 `GET /api/network/summary` 的 `online`、`total` 可以是 null，不能显示成 0。统计仅含本人的未过期、非 lab 设备。
 
-在首页、菜单和命令面板，用 `/api/me` 的 `user.network_viewer` 判断个人入口 `/network`，`user.network_manager` 判断管理入口。模板中分别用 `g.network_viewer` 和 `g.network_manager`。原 `apps` 里 Tail 的 `access.allowed` 保留接入资格含义。
+首页、菜单、快捷搜索和账号页的服务列表都按当前身份过滤。实名且启用的成员可见 STARGATE 和 Mission。所有者及站务管理员可见 Emby。所有者及网络管理员可见 Tail。STARGATE 管理员同时拥有网络管理权限。
+
+`/api/me` 的 `apps` 已按身份过滤。`user.network_viewer` 表示可直接访问个人设备页。`user.network_manager` 控制 Tail 入口和管理操作。缺少管理身份但有个人设备的成员，在账号页个人资料下另有「我的设备」链接。只有共用设备或待用码时不显示。
 
 ## 字段
 
@@ -33,7 +35,7 @@
 }
 ```
 
-上面合并列出四种结构。实际个人页不传成员名单，管理页的 `lab_nodes` 为空。
+上面合并列出四种结构。实际个人页不传可选成员名单，管理页的 `lab_nodes` 为空。
 
 ## 写请求
 
@@ -43,14 +45,14 @@
 | --- | --- | --- |
 | `/manage/network/labels` | `id=701&member_id=sample-7&lab=false`。可选 `next=/manage/members/sample-7` | 302 回管理列表或指定成员页 |
 | `/manage/network/key` | `member_id=sample-7&lab=true&os=unix`，选归属、lab 或两者 | 200，原一次性接入码页 |
-| `/network/key` | 只传 `os`（`unix/win/mobile`） | 200，自动使用本人标签 |
+| `/network/key` | 不再签发 | 403，添加设备请找网络管理员 |
 | `/network/node`、`/manage/network/node` | 保留 `id`、`action=rename/expire/delete`，改名另带 `name` | 302 回原列表 |
 
-403 表示无权或表单过期，400 常见提示有「请选择归属成员或设为 lab 共用。」「请选择已启用的成员。」「设备不存在，请刷新列表。」清空归属且不共用时，后端用无额外授权的标记表示未分配。提交后若显示「结果没确认，请刷新」，回列表核对，不自动重发。修改归属不会为成员开通新设备接入资格。
+403 表示无权或表单过期，400 常见提示有「请选择归属成员或设为 lab 共用。」「请选择已启用的成员。」「设备不存在，请刷新列表。」清空归属且不共用时，后端用无额外授权的标记表示未分配。提交后若显示「结果没确认，请刷新」，回列表核对，不自动重发。修改归属不改变成员身份。签发只需选已启用的成员或 lab 共用。
 
 ## 成员详情和角色
 
-在 `/manage/members/<id>` 中，`member.roles['items']` 的 `key == 'network_admin'` 项新增 `source`（继承时为「随 STARGATE 管理员」）、`editable`。继承时显示来源且不渲染独立开关。列表内联详情可直接判断 `portal.get('amax_role') == 'admin'`。沿用 `owner_only` 暂停委派。成员详情的 `member_devices` 仅给网络管理员，`state == 'unavailable'` 时显示「暂时读不到」，不要展示零台。撤销 Tail 会让个人设备失效，双标签设备保留 lab 并列在结果里。
+在 `/manage/members/<id>` 中，`member.roles['items']` 的 `key == 'network_admin'` 项新增 `source`（继承时为「随 STARGATE 管理员」）、`editable`。继承时显示来源且不渲染独立开关。列表内联详情可直接判断 `portal.get('amax_role') == 'admin'`。沿用 `owner_only` 暂停委派。成员详情的 `member_devices` 仅给网络管理员，`state == 'unavailable'` 时显示「暂时读不到」，不要展示零台。调整角色或旧服务授权不会让设备过期。主动停用或删除主站账号继续撤销本人设备和待用码，双标签设备保留 lab 并列在结果里。
 
 ## 本地预览
 
@@ -60,4 +62,4 @@
 .venv/bin/python -B tests/preview_tail.py
 ```
 
-打开终端打印的本机地址。可切换管理员、已开通成员和未开通成员。旧模板不会自动显示新增字段。并行开发时，在后端工作树执行同一命令并追加 `--ui ../portal-tail-ui`，会从指定的本地工作树读取模板及静态文件。
+打开终端打印的本机地址。可切换管理员、有个人设备的成员和只有共用设备的成员。旧模板不会自动显示新增字段。并行开发时，在后端工作树执行同一命令并追加 `--ui ../portal-tail-ui`，会从指定的本地工作树读取模板及静态文件。

@@ -19,7 +19,7 @@ def device(number, label, member=None, *, lab=False, infrastructure=False, state
                 labels=['tag:p02'], seen='昨天' if state == 'off' else None)
 
 
-def render(*, manager=False, can_enroll=True, labels_available=True, nodes=(), lab_nodes=(), keys=(), new=False, members=MEMBERS):
+def render(*, manager=False, labels_available=True, nodes=(), lab_nodes=(), keys=(), new=False, members=MEMBERS):
     app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
     path = '/manage/network' if manager else '/network'
     with app.test_request_context(path):
@@ -27,32 +27,32 @@ def render(*, manager=False, can_enroll=True, labels_available=True, nodes=(), l
         g.network_viewer = True
         return render_template('network-new.html' if new else 'network.html', user=MEMBERS[0],
                                manager=manager, nodes=list(nodes), lab_nodes=list(lab_nodes), keys=keys,
-                               network_path=path, can_enroll=can_enroll, labels_available=labels_available,
+                               network_path=path, network_contacts=['夏小溪'], labels_available=labels_available,
                                label_members=members if manager else [],
                                csrf='test', server_url='https://tail.example', places=lambda site: [],
-                               can_use=lambda app: can_enroll, role_label=lambda user: '成员')
+                               role_label=lambda user: '成员')
 
 
 class TailViewTests(unittest.TestCase):
-    def test_account_viewer_can_open_tail_without_enrolment(self):
+    def test_manager_account_can_issue_codes_even_without_legacy_enrolment(self):
         app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
         app.jinja_env.globals['VIEWS'] = {'network': 'satellites'}
         directory = fixtures.DirectoryFixture()
         network = next(item for item in directory.apps if item['id'] == 'network')
-        user = directory.user(3)
+        user = directory.user(2)
         with app.test_request_context('/account?from=mission'):
-            g.network_viewer = True
+            g.network_viewer = g.network_manager = True
             for integrated in (False, True):
                 with self.subTest(integrated=integrated):
                     network['integrated'] = integrated
                     page = render_template('account.html', user=user, apps=[network], decision=decision,
-                                           places=lambda site: [], can_use=lambda app: False, role_label=lambda user: '成员',
+                                           places=lambda site: [], role_label=lambda user: '成员',
                                            back={'name': 'Mission', 'url': 'https://mission.example'})
                     row = page.split('id="network">', 1)[1].split('</article>', 1)[0]
                     self.assertNotIn('data-shut', row)
-                    self.assertIn('href="/network?from=mission">查看设备', row)
-                    self.assertIn('可以查看实验室共用设备。要接入新设备，请联系网络管理员开通 Tail。', row)
-                    self.assertIn('需管理员开通', row)
+                    self.assertIn('href="/network?from=mission">我的设备', row)
+                    self.assertIn('href="/manage/network/new">签发接入码', row)
+                    self.assertNotIn('需管理员开通', row)
                     self.assertNotIn('尚未完成', row)
                     self.assertNotIn('自助领取', row)
 
@@ -70,13 +70,14 @@ class TailViewTests(unittest.TestCase):
         self.assertNotIn('tag:', html)
 
     def test_no_enrolment_still_sees_lab_and_gets_next_step(self):
-        page = render(can_enroll=False, lab_nodes=[LAB])
+        page = render(lab_nodes=[LAB])
         self.assertIn('光学工作台', page)
-        self.assertIn('href="/network">我的设备', page)
+        self.assertIn('要添加设备，找网络管理员要接入码。', page)
+        self.assertIn('夏小溪', page)
         self.assertIn('网络管理员', page)
         for absent in ('/network/new', '还没用掉的接入码', '复制到终端'):
             self.assertNotIn(absent, page)
-        self.assertIn('点「接入新设备」', render())
+        self.assertNotIn('接入新设备', render())
 
     def test_admin_can_filter_and_edit_but_infrastructure_is_marked(self):
         page = render(manager=True, nodes=[device(1, '笔记本', MEMBERS[1], lab=True), device(2, '平板'),
@@ -132,7 +133,7 @@ class TailViewTests(unittest.TestCase):
         self.assertIn('name="lab"', page)
         self.assertNotRegex(page, r'name="lab" value="true"[^>]*checked|<option value="m-a"[^>]*selected')
         self.assertNotIn('tag:', page)
-        self.assertNotIn('name="member_id"', render(new=True))
+        self.assertIn('action="/manage/network/key"', page)
 
 
 class InheritedRoleTests(unittest.TestCase):
