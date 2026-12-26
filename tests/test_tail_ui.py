@@ -4,6 +4,7 @@ import unittest
 
 from flask import Flask, g, render_template
 
+from identity.policy import decision
 import test_http_permissions as fixtures
 
 MEMBERS = [dict(id='m-a', name='林星舟', username='star'), dict(id='m-b', name='夏小溪', username='brook')]
@@ -33,6 +34,28 @@ def render(*, manager=False, can_enroll=True, labels_available=True, nodes=(), l
 
 
 class TailViewTests(unittest.TestCase):
+    def test_account_viewer_can_open_tail_without_enrolment(self):
+        app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / 'templates'))
+        app.jinja_env.globals['VIEWS'] = {'network': 'satellites'}
+        directory = fixtures.DirectoryFixture()
+        network = next(item for item in directory.apps if item['id'] == 'network')
+        user = directory.user(3)
+        with app.test_request_context('/account?from=mission'):
+            g.network_viewer = True
+            for integrated in (False, True):
+                with self.subTest(integrated=integrated):
+                    network['integrated'] = integrated
+                    page = render_template('account.html', user=user, apps=[network], decision=decision,
+                                           places=lambda site: [], can_use=lambda app: False, role_label=lambda user: '成员',
+                                           back={'name': 'Mission', 'url': 'https://mission.example'})
+                    row = page.split('id="network">', 1)[1].split('</article>', 1)[0]
+                    self.assertNotIn('data-shut', row)
+                    self.assertIn('href="/network?from=mission">查看设备', row)
+                    self.assertIn('可以查看实验室共用设备。要接入新设备，请联系网络管理员开通 Tail。', row)
+                    self.assertIn('需管理员开通', row)
+                    self.assertNotIn('尚未完成', row)
+                    self.assertNotIn('自助领取', row)
+
     def test_two_lists_with_separate_search_and_only_copy_for_shared(self):
         html = render(nodes=[device(1, '随身电脑', MEMBERS[0])], lab_nodes=[LAB])
         own, lab = html.split('id="lab-title"', 1)
