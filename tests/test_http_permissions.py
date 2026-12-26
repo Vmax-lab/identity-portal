@@ -188,7 +188,7 @@ class HttpPermissionTests(unittest.TestCase):
 
     def test_owner_assigns_one_role_at_a_time_without_altering_grants(self):
         self.login(1)
-        for key, value in [('amax_role', 'admin'), ('network_admin', 'true'), ('portal_admin', 'true')]:
+        for key, value in [('network_admin', 'true'), ('amax_role', 'admin'), ('portal_admin', 'true')]:
             self.assertEqual(self.post('/manage/roles', user_pk='3', **{key: value}).status_code, 302)
         self.assertEqual(self.post('/manage/roles', user_pk='3', portal_admin='false').status_code, 302)
         attrs = self.directory.user(3)['attributes']['portal']
@@ -225,7 +225,7 @@ class HttpPermissionTests(unittest.TestCase):
         attrs.update(portal_admin=True, network_admin=True)
         self.assertEqual(self.client.get('/manage').status_code, 200)
         self.assertTrue(self.client.get('/api/me').json['user']['network_manager'])
-        attrs.update(portal_admin=False, network_admin=False)
+        attrs.update(portal_admin=False, network_admin=False, amax_role='member')
         self.assertFalse(self.client.get('/api/me').json['user']['network_manager'])
         self.assertEqual(self.post('/manage/invitation', action='disable').status_code, 403)
         self.assertEqual(self.post('/manage/application', app_id='amax').status_code, 403)

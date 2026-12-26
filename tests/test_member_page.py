@@ -102,7 +102,8 @@ class MemberPageTests(unittest.TestCase):
         self.assertFalse(ctx['member']['account']['can_recovery'])
         self.assertTrue(ctx['member']['account']['can_disable'])
         self.assertEqual(self.network.calls, [])
-        self.assertNotIn('Tail 设备', response.text)
+        self.assertNotIn('<h3>Tail 设备</h3>', response.text)
+        self.assertNotIn('/manage/network', response.text)
         self.assertNotIn('/manage/roles', response.text)
         self.assertNotIn('生成恢复链接', response.text)
 
@@ -124,14 +125,16 @@ class MemberPageTests(unittest.TestCase):
                           '永久删除', '导师', '邀请成员', '/manage/settings'):
             self.assertNotIn(forbidden, response.text)
 
-    def test_compute_admin_and_unauthorized_visitors_are_refused(self):
-        # Compute-only administrator (pk=2 has amax_role='admin' only) and ordinary member (pk=3).
-        for actor in (2, 3):
-            self.login(actor)
-            for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 403, (actor, path))
+    def test_compute_admin_is_network_only_and_unauthorized_visitors_are_refused(self):
+        self.login(3)
+        for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
+            self.assertEqual(self.client.get(path).status_code, 403, path)
         self.assertEqual(self.network.calls, [])
+        self.login(2)
+        response, (_, ctx) = self.fetch('/manage/members/id1')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(ctx['network_only'])
+        self.assertEqual(set(ctx['member']), {'profile', 'services', 'devices'})
         # Signed-out visitor receives the sign-in gate with return target preserved.
         gate = self.app.test_client().get('/manage/members/id3')
         self.assertEqual(gate.status_code, 401)

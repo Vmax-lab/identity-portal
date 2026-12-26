@@ -49,7 +49,7 @@ class AccessTests(unittest.TestCase):
 
     def test_management_roles_are_independent_and_boolean(self):
         attrs = self.user['attributes']['portal']
-        attrs.update(manages=['media', 'network'], amax_role='admin')
+        attrs.update(manages=['media', 'network'], amax_role='member')
         for owner, portal, network in [(False, False, False), (True, False, False), (False, True, False),
                                        (False, False, True), (False, True, True), ('true', 1, 'yes')]:
             attrs.update(owner=owner, portal_admin=portal, network_admin=network)
@@ -59,6 +59,10 @@ class AccessTests(unittest.TestCase):
             self.assertEqual(can_manage(self.user, owner_only=True), owner is True)
             self.assertEqual(can_manage_network(self.user, owner_only=True), owner is True)
             self.assertFalse(desired_decision(self.user, self.app)['allowed'])
+        attrs.update(owner=False, portal_admin=False, network_admin=False, amax_role='admin')
+        self.assertTrue(can_manage_network(self.user))
+        self.assertFalse(can_manage_network(self.user, owner_only=True))
+        self.assertFalse(can_manage(self.user))
         attrs.update(owner=True, portal_admin=True, network_admin=True)
         for active, identity in [(False, 'valid'), (True, '')]:
             attrs['id'] = identity
@@ -84,7 +88,7 @@ class AccessTests(unittest.TestCase):
         item, = inventory([self.user])
         self.assertEqual(self.user, before)
         self.assertNotIn('not-shown', str(item))
-        self.assertEqual(len(item['切换后失去']), 3)
+        self.assertEqual(len(item['切换后失去']), 2)
         attrs.update(network_admin=True)
         self.assertEqual(len(next(inventory([self.user]))['切换后失去']), 2)
         attrs.update(owner=True)
@@ -122,7 +126,8 @@ class AccessTests(unittest.TestCase):
 
     def test_role_label_and_site_names_use_unified_names(self):
         self.user['attributes']['portal']['amax_role'] = 'admin'
-        self.assertEqual(role_label(self.user), 'STARGATE 管理员')
+        self.assertEqual(role_label(self.user), '网络管理员（随 STARGATE 管理员）')
+        self.assertEqual(role_label(self.user, owner_only=True), 'STARGATE 管理员')
         self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
         self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')
         self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'Emby')

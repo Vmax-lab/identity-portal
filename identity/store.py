@@ -36,9 +36,11 @@ def session_key(local_id):
 
 
 class Store:
-    def __init__(self, path, projection=None):
+    def __init__(self, path, projection=None, *, initialize=True):
         self.projection = projection
         self.path = str(path)
+        if not initialize:
+            return
         os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
         with self.connect() as db:
             db.executescript('''
@@ -48,6 +50,11 @@ class Store:
               CREATE TABLE IF NOT EXISTS audit (
                 id INTEGER PRIMARY KEY, at REAL NOT NULL, actor TEXT NOT NULL,
                 operation TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL);
+              -- Permanent assignments. Keeping retired identities prevents a new
+              -- account from inheriting old devices, including offline ones.
+              CREATE TABLE IF NOT EXISTS network_members (
+                number INTEGER PRIMARY KEY AUTOINCREMENT CHECK (number BETWEEN 1 AND 99),
+                member_id TEXT NOT NULL UNIQUE CHECK (member_id <> ''));
               CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY, user_pk INTEGER NOT NULL, token TEXT NOT NULL,
                 expires REAL NOT NULL, created REAL NOT NULL);

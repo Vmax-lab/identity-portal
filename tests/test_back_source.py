@@ -192,9 +192,10 @@ class BackSourceTests(unittest.TestCase):
         self.assertIn('返回 Mission', returned.text)
 
     def test_network_pages_pass_and_preserve_back_without_weakening_permissions(self):
-        # Member 3 lacks Tail grant: ?from=mission never bypasses 403.
+        # Member 3 may view devices. A return target never grants enrollment.
         self.login(3)
-        self.assertEqual(self.client.get('/network?from=mission').status_code, 403)
+        self.assertEqual(self.client.get('/network?from=mission').status_code, 200)
+        self.assertEqual(self.client.get('/network/new?from=mission').status_code, 403)
 
         self.login(2)
         # GET /network with valid from, without from, and with hostile from.

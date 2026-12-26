@@ -111,7 +111,8 @@ def decision(user, application, now=None):
 
 def _active_role(user, key):
     attrs = (user or {}).get('attributes', {}).get('portal', {})
-    return bool(user and user.get('is_active') and attrs.get('id') and attrs.get(key) is True)
+    active = attrs.get(key) == 'admin' if key == 'amax_role' else attrs.get(key) is True
+    return bool(user and user.get('is_active') and attrs.get('id') and active)
 
 
 def is_owner(user):
@@ -123,7 +124,8 @@ def can_manage(user, *, owner_only=False):
 
 
 def can_manage_network(user, *, owner_only=False):
-    return is_owner(user) or (not owner_only and _active_role(user, 'network_admin'))
+    return is_owner(user) or (not owner_only and (
+        _active_role(user, 'network_admin') or _active_role(user, 'amax_role')))
 
 
 def privileged(user):
@@ -135,14 +137,16 @@ def privileged(user):
 
 def role_label(user, *, owner_only=False):
     labels = []
+    compute = user['attributes']['portal'].get('amax_role') == 'admin'
     if is_owner(user):
         labels.append('所有者')
     else:
         if can_manage(user, owner_only=owner_only):
             labels.append('站务管理员')
         if can_manage_network(user, owner_only=owner_only):
-            labels.append('网络管理员')
-    if user['attributes']['portal'].get('amax_role') == 'admin':
+            labels.append('网络管理员（随 STARGATE 管理员）' if compute else '网络管理员')
+            compute = False
+    if compute:
         labels.append('STARGATE 管理员')
     return ' · '.join(labels) or '成员'
 

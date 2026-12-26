@@ -50,7 +50,7 @@ MEMBER_ASSETS = frozenset({
 
 
 # What switching an opt-in entry off does, said once in its confirmation (the segmented control and the undo).
-CLOSE_NOTES = {'network': '设备和接入码会过期，成员需重新登录主站。', 'media': '此人的 Emby 账号会被停用。'}
+CLOSE_NOTES = {'network': '个人设备和接入码会过期，lab 共用设备保留，成员需重新登录主站。', 'media': '此人的 Emby 账号会被停用。'}
 
 # Where a signed-out visitor asked to go, named on the gate. Longest prefix first.
 NEXT_LABELS = (('/manage/network', '网络管理'), ('/manage/settings', '设置'), ('/manage', '管理'), ('/network', 'Tail'),
@@ -250,6 +250,7 @@ def create_app(config=None, directory=None):
         g.owner = is_owner(g.user)
         g.owner_only = owner_only
         g.manager = can_manage(g.user, owner_only=owner_only)
+        g.network_viewer = bool(g.user and real_name(g.user))
         g.network_manager = can_manage_network(g.user, owner_only=owner_only)
         g.logout_together = bool(g.user and joint_logout_enabled() and linked(session.get('sid')))
         if request.endpoint == 'signed_out':
@@ -325,6 +326,8 @@ def create_app(config=None, directory=None):
     @app.context_processor
     def helpers():
         def can_use(app_id):
+            if app_id == 'network':
+                return g.get('network_viewer', False)
             application = next((a for a in catalogue() if a['id'] == app_id), None)
             return bool(g.user) and desired_decision(g.user, application)['allowed']
         return {'csrf': session.get('csrf'), 'user': g.user, 'decision': decision, 'can_use': can_use,
@@ -463,13 +466,13 @@ def create_app(config=None, directory=None):
     def entry(application):
         """One way in on the home page, or None: what someone may not open is explained on the account page only."""
         app_id, access = application['id'], decision(g.user, application)
-        # A network manager looks after everyone's devices without needing Tail for themselves.
-        opens = access['allowed'] or access['state'] == 'legacy' or (app_id == 'network' and g.network_manager)
+        # Everyone with a verified profile may view personal and shared devices.
+        opens = access['allowed'] or access['state'] == 'legacy' or (app_id == 'network' and g.network_viewer)
         if not opens and access['state'] in ('denied', 'not_granted'):
             return None
         href = f'/account#{app_id}'
         if opens and app_id == 'network':
-            href = '/network' if access['allowed'] else '/manage/network'
+            href = '/network'
         elif opens and re.match(r'https?://', application.get('url') or '', re.I):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
@@ -610,6 +613,7 @@ def create_app(config=None, directory=None):
     def me():
         return jsonify(logout_together=g.logout_together,
                        user={'name': g.user['name'], 'username': g.user['username'], 'manager': g.manager,
+                             'network_viewer': g.network_viewer,
                              'network_manager': g.network_manager, 'role_label': role_label(g.user, owner_only=owner_only),
                              'realname': real_name(g.user)},
                        csrf=session['csrf'], apps=[{'id': a['id'], 'name': a['name'], 'description': a.get('description', ''),
@@ -645,6 +649,7 @@ def create_app(config=None, directory=None):
             profile['realname'] = real_name(target)
             profile['role_label'] = role_label(target, owner_only=owner_only)
             role_editable = bool(g.owner and target.get('is_active') and not is_owner(target) and editable)
+            inherited = portal.get('amax_role') == 'admin'
             detail['roles'] = {
                 'label': profile['role_label'],
                 'editable': role_editable,
@@ -652,8 +657,10 @@ def create_app(config=None, directory=None):
                 'items': [
                     {'key': 'portal_admin', 'label': '站务管理员', 'active': portal.get('portal_admin') is True,
                      'paused': owner_only},
-                    {'key': 'network_admin', 'label': '网络管理员', 'active': portal.get('network_admin') is True,
-                     'paused': owner_only},
+                    {'key': 'network_admin', 'label': '网络管理员',
+                     'active': inherited or portal.get('network_admin') is True, 'paused': owner_only,
+                     'source': '随 STARGATE 管理员' if inherited else '',
+                     'editable': role_editable and not (owner_only or inherited)},
                     {'key': 'amax_role', 'label': 'STARGATE 管理员', 'active': portal.get('amax_role') == 'admin',
                      'paused': False},
                 ],
@@ -715,12 +722,17 @@ def create_app(config=None, directory=None):
         else:
             text = f'已将 {name} 的 {app_name} 恢复为默认可用。'
         if app_id == 'network' and action != 'allow':
-            text = text[:-1] + '，设备和接入码已过期。'
+            text = text[:-1] + '，个人设备和接入码已过期。'
         notice = {'text': text, 'user_pk': str(target['pk']), 'app_id': app_id, 'undo': previous if previous != action else None}
         # Undoing an opening closes the entry again, so it asks the same question the close button asks.
         if notice['undo'] in ('inherit', 'deny') and optional and app_id in CLOSE_NOTES:
             notice.update(confirm=f'关闭 {name} 的 {app_name}？{CLOSE_NOTES[app_id]}', ok=f'关闭 {app_name}')
         return notice
+
+    def revoke_devices(target):
+        shared = expire_member_network(app, target, audit)
+        if shared:
+            flash('已保留 lab 共用设备 ' + '、'.join(shared) + '。')
 
     @app.post('/manage/grant')
     @authenticated
@@ -746,7 +758,7 @@ def create_app(config=None, directory=None):
         previous = (target['attributes']['portal'].get('grants') or {}).get(app_id, {}).get('state') or 'inherit'
         revoke_network = app_id == 'network' and action in ('deny', 'inherit')
         if revoke_network:
-            expire_member_network(app, target)
+            revoke_devices(target)
 
         def update(attrs):
             grants = attrs.setdefault('grants', {})
@@ -783,14 +795,14 @@ def create_app(config=None, directory=None):
             ):
                 raise ValueError('不能停用或删除最后一个所有者。')
             if deleting:
-                expire_member_network(app, target)
+                revoke_devices(target)
                 directory.call('DELETE', f"core/users/{target['pk']}/")
                 store.revoke_sessions(target['pk'])
                 audit('account.delete', ident(target), {'name': target['name']})  # the log can still say whom
                 message = '账号已删除，不能再登录。'
             else:
                 if not enabled:
-                    expire_member_network(app, target)
+                    revoke_devices(target)
                 directory.call('PATCH', f"core/users/{target['pk']}/", data={'is_active': enabled})
                 if not enabled:
                     store.revoke_sessions(target['pk'])

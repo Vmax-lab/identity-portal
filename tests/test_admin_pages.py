@@ -68,7 +68,7 @@ class AdminPageTests(unittest.TestCase):
         self.assertEqual((mission['默认可用'].get('value'), mission['已关闭']['type']), ('inherit', 'button'))
         self.assertEqual((network['未开通'].get('value'), media['已开通'].get('value')), ('inherit', 'allow'))
         # Confirmations stay where they were: closing Tail or media asks once, blocking an entry never did.
-        self.assertEqual(network['未开通']['data-confirm'], '关闭 Member 3 的 Tail？设备和接入码会过期，成员需重新登录主站。')
+        self.assertEqual(network['未开通']['data-confirm'], '关闭 Member 3 的 Tail？个人设备和接入码会过期，lab 共用设备保留，成员需重新登录主站。')
         self.assertEqual(network['未开通']['data-ok'], '关闭 Tail')
         for button in (amax['已关闭'], mission['默认可用'], media['已开通'], network['已开通']):
             self.assertNotIn('data-confirm', button)

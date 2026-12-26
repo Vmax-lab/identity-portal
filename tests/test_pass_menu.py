@@ -59,7 +59,7 @@ class PassMenuTests(unittest.TestCase):
         fixtures.HttpPermissionTests.setUp(self)
         self.app.extensions['headscale'] = FakeNetwork()
         members = self.directory.members
-        members[2]['attributes']['portal'].update(headscale_user_id='202', grants={'network': {'state': 'allow'}})
+        members[2]['attributes']['portal'].update(amax_role='member', headscale_user_id='202', grants={'network': {'state': 'allow'}})
         # A site administrator without personal Tail access (W12), and a network administrator.
         members[3]['attributes']['portal'].update(portal_admin=True)
         members[4] = {**members[3], 'pk': 4, 'username': 'member4', 'name': 'Member 4',
@@ -86,7 +86,7 @@ class PassMenuTests(unittest.TestCase):
                 self.assertNotIn(old, text)
 
     def test_my_devices_is_never_everyones_devices(self):
-        for pk, path, own in ((2, '/', '/network'), (2, '/account', '/network'), (3, '/', '/account#network'), (4, '/account', '/account#network'), (3, '/manage', '/account#network')):
+        for pk, path, own in ((2, '/', '/network'), (2, '/account', '/network'), (3, '/', '/network'), (4, '/account', '/network'), (3, '/manage', '/network')):
             text = self.page(pk, path)
             menu = text[text.index('data-pass-menu'):text.index('</details>', text.index('data-pass-menu'))]
             self.assertIn(f'<a href="{own}">我的设备', menu, pk)
@@ -100,8 +100,8 @@ class PassMenuTests(unittest.TestCase):
 
     def test_the_panel_has_a_window_for_each_site_this_person_can_enter(self):
         amax, mission = ('amax', 'https://compute.example', 'orbit', False), ('mission', 'https://mission.example', 'house', False)
-        # Two platforms are open to everyone; Tail has to be granted, and what is not granted is not there.
-        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home', True), amax, mission])
+        # Tail viewing is available to verified members, including those without enrollment permission.
+        self.assertEqual(self.windows(self.page(3, '/')), [('portal', '/', 'home', True), amax, mission, ('network', '/network', 'satellites', False)])
         for path in ('/', '/account'):
             self.assertEqual(self.windows(self.page(2, path)), [('portal', '/', 'home', True), amax, mission, ('network', '/network', 'satellites', False)])
         # Tail is a place of its own on this site, so there it is the one that says 当前.
@@ -109,11 +109,11 @@ class PassMenuTests(unittest.TestCase):
                          [('portal', False), ('amax', False), ('mission', False), ('network', True)])
         self.assertIn('data-count="4"', self.page(2, '/'))
         # A network manager looks after everyone's devices without Tail of their own.
-        self.assertIn(('network', '/manage/network', 'satellites', False), self.windows(self.page(4, '/')))
+        self.assertIn(('network', '/network', 'satellites', False), self.windows(self.page(4, '/')))
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny'}, 'mission': {'state': 'deny'}}
         text = self.page(3, '/')
-        self.assertEqual(self.windows(text), [('portal', '/', 'home', True)])
-        self.assertIn('data-count="1"', text)
+        self.assertEqual(self.windows(text), [('portal', '/', 'home', True), ('network', '/network', 'satellites', False)])
+        self.assertIn('data-count="2"', text)
         # Emby has its window as soon as it is granted, and only then.
         self.directory.members[2]['attributes']['portal'].update(legacy_media=True)
         self.directory.members[2]['attributes']['portal'].setdefault('grants', {})['media'] = {'state': 'allow', 'revision': 'g1'}
@@ -147,7 +147,7 @@ class PassMenuTests(unittest.TestCase):
             self.assertIn(f' · {label}</span></p>', account)
             self.assertIn(f' · {label}</span></p>', self.client.get('/').text)
 
-    def test_site_admin_without_tail_access_is_never_sent_to_the_network_pages(self):
+    def test_site_admin_without_enrollment_can_view_but_not_manage_network(self):
         self.login(3)
         me = self.client.get('/api/me').get_json()
         network = next(app for app in me['apps'] if app['id'] == 'network')
@@ -155,10 +155,9 @@ class PassMenuTests(unittest.TestCase):
         self.assertFalse(me['user']['network_manager'])
         for path in ('/', '/account', '/manage'):
             links = parse(self.client.get(path).text).links
-            self.assertFalse([link for link in links if link.startswith(('/network', '/manage/network'))], path)
-        # ⌘K uses this same rule.
-        self.assertIn("const canEnter = (app, user) => app.access.allowed || app.access.state === 'legacy' || (app.id === 'network' && !!user?.network_manager);",
-                      (DIST / 'shell.js').read_text())
+            self.assertIn('/network', links)
+            self.assertFalse([link for link in links if link.startswith(('/network/new', '/manage/network'))], path)
+        self.assertTrue(me['user']['network_viewer'])
 
     def test_left_notice_only_names_known_sites_from_our_own_list(self):
         for query, said in (('?left=mission', '已退出 Mission · 其他网站仍保持登录'), ('?left=amax', '已退出 STARGATE · 其他网站仍保持登录'),

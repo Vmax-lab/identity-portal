@@ -21,9 +21,13 @@ OPERATIONS = {
     'network.key.create': ('签发接入码', 'device', ''), 'network.key.revoke': ('撤销接入码', 'device', ''),
     'network.node.expire': ('撤销设备接入', 'device', 'warn'), 'network.node.delete': ('删除设备', 'device', 'stop'),
     'network.node.rename': ('设备改名', 'device', ''),
+    'network.node.labels': ('更改设备归属或共用', 'device', ''),
+    'network.node.unconfirmed': ('设备归属待核对', 'device', 'warn'),
+    'network.node.import': ('首次设置设备归属', 'device', ''),
+    'network.node.plan': ('准备迁移设备归属', 'device', 'info'),
     'media.applied': ('Emby 账号已同步', 'entry', 'info'), 'media.failed': ('Emby 账号同步失败', 'entry', 'stop'),
 }
-ACTORS = {'media-agent': 'Emby 同步'}
+ACTORS = {'media-agent': 'Emby 同步', 'tail-import': '设备迁移'}
 
 
 def describe_events(rows, users, applications):
@@ -78,7 +82,9 @@ def install_administration(app, authenticated, portal_required, publish, audit):
         portal_required()
         catalog = directory.catalog()
         with store.connect() as db:
-            events = [dict(r) for r in db.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 80')]
+            events = [dict(r) for r in db.execute(
+                "SELECT * FROM audit WHERE ? OR operation NOT LIKE 'network.%' ORDER BY id DESC LIMIT 80",
+                (g.network_manager,))]
         users = directory.users()
         return render_template('settings.html', apps=catalog['attributes']['applications'], users=users,
                                invitation=catalog['attributes'].get('invitation', {}),
@@ -129,6 +135,8 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 abort(403)
             if target['pk'] == g.user['pk'] or attrs.get('owner') is True:
                 raise ValueError('不能更改自己或所有者的管理员身份。')
+            if key == 'network_admin' and attrs.get('amax_role') == 'admin':
+                raise ValueError('网络管理权限随 STARGATE 管理员生效，不能单独修改。')
             if key == 'amax_role':
                 revoked = attrs.get(key) == 'admin' and value == 'member'
             else:
@@ -144,7 +152,8 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 store.revoke_sessions(target['pk'])
             audit('account.roles', attrs['id'], {key: value})
         if publish():
-            flash('已更新这项管理权限，其他角色和服务资格不变。')
+            flash('STARGATE 管理权限已更新，网络管理权限随之重新计算。' if key == 'amax_role'
+                  else '已更新这项管理权限，其他角色和服务资格不变。')
         return redirect(app.extensions['manage_return']('/manage'))
 
     @app.post('/manage/recovery')

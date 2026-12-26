@@ -75,7 +75,10 @@ class EntryCardTests(unittest.TestCase):
         # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
         both = lambda name, one=False: ([] if one else [f'{name}-tall.avif']) + [f'{name}.avif'] + ([] if one else [f'{name}-tall.webp']) + [f'{name}.webp']
         apps = dict(zip('smte', LANDS))
+        catalogue = self.directory.apps
         for mix in ('smte', 'smt', 'sme', 'sm', 'mt', 'st', 'te', 's', 'm', 't', 'e'):
+            # Tail stays visible without a grant. Exercise layouts without it by omitting it from the catalogue.
+            self.directory.apps = [a for a in catalogue if a['id'] != 'network' or 't' in mix]
             portal['grants'] = {app: allow if key in mix else deny for key, app in apps.items()}
             portal['legacy_media'] = 'e' in mix
             self.login(3)
