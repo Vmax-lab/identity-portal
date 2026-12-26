@@ -9,12 +9,10 @@ import os
 import re
 import sqlite3
 
-from .policy import is_owner
-
 OWNER = 'tag:owner'
 LAB = 'tag:lab'
 UNASSIGNED = 'tag:unassigned'  # Headscale 0.29 cannot accept an empty tag set.
-INFRA = {'tag:gateway', 'tag:device', 'tag:server'}
+LAB_DEFAULTS = {'tag:gateway', 'tag:device', 'tag:server'}
 PERSON = re.compile(r'tag:p(?:0[1-9]|[1-9][0-9])')
 UNAVAILABLE = '暂时读不到设备归属，请稍后再试。'
 UNCERTAIN = '结果没确认，请刷新。'
@@ -55,28 +53,21 @@ def tags(record):
     return set(values)
 
 
-def protected(record, config):
-    return (bool(tags(record) & INFRA) or bool(record.get('approvedRoutes')) or
-            str(record['id']) in {str(i) for i in config.get('protected_node_ids', [])})
-
-
-def owner_tag(values):
-    # During the add-only migration the personal tag is already authoritative
-    # in the portal, even though owner access still exists on the wire.
-    personal = [t for t in values if PERSON.fullmatch(t)]
-    if personal:
-        return personal[0] if len(personal) == 1 else None
-    return OWNER if OWNER in values else None
+def personal_tags(values):
+    return {t for t in values if PERSON.fullmatch(t)}
 
 
 def belongs(record, member, slots):
-    values = tags(record)
-    if not values:  # Legacy enrollment only. Never claim a device by a name.
-        return bool(native_id(member) and native_id(member) == str(native_user(record).get('id')))
-    tag = owner_tag(values)
-    if tag == OWNER:
-        return is_owner(member)
-    return bool(tag and slots and slots.get(identity(member)) == tag)
+    # Native enrollment, routing and technical access never establish ownership.
+    slot = (slots or {}).get(identity(member))
+    return bool(slot and personal_tags(tags(record)) == {slot})
+
+
+def is_lab(node):
+    values = tags(node)
+    # A number takes precedence. Do not publish unresolved or conflicting
+    # assignments, even on a server or a device with approved routes.
+    return not personal_tags(values) and bool(values & (LAB_DEFAULTS | {LAB}) or node.get('approvedRoutes'))
 
 
 def list_records(api, path):
@@ -153,7 +144,7 @@ def allocate(db, members, records, *, apply):
                [int(t[-2:]) for r in records for t in tags(r) if PERSON.fullmatch(t)])
     for member in members:
         member_id = identity(member)
-        if is_owner(member) or member_id in slots:
+        if member_id in slots:
             continue
         last += 1
         if last > 99:
@@ -164,12 +155,10 @@ def allocate(db, members, records, *, apply):
     return slots
 
 
-def person_tag(store, api, member):
+def assignment_tag(store, api, member):
     slots = load_slots(store)
     if member is None:
-        return None
-    if is_owner(member):
-        return OWNER
+        return LAB
     if identity(member) not in slots:
         records = list_records(api, 'node') + list_records(api, 'preauthkey')
         try:
@@ -180,21 +169,9 @@ def person_tag(store, api, member):
     return slots[identity(member)]
 
 
-def proposed(node, person, lab, config):
+def proposed(node, assignment):
     values = tags(node)
-    if protected(node, config):
-        if person:
-            raise ValueError('基础设施只能更改 lab 共用设置。')
-        result = values - {LAB, UNASSIGNED}
-    else:
-        result = {t for t in values if not PERSON.fullmatch(t)} - {OWNER, LAB, UNASSIGNED}
-        if person:
-            result.add(person)
-    if lab:
-        result.add(LAB)
-    if not values and not result:
-        return set()  # Do not convert an untagged native device on a no-op save.
-    return result or {UNASSIGNED}
+    return (values - personal_tags(values) - {LAB}) | {assignment}
 
 
 def set_tags(api, node_id, expected):

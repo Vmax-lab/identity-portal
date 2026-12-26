@@ -153,7 +153,7 @@ all('[data-list]').forEach(list => {
     let shown = 0;
     const text = search.value.trim().toLowerCase();
     for (const row of rows.children) {
-      const match = (view.state === 'all' || row.dataset.state === view.state || row.dataset[view.state] === 'true')
+      const match = (view.state === 'all' || row.dataset.state === view.state || (view.state === 'lab' && row.dataset.owner === 'lab'))
         && (!owner?.value || row.dataset.owner === owner.value) && row.dataset.search.includes(text);
       row.hidden = !match;
       lamp(row)?.classList.toggle('aside', !match);
@@ -161,8 +161,6 @@ all('[data-list]').forEach(list => {
     }
     const empty = list.querySelector('[data-none]');
     empty.hidden = shown > 0;
-    if (view.state === 'unassigned') empty.textContent = text ? '没有符合条件的设备。' : '没有待设置的设备了。';
-    else empty.textContent = list.classList.contains('shared') ? '没有找到这台共用设备。' : '没有符合条件的设备。';
   });
   const look = (event, on) => {
     const row = event.target.closest('.trow');
@@ -174,11 +172,11 @@ all('[data-list]').forEach(list => {
   rows.addEventListener('focusout', event => look(event, false));
   filters.forEach(button => button.addEventListener('click', () => {
     filter(view.state === button.dataset.filter ? 'all' : button.dataset.filter);
-    if (view.state === 'unassigned') owner.value = '';
+    if (view.state === 'lab') owner.value = '';
     apply();
   }));
   owner?.addEventListener('change', () => {
-    if (owner.value && view.state === 'unassigned') filter('all');
+    if (owner.value && view.state === 'lab') filter('all');
     apply();
   });
   list.addEventListener('updated', apply);
@@ -213,7 +211,7 @@ all('details.rename').forEach(item => item.addEventListener('toggle', () => {
 
 // A typed name is only a search, never a member id. Keep the select for native submission.
 function memberPicker(form, change) {
-  const select = form.elements.member_id, picker = form.querySelector('.picker');
+  const select = form.elements.owner, picker = form.querySelector('.picker');
   const input = picker.querySelector('input'), clear = picker.querySelector('[data-clear]');
   const panel = picker.querySelector('.choices'), list = panel.querySelector('ul');
   const options = [...select.options].slice(1).map((option, i) => {
@@ -243,16 +241,17 @@ function memberPicker(form, change) {
     for (const item of options) item.hidden = !item.textContent.toLowerCase().includes(term);
     panel.querySelector('p').hidden = options.some(item => !item.hidden);
     if (select.value) highlight(options.find(item => item.dataset.value === select.value));
+    panel.scrollIntoView({block: 'nearest'});
   };
-  const choose = (id, missing = false) => {
-    if (missing) select.selectedIndex = -1;
-    else select.value = id;
+  const choose = id => {
+    select.value = id;
     input.value = select.value ? select.selectedOptions[0].text : '';
-    clear.hidden = !id && !missing;
+    clear.hidden = !id;
     show(false);
     change();
   };
   picker.hidden = false;
+  select.required = false;
   select.hidden = true;
   form.querySelector('#recipient-label').htmlFor = input.id;
   input.addEventListener('click', () => { input.select(); show(panel.hidden); });
@@ -296,7 +295,7 @@ function memberPicker(form, change) {
 const assignment = document.querySelector('.assignment');
 if (assignment) {
   const form = assignment.closest('form'), edit = form.matches('#editor');
-  const select = form.elements.member_id, lab = form.elements.lab, save = form.querySelector('[type=submit]');
+  const select = form.elements.owner, save = form.querySelector('[type=submit]');
   const impact = form.querySelector('[data-impact]'), problem = form.querySelector('[data-problem]');
   const members = [...select.options].slice(1);
   const counts = new Map();
@@ -307,24 +306,14 @@ if (assignment) {
   }));
   let row, busy = false;
   const update = () => {
-    const old = row?.dataset, fixed = old?.protected === 'true', shared = lab.value === 'true';
-    const name = names.get(select.value);
-    const missing = row?.hasAttribute('data-missing-owner');
-    const previous = missing ? '原成员' : !fixed && old?.owner && (names.get(old.owner) || row.querySelector('.owner-name').textContent);
-    const changed = !old || missing || (!fixed && select.value !== old.owner) || lab.value !== old.lab;
-    const unresolved = !fixed && (!select.selectedOptions.length || (!name && picker.input.value));
-    save.disabled = busy || !!old?.uncertain || !changed || unresolved || (!edit && !name && !shared);
-    if (!select.selectedOptions.length) impact.textContent = '原成员已不在名单里，请重新选择或清空归属。';
-    else if (unresolved) impact.textContent = '请从列表中选择成员，或清空归属。';
-    else if (fixed) impact.textContent = shared ? '所有成员都能看到这台设备，个人设备和共用设备都能连。' : '这台设备不会出现在共用列表里，原有的基础设施用途不变。';
-    else if (!name && !shared) impact.textContent = edit && changed
-      ? (previous ? '从' + previous + '名下移出' : '停止共用') + '后，这台设备暂时连不上。' : '请选择成员，或打开 lab 共用。';
-    else if (shared) {
-      const owner = name ? '归' + name + '，' : '不指定成员，';
-      impact.textContent = (previous && (missing || old.owner !== select.value) ? '从' + previous + '名下移出，' : '') + owner + '所有成员都能看到，已接入的个人设备都能连。';
-    } else if (old?.lab === 'true') impact.textContent = '停止共用后，只有' + name + '能用自己的设备连接它。';
-    else if (previous && old.owner !== select.value) impact.textContent = '改成' + name + '的设备后，' + previous + '就连不上它了。';
-    else impact.textContent = name + '可以用自己的其他设备连接它。';
+    const old = row?.dataset, name = names.get(select.value);
+    const previous = names.get(old?.owner);
+    const changed = select.value !== old?.owner;
+    save.disabled = busy || !!old?.uncertain || !changed || !name;
+    if (!name) impact.textContent = '请选择 lab 或一位成员。';
+    else if (previous && changed) impact.textContent = '从 ' + previous + ' 改为 ' + name + '，可能影响设备之间的连接。';
+    else if (select.value === 'lab') impact.textContent = '所有成员都能在实验室共用列表里看到这台设备。';
+    else impact.textContent = name + ' 可以在「我的设备」里看到这台设备。';
   };
   const picker = memberPicker(form, update);
   assignment.addEventListener('change', update);
@@ -355,12 +344,8 @@ if (assignment) {
         problem.hidden = !row.dataset.uncertain;
         problem.querySelector('span').textContent = row.dataset.uncertain || '';
         assignment.inert = !problem.hidden;
-        const fixed = row.dataset.protected === 'true';
         form.elements.id.value = row.dataset.node;
-        form.querySelector('[data-recipient]').hidden = fixed;
-        form.querySelector('[data-fixed]').hidden = !fixed;
-        lab.value = row.dataset.lab;
-        picker.choose(fixed ? '' : row.dataset.owner, row.hasAttribute('data-missing-owner'));
+        picker.choose(row.dataset.owner);
       });
       button(target).focus({preventScroll: true});
       if (opening) target.scrollIntoView({block: 'nearest'});
@@ -394,7 +379,7 @@ if (assignment) {
       busy = false;
       assignment.inert = tools.inert = false;
       save.textContent = '保存';
-      if (!fresh || fresh.hasAttribute('data-missing-owner') || fresh.dataset.lab !== data.get('lab') || !fresh.querySelector('[data-edit]') || (row.dataset.protected !== 'true' && fresh.dataset.owner !== data.get('member_id'))) {
+      if (!fresh?.querySelector('[data-edit]') || fresh.dataset.owner !== data.get('owner')) {
         problem.querySelector('span').textContent = answer?.status === 403 ? '没有权限或页面已过期。'
           : answer?.status === 400 ? '没能保存，请核对设备和成员。' : '结果没确认，请刷新列表核对。';
         if (answer?.status !== 400) {
@@ -408,19 +393,14 @@ if (assignment) {
       }
       const current = row, items = [...rows.children], index = items.indexOf(row);
       close();
-      current.removeAttribute('data-missing-owner');
-      for (const field of ['owner', 'lab', 'unassigned', 'protected']) current.dataset[field] = fresh.dataset[field];
-      for (const selector of ['.c-own', '.nm']) current.querySelector(selector).replaceWith(fresh.querySelector(selector));
-      for (const key of ['lab', 'unassigned']) {
-        list.querySelector('[data-filter="' + key + '"] b').textContent = all('[data-' + key + '="true"]', rows).length;
-      }
+      current.dataset.owner = fresh.dataset.owner;
+      current.querySelector('.c-own').replaceWith(fresh.querySelector('.c-own'));
+      list.querySelector('[data-filter=lab] b').textContent = all('[data-owner="lab"]', rows).length;
       list.dispatchEvent(new Event('updated'));
       const next = items.slice(index).find(item => !item.hidden) || items.findLast(item => !item.hidden);
       (next ? button(next) : list.querySelector('[aria-pressed=true]')).focus({preventScroll: true});
       const name = names.get(current.dataset.owner);
-      const result = current.dataset.protected === 'true' ? '基础设施' : name ? '归' + name : '未指定成员';
-      live.textContent = current.querySelector('strong').textContent + '已更新，' + result
-        + (current.dataset.lab === 'true' ? '，实验室共用' : '，不共用');
+      live.textContent = current.querySelector('strong').textContent + ' 的归属已改为 ' + name;
       live.classList.replace('sr-only', 'saved');
       clearTimeout(live.timer);
       live.timer = setTimeout(() => live.classList.replace('saved', 'sr-only'), 3500);

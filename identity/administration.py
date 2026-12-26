@@ -21,7 +21,7 @@ OPERATIONS = {
     'network.key.create': ('签发接入码', 'device', ''), 'network.key.revoke': ('撤销接入码', 'device', ''),
     'network.node.expire': ('撤销设备接入', 'device', 'warn'), 'network.node.delete': ('删除设备', 'device', 'stop'),
     'network.node.rename': ('设备改名', 'device', ''),
-    'network.node.labels': ('更改设备归属或共用', 'device', ''),
+    'network.node.labels': ('更改设备归属', 'device', ''),
     'network.node.unconfirmed': ('设备归属待核对', 'device', 'warn'),
     'network.node.import': ('首次设置设备归属', 'device', ''),
     'network.node.plan': ('准备迁移设备归属', 'device', 'info'),

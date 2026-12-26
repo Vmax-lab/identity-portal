@@ -7,10 +7,9 @@ import requests
 from flask import abort, flash, g, jsonify, redirect, render_template, request
 from .directory import DirectoryError
 from .policy import can_manage_network, is_owner, real_name
-from .network_tags import (LAB, OWNER, PERSON, UNASSIGNED, UNAVAILABLE, NetworkError,
-                           belongs, get_node, identity, list_records, load_slots, native_id,
-                           network_writer, numeric, owner_tag, person_tag,
-                           protected, proposed, set_tags, tags)
+from .network_tags import (LAB, OWNER, UNASSIGNED, UNAVAILABLE, NetworkError, belongs,
+                           get_node, identity, is_lab, list_records, load_slots, native_id, native_user,
+                           network_writer, numeric, assignment_tag, personal_tags, proposed, set_tags, tags)
 
 
 class Headscale:
@@ -52,12 +51,6 @@ def ago(stamp, now):
     return '刚刚'
 
 
-def tag_labels(values):
-    labels = {OWNER: '所有者设备', LAB: 'lab 共用', 'tag:server': '服务器',
-              'tag:device': '基础设施', 'tag:gateway': '网关', UNASSIGNED: '未分配'}
-    return ['个人设备' if PERSON.fullmatch(t) else labels.get(t, '其他权限') for t in sorted(values)]
-
-
 def eligible_members(directory):
     return [m for m in directory.users() if m.get('is_active') and identity(m)]
 
@@ -67,7 +60,7 @@ def choices(members):
             for m in members]
 
 
-def _format_nodes(raw_nodes, config, *, members=(), slots=None, now=None):
+def _format_nodes(raw_nodes, *, members=(), slots=None, now=None):
     now = datetime.now(timezone.utc) if now is None else now
     nodes = []
     for raw in sorted(raw_nodes, key=lambda n: int(n['id']), reverse=True):
@@ -78,16 +71,10 @@ def _format_nodes(raw_nodes, config, *, members=(), slots=None, now=None):
         ips = node['ipAddresses'] or []
         assigned = [m for m in members if belongs(raw, m, slots)]
         member = assigned[0] if len(assigned) == 1 else None
-        fixed = protected(raw, config)
-        has_owner = owner_tag(values) is not None
-        unassigned = not values or values == {UNASSIGNED}
+        lab = is_lab(raw)
         node.update(id=str(raw['id']), label=node['givenName'] or node['name'],
-                    tags=sorted(values), labels=tag_labels(values), lab=LAB in values,
-                    member_id=identity(member) if member and not fixed and values else None,
-                    owner_missing=slots is not None and not fixed and has_owner and member is None,
-                    ownerName=('基础设施' if fixed else member['name'] if member else
-                               '归属待核对' if has_owner else '未分配'),
-                    protected=fixed, unassigned=unassigned,
+                    tags=sorted(values), lab=lab, member_id=identity(member) if member else None,
+                    ownerName=member['name'] if member else 'lab' if lab else '还没选归属',
                     state='exp' if expiry and expiry <= now else 'on' if node['online'] else 'off',
                     expires=expiry and expiry.isoformat(), seen=seen and ago(seen, now),
                     ipv4=next((ip for ip in ips if ':' not in ip), None),
@@ -102,22 +89,24 @@ def _format_unused_keys(raw_keys, *, members=(), slots=None, now=None):
     for key in raw_keys:
         expires = moment(key.get('expiration'))
         if not key.get('used') and (expires is None or expires > now):
-            owners = [m for m in members if belongs(key, m, slots)]
-            values = tags(key)
+            owners = [m for m in members if personal_key(key, m, slots)]
             unused.append({'id': str(key['id']), 'reusable': key.get('reusable'),
                            'user': {'name': owners[0]['name']} if len(owners) == 1 else None,
-                           'labels': tag_labels(values), 'lab': LAB in values,
+                           'lab': LAB in tags(key),
                            'minutes': expires and ceil((expires-now).total_seconds()/60)})
     return unused
 
 
-def personal(node, member, slots, config):
-    return LAB not in tags(node) and not protected(node, config) and belongs(node, member, slots)
-
-
-def personal_key(key, member, slots):
-    # Key IDs and node IDs are independent namespaces.
-    return LAB not in tags(key) and belongs(key, member, slots)
+def personal_key(key, member, slots, *, retiring=False):
+    # Legacy untagged codes still belong to the linked user. This fallback
+    # applies to codes only, never to devices enrolled with them.
+    values = tags(key)
+    if LAB in values and not retiring:
+        return False
+    # Retire old owner-tagged codes issued to the departing user as well.
+    if not values or (retiring and values == {OWNER}):
+        return bool(native_id(member) and native_id(member) == str(native_user(key).get('id')))
+    return belongs(key, member, slots)
 
 
 def has_identity(member, slots):
@@ -136,12 +125,12 @@ def member_network_summary(app, member):
             return {**summary, 'state': 'unlinked', 'message': '未关联', 'nodes': [], 'keys': []}
         if api is None:
             return summary
-        mine = [n for n in list_records(api, 'node') if personal(n, member, slots, api.config)]
-        codes = [k for k in list_records(api, 'preauthkey') if belongs(k, member, slots)]
+        mine = [n for n in list_records(api, 'node') if belongs(n, member, slots)]
+        codes = [k for k in list_records(api, 'preauthkey') if personal_key(k, member, slots)]
     except NetworkError:
         app.logger.warning('Member device summary unavailable')
         return summary
-    nodes = _format_nodes(mine, api.config, members=[member], slots=slots)
+    nodes = _format_nodes(mine, members=[member], slots=slots)
     keys = _format_unused_keys(codes, members=[member], slots=slots)
     online = sum(n['state'] == 'on' for n in nodes)
     revoked = sum(n['state'] == 'exp' for n in nodes)
@@ -168,8 +157,6 @@ def expire_member_network(app, member, audit):
     api = app.extensions.get('headscale')
     with network_writer(store):
         slots = load_slots(store)
-        # A shared owner tag cannot identify one departing account. It also
-        # covers infrastructure. Revoke only individual or native assignments.
         if not native_id(member) and identity(member) not in slots:
             return []
         if api is None:
@@ -177,22 +164,17 @@ def expire_member_network(app, member, audit):
         keys = list_records(api, 'preauthkey')
         nodes = list_records(api, 'node')
         slot = slots.get(identity(member))
-        if (any(slot in tags(r) and owner_tag(tags(r)) != slot for r in keys + nodes)
-                or any(slot in tags(n) and protected(n, api.config) for n in nodes)):
+        if any(slot in tags(r) and personal_tags(tags(r)) != {slot} for r in keys + nodes):
             raise NetworkError('个人设备归属冲突，账号设置未更改。请联系网络管理员核对。')
         expired_keys = expired_nodes = 0
         shared = []
         try:
             for key in keys:
-                # A legacy pre-v2 personal key could carry owner access even
-                # when issued to an ordinary linked user. Retire it as well.
-                legacy = (tags(key) == {OWNER} and native_id(member) and
-                          str((key.get('user') or {}).get('id')) == native_id(member))
-                if legacy or (owner_tag(tags(key)) != OWNER and belongs(key, member, slots)):
+                if personal_key(key, member, slots, retiring=True):
                     api.call('POST', 'preauthkey/expire', {'id': str(key['id'])})
                     expired_keys += 1
             for old in nodes:
-                if owner_tag(tags(old)) == OWNER or not belongs(old, member, slots):
+                if not belongs(old, member, slots):
                     continue
                 node_id = str(old['id'])
                 node = get_node(api, node_id)
@@ -201,16 +183,15 @@ def expire_member_network(app, member, audit):
                 values = tags(node)
                 if values != tags(old) or not belongs(node, member, slots):
                     raise NetworkError('设备归属已变化，请刷新列表。')
-                if protected(node, api.config):
-                    continue
-                if slot in values:
-                    # Expiry alone does not revoke tag-based permissions after a
-                    # re-registration. Also drop temporary access during migration.
-                    remaining = values - {slot, OWNER}
-                    change_tags(api, node, remaining or {UNASSIGNED}, None, audit)
-                if LAB in values:
+                # Keep shared access and technical permissions intact. Re-read
+                # routes on the live node before deciding whether to expire it.
+                if (values - {slot, UNASSIGNED} or node.get('approvedRoutes')
+                        or node.get('availableRoutes') or node.get('subnetRoutes')):
+                    change_tags(api, node, proposed(node, LAB), None, audit)
                     shared.append(node.get('givenName') or node.get('name') or '#' + node_id)
                     continue
+                # Expiry alone would leave the number on re-registration.
+                change_tags(api, node, {UNASSIGNED}, None, audit)
                 api.call('POST', 'node/' + node_id + '/expire')
                 expired_nodes += 1
         except NetworkError as exc:
@@ -226,8 +207,8 @@ def has_personal_devices(app, member):
         return False
     try:
         slots = load_slots(app.extensions['workflow'])
-        return bool(has_identity(member, slots)) and any(
-            personal(node, member, slots, api.config) for node in list_records(api, 'node'))
+        return identity(member) in slots and any(
+            belongs(node, member, slots) for node in list_records(api, 'node'))
     except NetworkError:
         app.logger.warning('Personal device shortcut unavailable')
         return False
@@ -271,18 +252,27 @@ def install_network(app, authenticated, audit):
     def selection():
         if 'tags' in request.form or 'group' in request.form:
             abort(403)
-        if any(len(request.form.getlist(field)) != 1 for field in ('member_id', 'lab')):
-            raise ValueError('请选择设备归属和共用设置。')
-        member_id = request.form['member_id']
-        if request.form['lab'] not in ('true', 'false'):
-            raise ValueError('请选择是否设为 lab 共用。')
-        lab = request.form['lab'] == 'true'
-        if not member_id:
-            return None, lab
+        owners = request.form.getlist('owner')
+        # Old tabs may still post the two original fields. Accept only one
+        # explicit assignment, never both, neither, or a mixture of formats.
+        if 'member_id' in request.form or 'lab' in request.form:
+            members = request.form.getlist('member_id')
+            lab = request.form.getlist('lab')
+            if not owners and members == [''] and lab == ['true']:
+                return None
+            if owners or len(members) != 1 or not members[0] or lab != ['false']:
+                raise ValueError('请选择 lab 或一位成员。')
+            member_id = members[0]
+        elif owners == ['lab']:
+            return None
+        elif len(owners) == 1 and owners[0].startswith('member:'):
+            member_id = owners[0].removeprefix('member:')
+        else:
+            raise ValueError('请选择 lab 或一位成员。')
         candidates = [m for m in eligible_members(directory) if identity(m) == member_id]
         if len(candidates) != 1:
             raise ValueError('请选择已启用的成员。')
-        return candidates[0], lab
+        return candidates[0]
 
     def readable_slots():
         try:
@@ -338,12 +328,12 @@ def install_network(app, authenticated, audit):
         extra = {'label_members': choices(members)} if admin else {}
         lab_nodes = []
         if not admin:
-            lab = [n for n in source if LAB in tags(n)]
+            lab = [n for n in source if is_lab(n)]
             lab_nodes = [{field: n[field] for field in ('label', 'ipv4', 'ipv6', 'state')}
-                         for n in _format_nodes(lab, api().config)]
-            source = [n for n in source if personal(n, g.user, slots, api().config)]
+                         for n in _format_nodes(lab)]
+            source = [n for n in source if belongs(n, g.user, slots)]
             keys = [k for k in keys if personal_key(k, g.user, slots)]
-        nodes = _format_nodes(source, api().config, members=members, slots=slots)
+        nodes = _format_nodes(source, members=members, slots=slots)
         unused = _format_unused_keys(keys, members=members, slots=slots)
         return render_template('network.html', nodes=nodes, lab_nodes=lab_nodes, keys=unused,
                                manager=admin, labels_available=slots is not None,
@@ -356,21 +346,19 @@ def install_network(app, authenticated, audit):
     @access
     def network_labels():
         node_id = numeric(request.form.get('id'))
-        member, lab = selection()
+        member = selection()
         node = get_node(api(), node_id)
         if not node:
             raise ValueError('设备不存在，请刷新列表。')
-        if member and protected(node, api().config):
-            raise ValueError('基础设施只能更改 lab 共用设置。')
-        tag = person_tag(store, api(), member)
+        tag = assignment_tag(store, api(), member)
         # A first allocation can require two more network reads. Re-read before
         # applying; never overwrite a concurrent edit observed during allocation.
         current = get_node(api(), node_id)
         if not current or tags(current) != tags(node):
             raise ValueError('设备归属已变化，请刷新列表。')
-        expected = proposed(current, tag, lab, api().config)
+        expected = proposed(current, tag)
         change_tags(api(), current, expected, identity(member) if member else None, audit)
-        flash('设备归属和共用设置已更新。')
+        flash('设备归属已更新。')
         return redirect(return_path())
 
     @app.get('/network/new')
@@ -397,12 +385,9 @@ def install_network(app, authenticated, audit):
     @authenticated
     @access
     def network_key():
-        member, lab = selection()
-        if not (member or lab):
-            raise ValueError('请选择归属成员或设为 lab 共用。')
+        member = selection()
         group = native_id(member) if member else None
-        tag = person_tag(store, api(), member)
-        granted = ([tag] if tag else []) + ([LAB] if lab else [])
+        granted = [assignment_tag(store, api(), member)]
         system = request.form.get('os') if request.form.get('os') in ('unix', 'win', 'mobile') else 'unix'
         expiry = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         body = {'reusable': False, 'ephemeral': False, 'expiration': expiry, 'aclTags': granted}
@@ -443,7 +428,7 @@ def install_network(app, authenticated, audit):
             raise ValueError('设备名只能用小写字母、数字和短横线，1–63 个字符。')
         if not g.network_admin:
             node = get_node(api(), node_id)
-            if not node or not personal(node, g.user, readable_slots(), api().config):
+            if not node or not belongs(node, g.user, readable_slots()):
                 abort(403)
         else:
             # Network managers need no ownership check: this read only names the device in the operation log,
@@ -470,7 +455,7 @@ def install_network(app, authenticated, audit):
             return jsonify(online=None, total=None)
         try:
             slots = load_slots(store)
-            nodes = [n for n in list_records(api(), 'node') if personal(n, g.user, slots, api().config)]
+            nodes = [n for n in list_records(api(), 'node') if belongs(n, g.user, slots)]
         except NetworkError:
             return jsonify(online=None, total=None)
         # Revoked devices stay listed on the device page, but the home card counts only devices that can still connect.

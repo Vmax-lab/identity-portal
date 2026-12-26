@@ -23,6 +23,12 @@ class FakeNetwork:
                 'user':{'id':'0','name':'tagged-devices'}, 'nodeKey':'secret-device-key',
                 'preAuthKey':{'user':user,'key':'secret-enrollment-key'}}
 
+    def assign(self, app, member='id2', number=1, *, nodes=None):
+        with app.extensions['workflow'].connect(write=True) as db:
+            db.execute('INSERT INTO network_members(member_id,number) VALUES(?,?)', (member, number))
+        for node in [self.nodes[1]] if nodes is None else nodes:
+            node['tags'] = [f'tag:p{number:02d}']
+
     def call(self, method, path, data=None):
         self.calls.append((method, path, deepcopy(data)))
         if path == 'user':
@@ -60,9 +66,11 @@ class NetworkTests(unittest.TestCase):
     tearDown = fixtures.HttpPermissionTests.tearDown
     login = fixtures.HttpPermissionTests.login
     post = fixtures.HttpPermissionTests.post
-    def setUp(self):
+    def setUp(self, *, numbered=True):
         fixtures.HttpPermissionTests.setUp(self)
         self.network = FakeNetwork()
+        if numbered:
+            self.network.assign(self.app)
         self.app.extensions['headscale'] = self.network
         for pk, identity in [(1, '101'), (2, '202')]:
             self.directory.members[pk]['attributes']['portal']['headscale_user_id'] = identity
@@ -115,7 +123,7 @@ class NetworkTests(unittest.TestCase):
         self.assertNotIn(('POST','user',{'name':'member3'}), self.network.calls)
         posted = [data for method, path, data in self.network.calls if (method,path) == ('POST','preauthkey')][-1]
         self.assertNotIn('user', posted)
-        self.assertEqual(posted['aclTags'], ['tag:p01'])
+        self.assertEqual(posted['aclTags'], ['tag:p02'])
         self.assertFalse(posted['reusable'])
         self.assertFalse(posted['ephemeral'])
         seconds = (datetime.fromisoformat(posted['expiration'])-before).total_seconds()
@@ -128,21 +136,21 @@ class NetworkTests(unittest.TestCase):
         with self.app.extensions['workflow'].connect() as db:
             self.assertNotIn('secret-new-join-key', str([tuple(r) for r in db.execute('SELECT * FROM audit')]))
 
-    def test_existing_user_is_reused_and_personal_node_uses_current_owner(self):
+    def test_native_user_is_reused_for_keys_but_does_not_assign_a_device(self):
         self.network.nodes[1]['user'] = self.network.users[1]
         self.network.nodes[1]['tags'] = []
         self.network.nodes[1]['preAuthKey']['user'] = self.network.users[0]
         self.login(2)
-        self.assertIn(b'My device', self.client.get('/network').data)
+        self.assertNotIn(b'My device', self.client.get('/network').data)
         self.assertEqual(self.post('/manage/network/key', member_id='id2', lab='false').status_code, 200)
         self.assertFalse(any((method,path)==('POST','user') for method,path,_ in self.network.calls))
-        self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 302)
+        self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 403)
 
-    def test_native_node_without_display_user_uses_its_enrollment_user(self):
-        self.network.nodes[1]['user'] = None
+    def test_enrollment_user_cannot_claim_an_unlabelled_device(self):
+        self.network.nodes[1].update(user=None, tags=[])
         self.login(2)
-        self.assertIn(b'My device', self.client.get('/network').data)
-        self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 302)
+        self.assertNotIn(b'My device', self.client.get('/network').data)
+        self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 403)
 
     def test_same_name_or_recreated_member_cannot_claim_an_existing_native_user(self):
         del self.directory.members[2]['attributes']['portal']['headscale_user_id']
@@ -173,6 +181,7 @@ class NetworkTests(unittest.TestCase):
         for action in ('disable', 'delete'):
             with self.subTest(action=action):
                 self.network = FakeNetwork()
+                self.network.nodes[1]['tags'] = ['tag:p01']
                 self.app.extensions['headscale'] = self.network
                 self.login(1)
                 if action == 'disable':
@@ -186,6 +195,7 @@ class NetworkTests(unittest.TestCase):
                 self.assertNotIn('expiration', self.network.keys[0])
 
     def test_unbound_account_does_not_revoke_same_named_native_user(self):
+        self.directory.members[2]['attributes']['portal']['id'] = 'unbound'
         del self.directory.members[2]['attributes']['portal']['headscale_user_id']
         self.login(1)
         self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
@@ -332,7 +342,7 @@ class NetworkTests(unittest.TestCase):
 
     def test_summary_counts_own_devices_and_degrades_to_nulls(self):
         self.network.nodes[1]['online'] = True
-        self.network.nodes.append(self.network.node('30', 'My phone', self.network.users[1]))
+        self.network.nodes.append({**self.network.node('30', 'My phone', self.network.users[1]), 'tags': ['tag:p01']})
         self.assertEqual(self.client.get('/api/network/summary').status_code, 401)
         self.login(2)
         response = self.client.get('/api/network/summary')
@@ -349,6 +359,7 @@ class NetworkTests(unittest.TestCase):
         del self.app.extensions['headscale']
         self.assertEqual(self.client.get('/api/network/summary').json, empty)
         self.app.extensions['headscale'] = FakeNetwork()
+        self.app.extensions['headscale'].nodes[1]['tags'] = ['tag:p01']
         self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         self.directory.members[2]['attributes']['portal']['grants']['network'] = {'state':'deny'}
         self.login(2)
@@ -378,7 +389,7 @@ class NetworkTests(unittest.TestCase):
                               {'id':'24','key':'secret-old','user':self.network.users[1],'expiration':'2001-01-01T00:00:00Z'},
                               {'id':'25','key':'secret-new','user':self.network.users[1],'expiration':soon}]
         self.network.nodes[1].update(expiry='2001-01-01T00:00:00Z', ipAddresses=['2001:db8::1', '198.51.100.43'])
-        self.network.nodes.append({**self.network.node('30', 'phone', self.network.users[1]), 'expiry':'0001-01-01T00:00:00Z',
+        self.network.nodes.append({**self.network.node('30', 'phone', self.network.users[1]), 'tags': ['tag:p01'], 'expiry':'0001-01-01T00:00:00Z',
                                    'lastSeen':(datetime.now(timezone.utc)-timedelta(hours=11)).isoformat()})
         self.login(2)
         text = self.client.get('/network').text

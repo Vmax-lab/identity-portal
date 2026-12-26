@@ -17,7 +17,7 @@ class LabelTests(unittest.TestCase):
     post = fixtures.NetworkTests.post
 
     def setUp(self):
-        fixtures.NetworkTests.setUp(self)
+        fixtures.NetworkTests.setUp(self, numbered=False)
         self.store = self.app.extensions['workflow']
         self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         self.directory.members[3]['attributes']['portal']['grants'] = {}
@@ -25,8 +25,8 @@ class LabelTests(unittest.TestCase):
         self.network.nodes[1].update(online=True, ipAddresses=['192.0.2.20'])
         self.login(1)
 
-    def label(self, node='10', member='id3', lab='false'):
-        return self.post('/manage/network/labels', id=node, member_id=member, lab=lab)
+    def label(self, node='10', member='id3'):
+        return self.post('/manage/network/labels', id=node, owner='lab' if member == 'lab' else 'member:' + member)
 
     def page(self, path='/network'):
         with captured_templates(self.app) as pages:
@@ -45,67 +45,74 @@ class LabelTests(unittest.TestCase):
         self.assertEqual([m['id'] for m in ctx['label_members']], ['id1', 'id2', 'id3'])
         node = next(n for n in ctx['nodes'] if n['id'] == '10')
         self.assertEqual((node['member_id'], node['ownerName'], node['lab']), ('id3', 'Member 3', False))
-        self.assertEqual(node['tags'], ['tag:p01'])
+        self.assertEqual(node['tags'], ['tag:owner', 'tag:p01'])
         self.assertEqual(self.directory.calls, [])
         writes = [call for call in self.network.calls if call[0] != 'GET']
-        self.assertEqual(writes, [('POST', 'node/10/tags', {'tags': ['tag:p01']})])
+        self.assertEqual(writes, [('POST', 'node/10/tags', {'tags': ['tag:owner', 'tag:p01']})])
         with self.store.connect() as db:
             row = db.execute("SELECT * FROM audit WHERE operation='network.node.labels'").fetchone()
         self.assertEqual((row['actor'], row['target']), ('id1', '10'))
         self.assertEqual(json.loads(row['detail'])['member_id'], 'id3')
         self.assertNotIn('secret-', row['detail'])
-        self.assertEqual(self.label(member='').status_code, 302)
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:unassigned'])
+        self.assertEqual(self.label(member='lab').status_code, 302)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:lab', 'tag:owner'])
         self.assertEqual(self.page()['nodes'], [])
-        self.assertTrue(next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')['unassigned'])
+        self.assertEqual(len(self.page()['lab_nodes']), 1)
 
-    def test_owner_missing_uses_resolved_membership_not_display_name(self):
-        def device():
-            return next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')
+    def test_only_admin_sees_unlabelled_and_owner_only_devices(self):
+        self.network.config['protected_node_ids'] = ['10', '20']
+        admin = self.page('/manage/network')
+        self.assertEqual([n['ownerName'] for n in admin['nodes']], ['还没选归属'] * 2)
+        for pk in (1, 2, 3):
+            self.login(pk)
+            ctx = self.page()
+            self.assertEqual((ctx['nodes'], ctx['lab_nodes']), ([], []))
+            self.assertEqual(self.client.get('/api/network/summary').json, {'online': 0, 'total': 0})
+            for node_id in ('10', '20'):
+                self.assertEqual(self.post('/network/node', id=node_id, action='delete').status_code, 403)
+        self.assertNotIn('/manage/network', self.client.get('/network').text)
+        self.assertEqual(self.client.get('/manage/network').status_code, 403)
 
-        self.assertEqual(self.label(lab='true').status_code, 302)
-        self.directory.members[3]['name'] = '归属待核对'
-        self.assertIs(device()['owner_missing'], False)
+    def test_personal_number_precedes_defaults_and_unknown_numbers_stay_private(self):
+        self.assertEqual(self.label().status_code, 302)
+        node = self.network.nodes[0]
+        node.update(tags=['tag:p01', 'tag:lab', 'tag:server'], approvedRoutes=['192.0.2.0/24'])
+        self.login(3)
+        self.assertEqual([n['id'] for n in self.page()['nodes']], ['10'])
+        self.assertEqual(self.page()['lab_nodes'], [])
+        self.login(1)
+        self.assertEqual(self.page()['lab_nodes'], [])
         self.directory.members[3]['is_active'] = False
-        missing = device()
-        self.assertIs(missing['owner_missing'], True)
-        self.assertIsNone(missing['member_id'])
-        self.assertEqual(missing['ownerName'], '归属待核对')
-        self.assertIs(missing['lab'], True)
-        for tags, expected in [(['tag:p99'], True), (['tag:owner'], False), (['tag:lab'], False),
-                               (['tag:server', 'tag:p99'], False), (['tag:unassigned'], False), ([], False)]:
-            with self.subTest(tags=tags):
-                self.network.nodes[0]['tags'] = tags
-                self.assertIs(device()['owner_missing'], expected)
+        for values in (['tag:p01', 'tag:server'], ['tag:p99'], ['tag:p01', 'tag:p02', 'tag:lab']):
+            node['tags'] = values
+            admin = next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')
+            self.assertEqual((admin['member_id'], admin['lab'], admin['ownerName']), (None, False, '还没选归属'))
+            self.assertEqual(self.page()['lab_nodes'], [])
 
-    def test_unused_key_lab_uses_tags_not_display_labels(self):
-        def unused():
-            return {k['id']: k for k in self.page('/manage/network')['keys']}
-
+    def test_unused_keys_do_not_expose_raw_permissions(self):
         self.network.keys[0]['tags'] = ['tag:lab']
         self.network.keys.extend([{'id': '33', 'aclTags': ['tag:p01', 'tag:lab']},
                                   {'id': '44', 'aclTags': ['tag:p01']},
                                   {'id': '55', 'aclTags': ['tag:lab'], 'used': True}])
-        keys = unused()
-        self.assertEqual(keys['33']['labels'], ['lab 共用', '个人设备'])
+        keys = {k['id']: k for k in self.page('/manage/network')['keys']}
+        self.assertEqual({k for k, v in keys.items() if v['lab']}, {'11', '33'})
         self.assertNotIn('55', keys)
         self.assertNotIn('secret-', str(keys))
-        for labels in (['改名'], ['lab 共用']):
-            with patch('identity.network.tag_labels', return_value=labels):
-                keys = unused()
-            for key_id, shared in [('11', True), ('22', False), ('33', True), ('44', False)]:
-                self.assertIs(keys[key_id]['lab'], shared)
+        self.assertNotIn('tag:', str(keys))
 
     def test_credentials_csrf_and_strict_label_fields(self):
         path = '/manage/network/labels'
         self.assertEqual(self.client.post(path).status_code, 403)
         self.directory.members[3]['is_active'] = False
         for args in [dict(node='999'), dict(node='010'), dict(node='-1'), dict(member='id3'),
-                     dict(member='member2'), dict(member='Member 2'), dict(lab='on', member='id2')]:
+                     dict(member='member2'), dict(member='Member 2'), dict(member='')]:
             with self.subTest(args):
                 self.assertEqual(self.label(**args).status_code, 400)
+        for invalid in (dict(owner=['member:id2', 'lab']), dict(owner=''), dict(owner='id2'),
+                        dict(owner='lab', member_id='id2'), dict(member_id='', lab='false')):
+            self.assertEqual(self.post(path, id='10', **invalid).status_code, 400)
         self.assertEqual(self.post(path, id='10', lab='true').status_code, 400)
-        self.assertEqual(self.post(path, id='10', member_id='id2').status_code, 400)
+        self.assertEqual(self.post(path, id='10', member_id='id2', lab='true').status_code, 400)
         self.assertEqual(self.post(path, id='10', member_id='id2', lab=['false', 'true']).status_code, 400)
         self.assertNotIn('id3', [m['id'] for m in self.page('/manage/network')['label_members']])
         self.login(2)
@@ -142,8 +149,8 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.post('/network/node', id='10', action='delete').status_code, 302)
         self.assertEqual(self.allocations(), [('id3', 1)])
 
-    def test_lab_minimal_projection_and_no_personal_operations_even_when_assigned(self):
-        self.assertEqual(self.label(member='id2', lab='true').status_code, 302)
+    def test_lab_minimal_projection_and_no_personal_operations(self):
+        self.assertEqual(self.label(member='lab').status_code, 302)
         self.assertEqual(self.label(node='20', member='id3').status_code, 302)
         self.network.calls.clear()
         self.login(2)
@@ -167,7 +174,7 @@ class LabelTests(unittest.TestCase):
         self.assertTrue(all(method == 'GET' for method, _, _ in self.network.calls))
         self.login(1)
         self.assertEqual(self.post('/manage/network/node', id='10', action='delete').status_code, 302)
-        self.assertEqual(self.allocations(), [('id2', 1), ('id3', 2)])
+        self.assertEqual(self.allocations(), [('id3', 1)])
 
     def test_personal_assignment_survives_renaming_not_reuse_of_username(self):
         self.assertEqual(self.label().status_code, 302)
@@ -181,8 +188,10 @@ class LabelTests(unittest.TestCase):
         self.assertNotIn('10', [n['id'] for n in self.page('/manage/network')['nodes']])
 
     def test_revocation_counts_new_owner_without_native_link_and_preserves_shared_devices(self):
+        self.network.nodes[0]['tags'] = []
         self.assertEqual(self.label().status_code, 302)
-        self.assertEqual(self.label('20', 'id3', 'true').status_code, 302)
+        self.assertEqual(self.label('20', 'id3').status_code, 302)
+        self.network.nodes[1]['tags'].append('tag:lab')
         self.network.calls.clear()
         result = self.post('/manage/account', user_pk='3', enabled='false')
         self.assertEqual(result.status_code, 302)
@@ -217,20 +226,20 @@ class LabelTests(unittest.TestCase):
         with patch.object(self.network, 'call', return_value={'nodes': None}):
             self.assertEqual(self.client.get('/network').status_code, 503)
 
-    def test_bad_label_table_does_not_hide_unlabelled_devices_or_restore_the_old_owner(self):
+    def test_bad_label_table_never_discloses_devices_by_native_account(self):
         self.assertEqual(self.label().status_code, 302)
         with self.store.connect(write=True) as db:
             db.execute('ALTER TABLE network_members RENAME COLUMN number TO broken')
         ctx = self.page('/manage/network')
         self.assertIs(ctx['labels_available'], False)
-        self.assertIs(next(n for n in ctx['nodes'] if n['id'] == '10')['owner_missing'], False)
+        self.assertIsNone(next(n for n in ctx['nodes'] if n['id'] == '10')['member_id'])
         self.assertEqual(self.client.get('/account').status_code, 200)
         self.assertEqual(self.page()['nodes'], [])
         self.assertEqual(self.post('/network/node', id='10', action='delete').status_code, 403)
         self.assertEqual(self.label(member='id2').status_code, 503)
         self.login(2)
-        self.assertEqual([n['id'] for n in self.page()['nodes']], ['20'])
-        self.assertEqual(self.post('/network/node', id='20', action='rename', name='works').status_code, 302)
+        self.assertEqual(self.page()['nodes'], [])
+        self.assertEqual(self.post('/network/node', id='20', action='rename', name='closed').status_code, 403)
 
     def test_real_name_and_active_account_required_even_for_direct_posts(self):
         self.assertEqual(self.label().status_code, 302)
@@ -269,10 +278,19 @@ class LabelTests(unittest.TestCase):
         self.assertNotIn('private-tablet', settings)
         self.assertNotIn('Other device', settings)
 
+    def test_lab_named_identity_is_distinct_from_shared_choice_and_open_forms_still_work(self):
+        path = '/manage/network/labels'
+        self.directory.members[3]['attributes']['portal']['id'] = 'lab'
+        self.assertEqual(self.post(path, id='10', owner='member:lab').status_code, 302)
+        self.assertEqual(self.allocations(), [('lab', 1)])
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner', 'tag:p01'])
+        self.assertEqual(self.post(path, id='10', member_id='', lab='true').status_code, 302)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:lab', 'tag:owner'])
+
     def test_admin_must_select_a_permission_tag_before_issuing_a_key(self):
-        res = self.post('/manage/network/key', member_id='', lab='false')
+        res = self.post('/manage/network/key', owner='')
         self.assertEqual(res.status_code, 400)
-        self.assertIn('请选择归属成员或设为 lab 共用', res.text)
+        self.assertIn('请选择 lab 或一位成员', res.text)
         self.assertFalse(any(m == 'POST' for m, _, _ in self.network.calls))
 
     def test_owner_demotion_removes_inherited_access_and_ends_old_session(self):
@@ -300,20 +318,39 @@ class LabelTests(unittest.TestCase):
                                        directory=self.directory, api=self.network)
         return output.getvalue()
 
-    def test_protected_hardware_and_arbitrary_tags_cannot_be_reassigned(self):
-        self.network.config['protected_node_ids'] = ['10']
-        self.network.nodes[1]['tags'] = ['tag:server', 'tag:gateway', 'tag:device', 'tag:old']
-        for node in self.network.nodes:
-            before = set(node['tags'])
-            self.assertEqual(self.label(node['id'], 'id3', 'false').status_code, 400)
-            self.assertEqual(self.label(node['id'], '', 'true').status_code, 302)
-            self.assertEqual(set(node['tags']), before | {'tag:lab'})
-            self.assertEqual(self.label(node['id'], '', 'false').status_code, 302)
-            self.assertEqual(set(node['tags']), before)
-        self.assertTrue(all(n['protected'] for n in self.page('/manage/network')['nodes']))
-        self.assertEqual(self.allocations(), [])
-        self.assertEqual(self.post('/manage/network/labels', id='20', member_id='', lab='true',
-                                   tags=['tag:owner']).status_code, 403)
+    def test_network_admin_can_reassign_every_device_preserving_technical_tags(self):
+        self.network.config['protected_node_ids'] = ['10', '20']
+        self.directory.members[2]['attributes']['portal']['network_admin'] = True
+        self.login(2)
+        for tech in ([], ['tag:owner'], ['tag:server'], ['tag:device'], ['tag:gateway'],
+                     ['tag:server', 'tag:gateway', 'tag:owner', 'tag:device', 'tag:other']):
+            with self.subTest(tags=tech):
+                node = self.network.nodes[0]
+                node['tags'] = tech + ['tag:lab']
+                for whom, tag in [('id3', 'tag:p01'), ('lab', 'tag:lab'), ('id1', 'tag:p02'), ('lab', 'tag:lab')]:
+                    self.assertEqual(self.label(member=whom).status_code, 302)
+                    self.assertCountEqual(node['tags'], tech + [tag])
+                    current = next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')
+                    self.assertEqual(current['member_id'] or 'lab', whom)
+                    self.assertEqual(current['lab'], whom == 'lab')
+        self.assertEqual(self.allocations(), [('id3', 1), ('id1', 2)])
+        self.assertEqual(self.post('/manage/network/labels', id='20', owner='lab', tags=['tag:owner']).status_code, 403)
+
+    def test_lab_defaults_are_read_only_until_a_manager_assigns_them(self):
+        node = self.network.nodes[0]
+        self.login(3)
+        for tech in ('tag:server', 'tag:device', 'tag:gateway', None):
+            node.update(tags=[tech] if tech else ['tag:owner'], approvedRoutes=[] if tech else ['192.0.2.0/24'])
+            lab = self.page()['lab_nodes']
+            self.assertEqual([n['label'] for n in lab], ['Other device'])
+            self.assertEqual(set(lab[0]), {'label', 'ipv4', 'ipv6', 'state'})
+            self.assertEqual(self.post('/network/node', id='10', action='expire').status_code, 403)
+        self.assertTrue(all(m == 'GET' for m, _, _ in self.network.calls))
+        self.login(1)
+        self.assertEqual(self.label(member='id3').status_code, 302)
+        self.login(3)
+        self.assertEqual([n['id'] for n in self.page()['nodes']], ['10'])
+        self.assertEqual(self.page()['lab_nodes'], [])
 
     def test_network_write_needs_reread_and_never_replays(self):
         original = self.network.call
@@ -348,33 +385,49 @@ class LabelTests(unittest.TestCase):
     def test_issue_only_selected_person_or_lab_and_revoke_tagged_keys(self):
         path = '/manage/network/key'
         self.assertEqual(self.post(path, member_id='id3', lab='false', tags='tag:owner').status_code, 403)
-        for member, lab, tags in [('id1','false',['tag:owner']), ('','true',['tag:lab']),
-                                   ('id2','true',['tag:p01','tag:lab']), ('id2','false',['tag:p01'])]:
-            self.assertEqual(self.post(path, member_id=member, lab=lab).status_code, 200)
-            self.assertCountEqual(self.network.keys[-1]['aclTags'], tags)
-        self.assertEqual(self.allocations(), [('id2', 1)])
+        self.assertEqual(self.post(path, member_id='id2', lab='true').status_code, 400)
+        for owner, tag in [('member:id1', 'tag:p01'), ('lab', 'tag:lab'), ('member:id2', 'tag:p02')]:
+            self.assertEqual(self.post(path, owner=owner).status_code, 200)
+            self.assertEqual(self.network.keys[-1]['aclTags'], [tag])
+        self.assertEqual(self.allocations(), [('id1', 1), ('id2', 2)])
         self.login(2)
-        self.assertEqual(self.post('/network/key', member_id='id1', lab='true').status_code, 403)
-        self.assertEqual(self.network.keys[-1]['aclTags'], ['tag:p01'])
+        self.assertEqual(self.post('/network/key', member_id='id1').status_code, 403)
+        self.assertEqual(self.network.keys[-1]['aclTags'], ['tag:p02'])
         self.assertEqual(self.post('/network/key/revoke', id=self.network.keys[-2]['id']).status_code, 403)
         self.login(1)
         self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertEqual({d['id'] for m,p,d in self.network.calls if p == 'preauthkey/expire'},
-                         {'22', *(k['id'] for k in self.network.keys[-2:])})
+                         {'22', self.network.keys[-1]['id']})
 
     def test_allocator_skips_live_unmapped_tags_and_refuses_exhaustion(self):
         self.network.nodes[1]['tags'] = ['tag:p01']
         self.network.keys[1]['aclTags'] = ['tag:p02']
         self.assertEqual(self.label().status_code, 302)
         self.assertEqual(self.allocations(), [('id3', 3)])
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:p03'])
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner', 'tag:p03'])
         with self.store.connect(write=True) as db:
             db.executemany('INSERT INTO network_members(member_id, number) VALUES(?,?)',
                            [(f'retired-{i}', i) for i in range(4, 100)])
         self.assertEqual(self.label(member='id2').status_code, 400)
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:p03'])
-        self.assertEqual(self.label(member='id1').status_code, 302)
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner'])
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner', 'tag:p03'])
+        self.assertEqual(self.label(member='id1').status_code, 400)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner', 'tag:p03'])
+
+    def test_existing_import_plan_can_cut_over_and_roll_back_after_an_owner_gets_a_number(self):
+        self.network.assign(self.app, 'id3', nodes=[self.network.nodes[0]])
+        self.network.nodes[0]['tags'].append('tag:owner')
+        rows = [{'id': 10, 'username': 'member3', 'lab': False}]
+        plan = {'name': 'Other device', 'created_at': None, 'member_id': 'id3', 'lab': False,
+                'before': ['tag:owner'], 'add': ['tag:owner', 'tag:p01'],
+                'cutover': ['tag:p01'], 'rollback': ['tag:owner']}
+        self.store.audit('tail-import', 'network.node.plan', '10', plan)
+        self.store.audit('tail-import', 'network.node.import', '10', {'phase': 'add'})
+        self.assertEqual(self.label('20', 'id1').status_code, 302)
+        self.assertEqual(self.allocations(), [('id3', 1), ('id1', 2)])
+        for phase in ('cutover', 'rollback'):
+            self.run_import(rows, '--phase', phase, '--apply')
+            self.assertEqual(self.network.nodes[0]['tags'], plan[phase])
+            self.assertEqual(self.network.nodes[1]['tags'], ['tag:p02'])
 
     def test_import_preview_add_cutover_and_rollback_preserve_manual_change(self):
         rows = [{'id': 10, 'username': 'member3', 'lab': False},
@@ -395,12 +448,12 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:p01'])
         self.run_import(rows, '--apply')
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:p01'])
-        self.assertEqual(self.label('20', '', 'false').status_code, 302)
+        self.assertEqual(self.label('20', 'id3').status_code, 302)
         self.run_import(rows, '--phase', 'rollback', '--apply')
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner'])
-        self.assertEqual(self.network.nodes[1]['tags'], ['tag:server'])
+        self.assertEqual(self.network.nodes[1]['tags'], ['tag:p01', 'tag:server'])
         self.run_import(rows, '--apply')
-        self.assertEqual(self.network.nodes[1]['tags'], ['tag:server'])
+        self.assertEqual(self.network.nodes[1]['tags'], ['tag:p01', 'tag:server'])
         self.assertEqual(self.directory.calls, [])
 
     def test_import_untagged_requires_explicit_exception_and_never_sends_empty_tags(self):
@@ -453,14 +506,34 @@ class LabelTests(unittest.TestCase):
         self.assertNotIn('expiry', self.network.nodes[0])
         self.network.nodes[0]['tags'] = ['tag:p01', 'tag:owner']
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:unassigned'])
-        self.assertIn('expiry', self.network.nodes[0])
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:lab', 'tag:owner'])
+        self.assertNotIn('expiry', self.network.nodes[0])
 
-    def test_unassigned_keeps_native_fallback_only_until_first_label(self):
-        self.assertEqual(self.label('20', '', 'false').status_code, 302)
-        self.assertEqual(self.network.nodes[1]['tags'], [])
-        self.login(2)
-        self.assertEqual([n['id'] for n in self.page()['nodes']], ['20'])
+    def test_disable_moves_technical_and_routed_nodes_to_lab_and_expires_only_plain_devices(self):
+        self.assertEqual(self.label().status_code, 302)
+        for index, technical in enumerate(('tag:server', 'tag:gateway', 'tag:device', None), 3):
+            self.network.nodes.append({'id': str(index), 'name': 'service-' + str(index),
+                                       'tags': ['tag:p01', technical] if technical else ['tag:p01'],
+                                       'approvedRoutes': [] if technical else ['192.0.2.0/24']})
+        self.network.nodes[1]['tags'] = ['tag:p01']
+        self.network.calls.clear()
+        self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
+        self.assertEqual([p for _, p, _ in self.network.calls if p.endswith('/expire')], ['node/20/expire'])
+        self.assertIn('expiry', self.network.nodes[1])
+        self.assertEqual(self.network.nodes[1]['tags'], ['tag:unassigned'])
+        for n, expected in zip(self.network.nodes, ['tag:owner', None, 'tag:server', 'tag:gateway', 'tag:device', '']):
+            if expected is not None:
+                self.assertNotIn('expiry', n)
+                self.assertCountEqual(n['tags'], ['tag:lab', expected] if expected else ['tag:lab'])
+        with self.store.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM audit WHERE operation='network.node.labels'").fetchone()[0], 7)
+
+    def test_delete_moves_server_to_lab_even_without_a_native_account(self):
+        self.network.nodes[0]['tags'] = ['tag:server', 'tag:lab']
+        self.assertEqual(self.label().status_code, 302)
+        self.assertEqual(self.post('/manage/account', user_pk='3', action='delete').status_code, 302)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:lab', 'tag:server'])
+        self.assertNotIn('expiry', self.network.nodes[0])
 
     def test_explicit_network_role_survives_stargate_changes(self):
         attrs = self.directory.members[2]['attributes']['portal']
@@ -471,10 +544,20 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.client.get('/manage/network').status_code, 200)
 
     def test_tagged_member_key_is_expired_even_without_legacy_link(self):
-        self.assertEqual(self.post('/manage/network/key', member_id='id3', lab='true').status_code, 200)
+        self.assertEqual(self.post('/manage/network/key', owner='member:id3').status_code, 200)
         key_id = self.network.keys[-1]['id']
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
         self.assertIn(('POST', 'preauthkey/expire', {'id': key_id}), self.network.calls)
+
+    def test_shared_legacy_key_is_not_personally_revocable_but_retires_with_its_member(self):
+        self.assertEqual(self.label().status_code, 302)
+        self.network.keys.append({'id': '50', 'aclTags': ['tag:lab', 'tag:p01']})
+        self.login(3)
+        self.assertEqual(self.page()['keys'], [])
+        self.assertEqual(self.post('/network/key/revoke', id='50').status_code, 403)
+        self.login(1)
+        self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
+        self.assertIn(('POST', 'preauthkey/expire', {'id': '50'}), self.network.calls)
 
     def test_allocation_and_browser_write_fail_safely_on_concurrent_changes(self):
         from identity.network_tags import network_writer
@@ -508,18 +591,12 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.post('/network/node', id='20', action='delete').status_code, 503)
         self.assertEqual(len(self.network.nodes), 2)
 
-    def test_protected_node_id_does_not_shadow_unrelated_join_key_id(self):
-        self.network.config['protected_node_ids'] = [22]
-        self.login(2)
-        self.assertEqual([k['id'] for k in self.page()['keys']], ['22'])
-        self.assertEqual(self.post('/network/key/revoke', id='22').status_code, 302)
-
-    def test_personal_cleanup_preserves_unrelated_and_infrastructure_tags(self):
-        self.network.nodes[0]['tags'].append('tag:other')
-        self.assertEqual(self.label(member='id2', lab='true').status_code, 302)
-        self.assertCountEqual(self.network.nodes[0]['tags'], ['tag:p01', 'tag:lab', 'tag:other'])
-        self.assertEqual(self.label(member='', lab='false').status_code, 302)
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:other'])
+    def test_reassignment_keeps_unrelated_tags_and_replaces_old_numbers(self):
+        self.network.nodes[0]['tags'] = ['tag:p01', 'tag:p02', 'tag:lab', 'tag:other']
+        self.assertEqual(self.label(member='id2').status_code, 302)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:other', 'tag:p03'])
+        self.assertEqual(self.label(member='lab').status_code, 302)
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:lab', 'tag:other'])
 
     def test_first_import_rejects_cutover_without_stage_and_manual_ownership(self):
         rows = [{'id':10, 'username':'member3', 'lab':False}]
@@ -528,7 +605,7 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner'])
         self.assertEqual(self.label(member='id2').status_code, 302)
         self.run_import(rows, '--apply')
-        self.assertEqual(self.network.nodes[0]['tags'], ['tag:p01'])
+        self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner', 'tag:p01'])
         self.assertEqual(self.allocations(), [('id2',1)])
 
     def test_import_checks_baseline_and_single_node_rollback_ignores_other_retired_users(self):
@@ -545,10 +622,9 @@ class LabelTests(unittest.TestCase):
         self.run_import(rows, '--phase', 'rollback', '--node', '10', '--apply')
         self.assertEqual(self.network.nodes[0]['tags'], ['tag:owner'])
 
-    def test_revoke_does_not_transfer_stale_owner_keys_or_lose_infrastructure(self):
+    def test_revoke_does_not_transfer_stale_owner_keys_or_change_unassigned_devices(self):
         self.network.keys[1]['aclTags'] = ['tag:owner']
         self.network.nodes[1]['tags'] = ['tag:owner']
-        self.network.config['protected_node_ids'] = ['20']
         self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertIn('expiration', self.network.keys[1])
         self.assertNotIn('expiry', self.network.nodes[1])

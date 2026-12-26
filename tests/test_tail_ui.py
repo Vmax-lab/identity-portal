@@ -11,12 +11,11 @@ MEMBERS = [dict(id='m-a', name='林星舟', username='star'), dict(id='m-b', nam
 LAB = dict(label='光学工作台', state='on', ipv4='192.0.2.7', ipv6=None)
 
 
-def device(number, label, member=None, *, lab=False, infrastructure=False, state='on'):
+def device(number, label, member=None, *, lab=False, state='on'):
     ip = f'192.0.2.{number}'
     return dict(id=str(number), label=label, state=state, ipv4=ip, ipv6=None, ipAddresses=[ip],
-                ownerName=member['name'] if member else '', member_id=member['id'] if member else '', owner_missing=False,
-                lab=lab, protected=infrastructure, unassigned=not (member or lab or infrastructure),
-                labels=['tag:p02'], seen='昨天' if state == 'off' else None)
+                ownerName=member['name'] if member else 'lab' if lab else '还没选归属',
+                member_id=member['id'] if member else None, lab=lab, seen='昨天' if state == 'off' else None)
 
 
 def render(*, manager=False, labels_available=True, nodes=(), lab_nodes=(), keys=(), new=False, members=MEMBERS):
@@ -65,7 +64,7 @@ class TailViewTests(unittest.TestCase):
         self.assertIn('光学工作台', lab)
         self.assertIn('data-copy="192.0.2.7"', lab)
         self.assertIn('type="search"', lab)
-        for hidden in ('data-node=', 'class="act"', '/node"', 'name="member_id"', 'name="lab"'):
+        for hidden in ('data-node=', 'class="act"', '/node"', 'name="owner"', ' name="lab"'):
             self.assertNotIn(hidden, lab)
         self.assertNotIn('tag:', html)
 
@@ -79,18 +78,20 @@ class TailViewTests(unittest.TestCase):
             self.assertNotIn(absent, page)
         self.assertNotIn('接入新设备', render())
 
-    def test_admin_can_filter_and_edit_but_infrastructure_is_marked(self):
-        page = render(manager=True, nodes=[device(1, '笔记本', MEMBERS[1], lab=True), device(2, '平板'),
-                                           device(3, '测试网关', infrastructure=True)])
-        self.assertIn('data-filter="unassigned"', page)
-        self.assertIn('还没设是谁的，暂时连不上', page)
-        self.assertIn('data-protected="true"', page)
+    def test_admin_can_edit_every_device_with_one_picker(self):
+        page = render(manager=True, nodes=[device(1, '笔记本', MEMBERS[1]), device(2, '平板'),
+                                           device(3, '工作站', lab=True)])
+        self.assertEqual(page.count('data-edit '), 3)
+        self.assertIn('还没选归属', page)
+        self.assertIn('data-filter="lab"', page)
         self.assertIn('action="/manage/network/labels"', page)
-        self.assertIn('name="member_id"', page)
-        self.assertIn('name="lab"', page)
+        self.assertIn('name="owner"', page)
         self.assertIn('夏小溪', page)
-        self.assertIn('lab 共用', page)
-        for absent in ('Headscale', 'tag:', 'ACL', 'style=', 'onclick=', '<script>'):
+        self.assertIn('<option value="lab"', page)
+        self.assertIn('data-confirm="删除 工作站？"', page)
+        self.assertIn('data-confirm="撤销 工作站 的接入？"', page)
+        for absent in ('Headscale', 'tag:', 'ACL', 'style=', 'onclick=', '<script>', '基础设备', '基础设施',
+                       '网关', '未分配', 'data-protected', 'data-fixed', 'data-unassigned', ' name="lab"'):
             self.assertNotIn(absent, page)
 
     def test_unknown_ownership_never_looks_unassigned(self):
@@ -100,26 +101,19 @@ class TailViewTests(unittest.TestCase):
             for absent in ('data-edit', 'data-filter="unassigned"', '暂时连不上', '/manage/network/new', '/manage/network/key"'):
                 self.assertNotIn(absent, page)
 
-    def test_pending_codes_keep_the_actual_recipient_and_never_render_raw_permissions(self):
-        page = render(manager=True, keys=[dict(id='3', user=MEMBERS[1], lab=True, labels=['tag:p02']),
-                                          dict(id='4', user=None, lab=True, labels=[]),
-                                          dict(id='5', user=MEMBERS[0], lab=False, labels=['lab 共用'])])
+    def test_pending_codes_show_one_recipient_and_never_render_raw_permissions(self):
+        page = render(manager=True, keys=[dict(id='3', user=MEMBERS[1], lab=False, labels=['tag:p02']),
+                                          dict(id='4', user=None, lab=True, labels=[])])
         codes = page.split('id="keys-title"', 1)[1]
-        self.assertIn('夏小溪 · lab 共用', codes)
-        self.assertIn('实验室共用', codes)
-        self.assertNotIn('林星舟 · lab 共用', codes)
+        self.assertIn('夏小溪 · 只能用一次', codes)
+        self.assertIn('lab · 只能用一次', codes)
         self.assertNotIn('tag:', codes)
 
-    def test_missing_member_uses_flag_even_if_the_name_changes(self):
-        node = dict(device(5, '共享屏', lab=True), ownerName='已停用', owner_missing=True)
-        self.assertIn('data-missing-owner', render(manager=True, nodes=[node]))
-        node.update(owner_missing=False, ownerName='归属待核对')
-        self.assertNotIn('data-missing-owner', render(manager=True, nodes=[node]))
-
-    def test_personal_legacy_row_warns_about_missing_access(self):
-        page = render(nodes=[device(2, '旧平板')])
-        self.assertIn('还没设是谁的，暂时连不上', page)
-        self.assertNotIn('data-edit', page)
+    def test_personal_device_with_a_lab_display_name_is_not_shared(self):
+        node = device(5, '共享屏', dict(MEMBERS[1], name='lab'))
+        page = render(manager=True, nodes=[node])
+        self.assertIn('data-owner="member:m-b"', page)
+        self.assertNotIn('data-owner="lab"', page)
 
     def test_shared_ipv6_and_missing_addresses(self):
         page = render(lab_nodes=[dict(LAB, ipv4='', ipv6='2001:db8::3'), dict(LAB, ipv4='')])
@@ -129,9 +123,10 @@ class TailViewTests(unittest.TestCase):
     def test_admin_code_has_no_default_recipient(self):
         page = render(manager=True, new=True)
         self.assertIn('给谁用', page)
-        self.assertIn('name="member_id"', page)
-        self.assertIn('name="lab"', page)
-        self.assertNotRegex(page, r'name="lab" value="true"[^>]*checked|<option value="m-a"[^>]*selected')
+        self.assertIn('name="owner"', page)
+        self.assertNotIn(' name="lab"', page)
+        self.assertIn('<option value="lab"', page)
+        self.assertIn('<option value="" selected disabled>', page)
         self.assertNotIn('tag:', page)
         self.assertIn('action="/manage/network/key"', page)
 
