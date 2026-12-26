@@ -23,10 +23,10 @@
 <div class="c-st"><span class="pill {{ node.state }}">{% if node.state == 'on' %}在线{% elif node.state == 'exp' %}已撤销接入{% else %}离线{% if not shared and node.seen %} · {{ node.seen }}{% endif %}{% endif %}</span></div>
 {%- endmacro %}
 {# Shared lamps use only public display fields. They never need a device id. #}
-{% macro lamp(node, ref) -%}
-{% if node.state != 'exp' %}<li class="lamp {{ node.state }}" data-lamp="{{ ref }}">{% if node.state == 'on' %}<i class="ray"></i>{% endif %}<i class="bulb"></i><span>{{ node.label }}</span></li>{% endif %}
+{% macro lamp(node, ref, shared=false) -%}
+{% if node.state != 'exp' %}<li class="lamp {{ node.state }}{{ ' lab' if shared }}" data-lamp="{{ ref }}">{% if node.state == 'on' %}<i class="ray"></i>{% endif %}<i class="bulb"></i><span>{{ node.label }}</span></li>{% endif %}
 {%- endmacro %}
-{% block strip %}{{ satellites() }}<ul class="lamps">{% for node in nodes %}{{ lamp(node, node.id) }}{% endfor %}{% for node in shared_nodes %}{{ lamp(node, 'lab-' ~ loop.index) }}{% endfor %}</ul>{% endblock %}
+{% block strip %}{{ satellites() }}<ul class="lamps">{% for node in nodes %}{{ lamp(node, node.id) }}{% endfor %}{% for node in shared_nodes %}{{ lamp(node, 'lab-' ~ loop.index, true) }}{% endfor %}</ul>{% endblock %}
 {% block head %}
 <div class="head sides"><div><div class="names"><h1>{{ self.title() }}</h1>
 {% if g.network_manager %}<nav class="also-here" aria-label="Tail">{% if manager and g.network_viewer|default(can_use('network')) %}<a href="/network">我的设备</a>{% elif not manager %}<a href="/manage/network">全部设备</a>{% endif %}<a href="/manage/network/members">组网资格</a></nav>{% endif %}</div>
@@ -43,7 +43,7 @@
 {{ search_box('搜索设备', '搜索名称或 IP') }}</div>{% endif %}
 <div class="table{{ ' admin' if manager }}">{% if nodes %}<div class="thead" aria-hidden="true"><span>设备</span><span>Tail 地址</span>{% if manager %}<span>归属</span>{% endif %}<span>状态</span><span>有效期</span><span></span></div>
 <ul class="rows" data-devices>{% for node in nodes %}
-{% set unknown = manager and available and not node.member_id and node.ownerName == '归属待核对' %}
+{% set unknown = manager and available and node.owner_missing %}
 <li class="trow" data-node="{{ node.id }}" data-state="{{ node.state }}" data-search="{{ ([node.label] + (node.ipAddresses or []))|join(' ')|lower }}"{% if manager and available %} data-owner="{{ node.member_id or '' }}" data-lab="{{ node.lab|lower }}" data-unassigned="{{ node.unassigned|lower }}" data-protected="{{ node.protected|lower }}"{% if unknown %} data-missing-owner{% endif %}{% endif %}>
 {{ device_name(node) }}{{ address(node) }}
 {% if manager %}<div class="c-own">{% if available %}<button type="button" class="owner" data-edit aria-expanded="false" aria-controls="editor"><span class="sr-only">修改 {{ node.label }} 的归属，</span><span class="owner-name">{{ '基础设施' if node.protected else node.ownerName if node.member_id or unknown else '设置归属' if node.unassigned else 'lab 共用' if node.lab else '归属待核对' }}</span>{% if node.lab and (node.member_id or node.protected or unknown) %}<small>lab 共用</small>{% endif %}</button>{% elif labels_available is undefined and node.ownerName %}{{ node.ownerName }}{% else %}暂时读不到{% endif %}</div>{% endif %}
@@ -72,7 +72,7 @@
 <p class="none" data-none role="status" hidden>没有找到这台共用设备。</p>{% else %}<p class="none">还没有共用设备。</p>{% endif %}</div></section>{% endif %}
 
 {% if enroll and available %}
-<section class="part" aria-labelledby="keys-title"><h2 id="keys-title">还没用掉的接入码</h2><div class="rows">{% for key in keys %}<div class="row key"><span class="kid">#{{ key.id }}</span><span class="kinfo"><span>{% if manager %}{% set shared_key = 'lab 共用' in key.labels %}{{ key.user.name if key.user else '实验室共用' if shared_key else '归属待核对' }}{% if key.user and shared_key %} · lab 共用{% endif %} · {% endif %}{{ '可重复使用' if key.reusable else '只能用一次' }}</span>{% if key.minutes %}<small>{{ key.minutes }} 分钟后失效</small>{% endif %}</span><form method="post" action="{{ network_path }}/key/revoke" data-confirm="撤销接入码 #{{ key.id }}？" data-body="还没用它接入的设备就不能再用这个码了。已经接入的设备不受影响。" data-ok="撤销接入码" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ key.id }}"><button class="button">撤销</button></form></div>{% else %}<p class="row quiet">现在没有待用的接入码。</p>{% endfor %}
+<section class="part" aria-labelledby="keys-title"><h2 id="keys-title">还没用掉的接入码</h2><div class="rows">{% for key in keys %}<div class="row key"><span class="kid">#{{ key.id }}</span><span class="kinfo"><span>{% if manager %}{{ key.user.name if key.user else '实验室共用' if key.lab else '归属待核对' }}{% if key.user and key.lab %} · lab 共用{% endif %} · {% endif %}{{ '可重复使用' if key.reusable else '只能用一次' }}</span>{% if key.minutes %}<small>{{ key.minutes }} 分钟后失效</small>{% endif %}</span><form method="post" action="{{ network_path }}/key/revoke" data-confirm="撤销接入码 #{{ key.id }}？" data-body="还没用它接入的设备就不能再用这个码了。已经接入的设备不受影响。" data-ok="撤销接入码" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ key.id }}"><button class="button">撤销</button></form></div>{% else %}<p class="row quiet">现在没有待用的接入码。</p>{% endfor %}
 <p class="row quiet">接入码只在生成时显示一次。用过或过期的不再列出。</p></div></section>
 {% endif %}
 <section class="part" aria-labelledby="help-title"><h2 id="help-title">怎么用</h2><dl class="rows how">

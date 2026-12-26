@@ -14,7 +14,7 @@ LAB = dict(label='光学工作台', state='on', ipv4='192.0.2.7', ipv6=None)
 def device(number, label, member=None, *, lab=False, infrastructure=False, state='on'):
     ip = f'192.0.2.{number}'
     return dict(id=str(number), label=label, state=state, ipv4=ip, ipv6=None, ipAddresses=[ip],
-                ownerName=member['name'] if member else '', member_id=member['id'] if member else '',
+                ownerName=member['name'] if member else '', member_id=member['id'] if member else '', owner_missing=False,
                 lab=lab, protected=infrastructure, unassigned=not (member or lab or infrastructure),
                 labels=['tag:p02'], seen='昨天' if state == 'off' else None)
 
@@ -100,12 +100,20 @@ class TailViewTests(unittest.TestCase):
                 self.assertNotIn(absent, page)
 
     def test_pending_codes_keep_the_actual_recipient_and_never_render_raw_permissions(self):
-        page = render(manager=True, keys=[dict(id='3', user=MEMBERS[1], labels=['lab 共用', 'tag:p02']),
-                                          dict(id='4', user=None, labels=['lab 共用'])])
+        page = render(manager=True, keys=[dict(id='3', user=MEMBERS[1], lab=True, labels=['tag:p02']),
+                                          dict(id='4', user=None, lab=True, labels=[]),
+                                          dict(id='5', user=MEMBERS[0], lab=False, labels=['lab 共用'])])
         codes = page.split('id="keys-title"', 1)[1]
         self.assertIn('夏小溪 · lab 共用', codes)
         self.assertIn('实验室共用', codes)
+        self.assertNotIn('林星舟 · lab 共用', codes)
         self.assertNotIn('tag:', codes)
+
+    def test_missing_member_uses_flag_even_if_the_name_changes(self):
+        node = dict(device(5, '共享屏', lab=True), ownerName='已停用', owner_missing=True)
+        self.assertIn('data-missing-owner', render(manager=True, nodes=[node]))
+        node.update(owner_missing=False, ownerName='归属待核对')
+        self.assertNotIn('data-missing-owner', render(manager=True, nodes=[node]))
 
     def test_personal_legacy_row_warns_about_missing_access(self):
         page = render(nodes=[device(2, '旧平板')])

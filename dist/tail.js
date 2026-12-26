@@ -27,9 +27,19 @@ all('[data-deadline]').forEach(node => {
 // is joined to the nearest satellite.
 const ground = document.querySelector('.lamps'), lamps = ground ? [...ground.children] : [];
 const lampOf = id => lamps.find(lamp => lamp.dataset.lamp === id);
+let litLamp;
+const spotlight = lamp => {
+  if (litLamp === lamp) return;
+  litLamp?.classList.remove('at');
+  litLamp = lamp;
+  lamp?.classList.add('at');
+};
 if (ground) {
   const chance = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261) / 2 ** 32;
-  const order = lamps.map(lamp => [chance(lamp.dataset.lamp + 'x'), lamp]).sort((a, b) => a[0] - b[0]);
+  const order = lamps.slice().sort((a, b) => chance(a.dataset.lamp + 'x') - chance(b.dataset.lamp + 'x'));
+  const shared = order.filter(lamp => lamp.classList.contains('lab'));
+  const main = order.filter(lamp => !lamp.classList.contains('lab'));
+  const points = [];
   const join = (line, x, y, to) => {
     line.style.setProperty('--long', Math.hypot(to.x - x, to.y - y) + 'px');
     line.style.setProperty('--turn', Math.atan2(to.x - x, y - to.y) + 'rad');
@@ -42,25 +52,64 @@ if (ground) {
       line.style.setProperty('--y', sats[0].y + 'px');
       join(line, sats[0].x, sats[0].y, sats[i + 1]);
     });
-    const edge = width * .05, slot = (width - 2 * edge) / lamps.length, named = slot >= 84;
-    const near = document.querySelector('.head').offsetTop - (named ? 36 : 16), far = skyline + 14;
+    // Give personal names their own space. Shared lights sit nearer the horizon.
+    const named = main.length > 0 && width >= 118 * main.length + 16;
+    const edge = named ? Math.min(width * .05, Math.max(8, (width - 124 * main.length) / 2)) : width * .05;
+    const available = width - 2 * edge;
+    const near = document.querySelector('.head').offsetTop - 36, far = skyline + 14;
+    const split = shared.length > 0 && main.length > 0;
     ground.classList.toggle('named', named);
-    order.forEach(([, lamp], i) => {
-      const own = chance(lamp.dataset.lamp), depth = lamps.length === 1 ? .7 : ((i * .618 + .9) % 1) ** 1.1;
-      const x = edge + slot * (i + (lamps.length === 1 ? .62 : .5 + (own - .5) * .4)), y = far + (near - far) * depth;
+    points.length = 0;
+    const arrange = (group, start, end) => group.forEach((lamp, i) => {
+      const slot = available / group.length;
+      const fraction = group.length === 1 ? .7 : ((i * .618 + .9) % 1) ** 1.1;
+      const depth = start + (end - start) * fraction;
+      const jitter = (chance(lamp.dataset.lamp) - .5) * Math.min(slot * .4, Math.max(0, slot - 140));
+      const x = edge + slot * (i + .5) + jitter, y = far + (near - far) * depth;
+      points.push({lamp, x, y});
       const set = (name, value) => lamp.style.setProperty(name, value);
       set('--x', x + 'px');
       set('--y', y + 'px');
       set('--u', Math.min(slot * .3, 3.2 + 3.6 * depth) + 'px');
-      set('--slot', Math.max(120, slot - 10) + 'px');
+      set('--slot', Math.min(slot, Math.max(140, slot * .6)) + 'px');
       set('--w', Math.min(i * 90, 900) / 1000 + .25 + 's');
       lamp.style.zIndex = Math.round(depth * 8);
       const ray = lamp.querySelector('.ray');
       if (ray) join(ray, x, y, sats.reduce((best, sat) => Math.abs(sat.x - x) < Math.abs(best.x - x) ? sat : best));
     });
+    arrange(shared, 0, split ? .4 : 1);
+    arrange(main, split ? .65 : 0, 1);
   };
   place();
   addEventListener('resize', place);
+  // The decorative strip is behind the page. Pick the closest light in a 44px area,
+  // even when adjacent touch areas overlap. The list provides the keyboard equivalent.
+  const hit = event => {
+    if (event.target.closest('main,header')) return;
+    const box = ground.getBoundingClientRect();
+    const x = event.clientX - box.left, y = event.clientY - box.top;
+    if (y < 0 || y > box.height) return;
+    let nearest, distance = Infinity;
+    for (const point of points) {
+      const dx = x - point.x, dy = y - point.y;
+      if (Math.abs(dx) > 22 || Math.abs(dy) > 22 || point.lamp.classList.contains('aside')) continue;
+      const d = dx * dx + dy * dy;
+      if (d < distance) { nearest = point.lamp; distance = d; }
+    }
+    return nearest;
+  };
+  if (ground.querySelector('.lamp span')) {
+    document.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'touch' && !event.target.closest('.trow')) spotlight(hit(event));
+    });
+    document.addEventListener('click', event => {
+      if (event.target.closest('.trow')) return;
+      const lamp = hit(event);
+      spotlight(lamp === litLamp ? null : lamp);
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') spotlight(null); });
+    document.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') spotlight(null); });
+  }
   // Once they are all lit, a lamp answers the pointer at once.
   document.getElementById('dawn').addEventListener('ready', event => setTimeout(() => event.target.classList.add('lit'), 2000));
 }
@@ -115,9 +164,12 @@ all('[data-list]').forEach(list => {
     if (view.state === 'unassigned') empty.textContent = text ? '没有符合条件的设备。' : '没有待设置的设备了。';
     else empty.textContent = list.classList.contains('shared') ? '没有找到这台共用设备。' : '没有符合条件的设备。';
   });
-  const look = (event, on) => { const row = event.target.closest('.trow'); if (row) lamp(row)?.classList.toggle('at', on); };
+  const look = (event, on) => {
+    const row = event.target.closest('.trow');
+    if (row && !row.contains(event.relatedTarget)) spotlight(on ? lamp(row) : null);
+  };
   rows.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') look(event, true); });
-  rows.addEventListener('pointerout', event => look(event, false));
+  rows.addEventListener('pointerout', event => { if (event.pointerType !== 'touch') look(event, false); });
   rows.addEventListener('focusin', event => look(event, true));
   rows.addEventListener('focusout', event => look(event, false));
   filters.forEach(button => button.addEventListener('click', () => {
