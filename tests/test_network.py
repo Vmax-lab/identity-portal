@@ -142,8 +142,10 @@ class NetworkTests(unittest.TestCase):
         self.network.nodes[1]['preAuthKey']['user'] = self.network.users[0]
         self.login(2)
         self.assertNotIn(b'My device', self.client.get('/network').data)
+        self.login(1)
         self.assertEqual(self.post('/manage/network/key', member_id='id2', lab='false').status_code, 200)
         self.assertFalse(any((method,path)==('POST','user') for method,path,_ in self.network.calls))
+        self.login(2)
         self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 403)
 
     def test_enrollment_user_cannot_claim_an_unlabelled_device(self):
@@ -174,6 +176,7 @@ class NetworkTests(unittest.TestCase):
         response = self.client.get('/network')
         self.assertIn(b'My device', response.data)
         self.assertNotIn(b'Other device', response.data)
+        self.login(1)
         self.assertEqual(self.post('/manage/network/key', member_id='id2', lab='false').status_code, 200)
         self.assertEqual(self.network.keys[-1]['user']['id'], '202')
 
@@ -221,7 +224,8 @@ class NetworkTests(unittest.TestCase):
     def test_role_matrix_in_api_ui_and_direct_routes(self):
         for role, portal, network, label in [
             ({}, False, False, '成员'),
-            ({'amax_role':'admin'}, False, True, '网络管理员（随 STARGATE 管理员）'),
+            ({'amax_role':'admin'}, False, False, 'STARGATE 管理员'),
+            ({'amax_role':'admin', 'network_admin':True}, False, True, '网络管理员 · STARGATE 管理员'),
             ({'portal_admin':True}, True, False, '站务管理员'),
             ({'network_admin':True}, False, True, '网络管理员'),
             ({'portal_admin':True, 'network_admin':True}, True, True, '站务管理员 · 网络管理员'),

@@ -13,7 +13,7 @@
 
 沿用 `network_path`、`manager`、`keys`、`csrf`、`server_url` 和原返回参数。个人页即使由管理员打开，也只按个人范围渲染。空态分清「还没有个人设备」和「网络服务暂时不可用」。成员页提示「要添加设备，找网络管理员要接入码」。列表取不到时 HTTP 503，首页 `GET /api/network/summary` 的 `online`、`total` 可以是 null，不能显示成 0。统计仅含本人的未过期、非 lab 设备。
 
-首页、菜单、快捷搜索和账号页的服务列表都按当前身份过滤。实名且启用的成员可见 STARGATE 和 Mission。所有者及站务管理员可见 Emby。所有者及网络管理员可见 Tail。STARGATE 管理员同时拥有网络管理权限。
+首页、菜单、快捷搜索和账号页的服务列表都按当前身份过滤。实名且启用的成员可见 STARGATE 和 Mission。所有者及站务管理员可见 Emby。所有者及网络管理员可见 Tail。STARGATE 管理员和网络管理员分别授予、撤销。
 
 `/api/me` 的 `apps` 已按身份过滤。`user.network_viewer` 表示可直接访问个人设备页。`user.network_manager` 控制 Tail 入口和管理操作。缺少管理身份但有个人设备的成员，在账号页个人资料下另有「我的设备」链接。只有共用设备或待用码时不显示。
 
@@ -56,7 +56,7 @@
 
 ## 成员详情和角色
 
-在 `/manage/members/<id>` 中，`member.roles['items']` 的 `key == 'network_admin'` 项新增 `source`（继承时为「随 STARGATE 管理员」）、`editable`。继承时显示来源且不渲染独立开关。列表内联详情可直接判断 `portal.get('amax_role') == 'admin'`。沿用 `owner_only` 暂停委派。成员详情的 `member_devices` 仅给网络管理员，`state == 'unavailable'` 时显示「暂时读不到」，不要展示零台。调整角色或旧服务授权不会让设备过期。停用或删除主站账号时，撤销本人待用码和普通个人设备的接入。带技术标签、有路由或原来同时共用的设备改归 lab，保留技术标签，不设过期。
+所有者可在成员列表和 `/manage/members/<id>` 单独任免网络管理员。`member.roles['items']` 中的 `network_admin` 只读取该身份。沿用 `owner_only` 暂停委派。成员详情的 `member_devices` 仅给网络管理员，`state == 'unavailable'` 时显示「暂时读不到」，不要展示零台。调整角色或旧服务授权不会让设备过期。停用或删除主站账号时，撤销本人待用码和普通个人设备的接入。带技术标签、有路由或原来同时共用的设备改归 lab，保留技术标签，不设过期。
 
 ## 本地预览
 

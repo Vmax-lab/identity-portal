@@ -43,7 +43,7 @@ class BackSourceTests(unittest.TestCase):
         self.network.assign(self.app)
         self.app.extensions['headscale'] = self.network
         self.directory.members[2]['attributes']['portal'].update(
-            headscale_user_id='202', grants={'network': {'state': 'allow'}})
+            headscale_user_id='202', network_admin=True, grants={'network': {'state': 'allow'}})
 
     def fetch(self, path, **kwargs):
         with captured_templates(self.app) as templates:

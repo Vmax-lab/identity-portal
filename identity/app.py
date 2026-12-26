@@ -634,7 +634,6 @@ def create_app(config=None, directory=None):
             profile['realname'] = real_name(target)
             profile['role_label'] = role_label(target, owner_only=owner_only)
             role_editable = bool(g.owner and target.get('is_active') and not is_owner(target) and editable)
-            inherited = portal.get('amax_role') == 'admin'
             detail['roles'] = {
                 'label': profile['role_label'],
                 'editable': role_editable,
@@ -642,10 +641,8 @@ def create_app(config=None, directory=None):
                 'items': [
                     {'key': 'portal_admin', 'label': '站务管理员', 'active': portal.get('portal_admin') is True,
                      'paused': owner_only},
-                    {'key': 'network_admin', 'label': '网络管理员',
-                     'active': inherited or portal.get('network_admin') is True, 'paused': owner_only,
-                     'source': '随 STARGATE 管理员' if inherited else '',
-                     'editable': role_editable and not (owner_only or inherited)},
+                    {'key': 'network_admin', 'label': '网络管理员', 'active': portal.get('network_admin') is True,
+                     'paused': owner_only},
                     {'key': 'amax_role', 'label': 'STARGATE 管理员', 'active': portal.get('amax_role') == 'admin',
                      'paused': False},
                 ],
