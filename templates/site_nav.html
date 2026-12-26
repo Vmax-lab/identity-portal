@@ -1,5 +1,5 @@
 {# The name and use of the four fixed entries (README); any other entry keeps what the catalogue says. #}
 {% macro site_name(app) %}{{ {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}.get(app.id, app.name) }}{% endmacro %}
-{% macro site_use(app) %}{{ {'amax': '算力与任务', 'mission': '团队协作', 'media': '影音', 'network': '设备接入'}.get(app.id, app.description) }}{% endmacro %}
+{% macro site_use(app) %}{{ {'amax': '算力与任务', 'mission': '团队协作', 'media': '影音', 'network': '设备管理'}.get(app.id, app.description) }}{% endmacro %}
 {# What stands for a platform in the home page's world, dark while it cannot be entered; anything else has its first letter. #}
 {% macro view(app, open) %}{% set file = VIEWS.get(app.id) %}<span class="view"{% if not open %} data-shut{% endif %} aria-hidden="true">{% if file %}<img src="/places/{{ file }}.webp" alt="" decoding="async" draggable="false">{% else %}{{ site_name(app)[:1]|upper }}{% endif %}</span>{% endmacro %}

@@ -3,21 +3,21 @@
   const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (!mac) document.querySelectorAll('[data-hotkey]').forEach(node => { node.textContent = 'Ctrl K'; });
 
-  let pending;
-  const me = () => pending ||= fetch('/api/me', {credentials: 'same-origin', cache: 'no-store'})
+  const me = () => fetch('/api/me', {credentials: 'same-origin', cache: 'no-store'})
     .then(response => { if (!response.ok) throw new Error('unavailable'); return response.json(); });
   const META = {
     amax: {title: 'STARGATE', sub: '算力与任务', also: 'gpu 服务器'},
     mission: {title: 'Mission', sub: '团队协作', also: 'yui 結 任务'},
-    network: {title: 'Tail', sub: '设备接入', also: '网络 虚拟局域网'},
+    network: {title: 'Tail', sub: '设备管理', also: '网络 虚拟局域网'},
     media: {title: 'Emby', sub: '影音', also: '电影 剧集'},
   };
-  // 网络管理员管理全部设备，不需要自己开通虚拟局域网也能进。
-  const canEnter = (app, user) => app.access.allowed || app.access.state === 'legacy' || (app.id === 'network' && !!user?.network_manager);
+  // The server filters the directory by role. Only network managers may issue codes.
+  const canEnter = (app, user) => app.id === 'network' ? !!user?.network_manager : app.id === 'media' ? !!user?.manager : app.access.allowed || app.access.state === 'legacy';
   const link = (app, user) => {
     if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);
     // Tail means one's own devices; everyone's devices are a separate item for network managers.
-    if (app.id === 'network') return app.access.allowed ? '/network' : '/manage/network';
+    if (app.id === 'network') return '/network';
+    if (!app.access.allowed && app.access.state !== 'legacy') return '/account#' + encodeURIComponent(app.id);
     return /^https?:\/\//i.test(app.url) ? app.url : '/account#' + encodeURIComponent(app.id);
   };
 
@@ -40,7 +40,7 @@
     people: '<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 12c.6-2.2 2.4-3.4 4.5-3.4s3.9 1.2 4.5 3.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
     pass: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="3" width="11" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 6h3M4 8.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
   };
-  let dialog, input, list, empty, items, options = [], active = 0, opener;
+  let dialog, input, list, empty, items, loading, options = [], active = 0, opener;
 
   async function source() {
     let data = null;
@@ -49,9 +49,12 @@
     const out = apps.filter(app => canEnter(app, user)).map(app => ({
       group: '入口', label: META[app.id]?.title || app.name, desc: META[app.id]?.sub || app.description || '',
       href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: [app.id, app.name, META[app.id]?.also].join(' ')}));
+    const tail = apps.find(app => app.id === 'network');
+    if (tail && user.network_manager)
+      out.push({group: '操作', label: '全部设备', hint: 'Tail', href: '/manage/network', icon: 'network', keys: 'tail 设备管理 归属 lab'});
     out.push({group: '操作', label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname), icon: 'lock', keys: 'password'});
-    if (apps.some(app => app.id === 'network' && canEnter(app, user)))
-      out.push({group: '操作', label: '给新设备生成接入码', hint: 'Tail', href: user.network_manager ? '/manage/network/new' : '/network/new', icon: 'network', keys: 'tail network device key'});
+    if (tail && user.network_manager)
+      out.push({group: '操作', label: '签发接入码', hint: 'Tail', href: '/manage/network/new', icon: 'network', keys: 'tail network device key'});
     if (user?.manager) out.push({group: '操作', label: '成员管理', hint: '站务管理', href: '/manage', icon: 'people', keys: 'manage members admin'});
     out.push({group: '操作', label: '账号与安全', hint: '资料、密码和我的服务', href: '/account', icon: 'pass', keys: 'account profile 个人中心'});
     return out;
@@ -157,11 +160,18 @@
     if (!dialog) build();
     if (dialog.open) return;
     opener = document.activeElement;
+    // A role may have changed since the last search, even in the same tab.
+    items = null;
     input.value = '';
     render();
     dialog.showModal();
     input.focus();
-    if (!items) source().then(result => { items = result; if (dialog.open) render(); });
+    const request = loading = source();
+    request.then(result => {
+      if (loading !== request || !dialog.open) return;
+      items = result;
+      render();
+    });
   }
 
   document.querySelectorAll('[data-palette]').forEach(button => button.addEventListener('click', open));

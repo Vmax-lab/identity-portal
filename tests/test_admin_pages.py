@@ -1,6 +1,4 @@
-"""Admin pages: each entry is a two-state control (默认可用 | 已关闭, 未开通 | 已开通) and a change can be undone once from
-the notice; members can be searched and filtered; the operation log reads as words, never codes or bare numbers; and
-the portal and Tail ask through one dialog, with exactly the confirmations they had before."""
+"""Member management, historical audit events and confirmation dialogs."""
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -47,62 +45,27 @@ class AdminPageTests(unittest.TestCase):
     login = fixtures.HttpPermissionTests.login
     post = fixtures.HttpPermissionTests.post
 
-    def entry(self, page, pk, app_id):
-        """The two buttons of member pk's control for app_id, as {text: button}."""
-        found = [b for b in Buttons(page.text).buttons
-                 if b['form'] and b['form']['action'] == '/manage/grant' and b['form']['attrs'].get('class') == 'svc'
-                 and b['form']['fields'] == {'csrf': 'synthetic-csrf', 'user_pk': str(pk), 'app_id': app_id}]
-        return {b['text'].strip(): b for b in found}
-
-    def test_each_entry_is_two_states_and_only_the_other_one_submits(self):
-        self.directory.members[3]['attributes']['portal']['grants'] = {'mission': {'state': 'deny'}, 'network': {'state': 'allow'}}
+    def test_service_controls_are_absent_from_member_list_and_detail(self):
         self.login(1)
-        page = self.client.get('/manage')
-        amax, mission = self.entry(page, 3, 'amax'), self.entry(page, 3, 'mission')
-        network, media = self.entry(page, 3, 'network'), self.entry(page, 3, 'media')
-        self.assertEqual(list(amax), ['默认可用', '已关闭'])
-        self.assertEqual(list(network), ['未开通', '已开通'])
-        # The current state is pressed and does nothing; the other one submits the same action the old toggle did.
-        self.assertEqual((amax['默认可用']['type'], amax['默认可用']['aria-pressed']), ('button', 'true'))
-        self.assertEqual((amax['已关闭']['type'], amax['已关闭'].get('value'), amax['已关闭']['aria-pressed']), ('submit', 'deny', 'false'))
-        self.assertEqual((mission['默认可用'].get('value'), mission['已关闭']['type']), ('inherit', 'button'))
-        self.assertEqual((network['未开通'].get('value'), media['已开通'].get('value')), ('inherit', 'allow'))
-        # Confirmations stay where they were: closing Tail or media asks once, blocking an entry never did.
-        self.assertEqual(network['未开通']['data-confirm'], '关闭 Member 3 的 Tail？设备和接入码会过期，成员需重新登录主站。')
-        self.assertEqual(network['未开通']['data-ok'], '关闭 Tail')
-        for button in (amax['已关闭'], mission['默认可用'], media['已开通'], network['已开通']):
-            self.assertNotIn('data-confirm', button)
+        for path in ('/manage', '/manage/members/id3'):
+            page = self.client.get(path).text
+            for old in ('能用的服务', '/manage/grant', '/manage/network/members', '组网资格'):
+                self.assertNotIn(old, page)
+            self.assertIn('/manage/account', page)
 
-    def test_a_change_can_be_undone_once_from_the_notice(self):
+    def test_stale_undo_from_an_older_session_is_discarded(self):
         self.login(1)
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='amax', action='deny').status_code, 302)
+        with self.client.session_transaction() as session:
+            session['_flashes'] = [('undo', {'app': 'media', 'message': 'old notice'})]
         page = self.client.get('/manage')
-        self.assertIn('已关闭 Member 3 的 STARGATE。', page.text)
-        self.assertNotIn('拦下', page.text)
-        undo = next(b for b in Buttons(page.text).buttons if b['text'] == '撤销')
-        self.assertEqual((undo['form']['action'], undo['form']['fields'], undo['value']),
-                         ('/manage/grant', {'csrf': 'synthetic-csrf', 'user_pk': '3', 'app_id': 'amax'}, 'inherit'))
-        self.assertNotIn('data-confirm', undo)
-        self.post('/manage/grant', user_pk='3', app_id='amax', action=undo['value'])
-        self.assertNotIn('amax', self.directory.members[3]['attributes']['portal']['grants'])
-        self.assertIn('已将 Member 3 的 STARGATE 恢复为默认可用。', self.client.get('/manage').text)
-        # Undoing an opening closes again, so it asks the question the close button asks; nothing more.
-        self.post('/manage/grant', user_pk='3', app_id='media', action='allow')
-        media_page = self.client.get('/manage').text
-        self.assertIn('已为 Member 3 开通 Emby。', media_page)
-        undo = next(b for b in Buttons(media_page).buttons if b['text'] == '撤销')
-        self.assertEqual((undo['value'], undo['data-confirm'], undo['data-ok']),
-                         ('inherit', '关闭 Member 3 的 Emby？此人的 Emby 账号会被停用。', '关闭 Emby'))
-        self.assertNotIn('TA ', media_page)
-        bad = self.post('/manage/grant', user_pk='3', app_id='amax', action='bogus')
-        self.assertEqual(bad.status_code, 400)
-        self.assertNotIn('拦下', bad.text)
-        self.assertIn('默认可用', bad.text)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn('old notice', page.text)
+        self.assertNotIn('/manage/grant', page.text)
 
     def test_no_undo_when_the_platforms_have_not_caught_up(self):
         self.login(1)
         self.app.extensions['publish'] = lambda **options: False
-        self.post('/manage/grant', user_pk='3', app_id='amax', action='deny')
+        self.post('/manage/account', user_pk='3', enabled='false')
         page = self.client.get('/manage')
         self.assertIn('业务平台尚未同步', page.text)
         self.assertNotIn('class="notice undo"', page.text)
@@ -126,11 +89,12 @@ class AdminPageTests(unittest.TestCase):
         script = (ROOT / 'dist/account.js').read_text()
         self.assertIn("document.querySelectorAll('[data-find]')", script)
 
-    def test_network_managers_see_only_the_filters_that_apply(self):
+    def test_network_managers_have_no_separate_members_page(self):
         self.directory.members[2]['attributes']['portal'].update(network_admin=True, amax_role='member')
         self.login(2)
-        page = self.client.get('/manage/network/members').text
-        self.assertEqual(re.findall(r'data-flag="(\w*)"', page), ['', 'off'])
+        self.assertEqual(self.client.get('/manage/network/members').status_code, 404)
+        page = self.client.get('/manage/members/id3').text
+        self.assertIn('href="/manage/network"', page)
         for absent in ('生成恢复链接', '管理角色', '停用账号</button>', '邀请成员', '/manage/settings'):
             self.assertNotIn(absent, page)
 
@@ -144,7 +108,7 @@ class OperationLogTests(unittest.TestCase):
     def test_every_recorded_operation_has_words(self):
         source = '\n'.join(path.read_text() for path in (ROOT / 'identity').glob('*.py'))
         recorded = set(re.findall(r"audit\((?:'[\w-]+', )?'([a-z]+(?:\.[a-z]+)+)'[,)]", source))
-        for prefix, values in [('grant.', ('deny', 'inherit', 'allow')), ('invitation.', ('rotate', 'disable')),
+        for prefix, values in [('invitation.', ('rotate', 'disable')),
                                ('network.node.', ('expire', 'delete', 'rename')), ('media.', ('applied', 'failed'))]:
             self.assertIn("'" + prefix + "'+", source.replace(' + ', '+'))
             recorded |= {prefix + value for value in values}
@@ -191,7 +155,7 @@ class OperationLogTests(unittest.TestCase):
         self.login(1)
         # An existing historical audit row keeps its raw DB payload while displaying the new site name and verb.
         self.app.extensions['workflow'].audit('id1', 'grant.deny', 'id3', {'app': 'amax'})
-        self.post('/manage/grant', user_pk='3', app_id='media', action='allow')
+        self.app.extensions['workflow'].audit('id1', 'grant.allow', 'id3', {'app': 'media'})
         page = self.client.get('/manage/settings').text
         self.assertIn('Member 1 · 开通 · Member 3 · Emby', page)
         self.assertIn('Member 1 · 已关闭 · Member 3 · STARGATE', page)
@@ -228,7 +192,7 @@ class ConfirmationTests(unittest.TestCase):
         self.assertIn(('停用账号', '停用 Member 3（@member3）？'), asked)
         self.assertIn(('授予', 'Member 3 · 授予STARGATE 管理员？'), asked)
         grant_asks = [b for b in buttons if b.get('data-confirm') and b['form']['action'] == '/manage/grant']
-        self.assertEqual([(b['text'], b['form']['fields']['app_id']) for b in grant_asks], [('未开通', 'media')])  # only Member 3's open media
+        self.assertEqual(grant_asks, [])
         hold = next(b for b in buttons if b.get('value') == 'delete' and b['form']['fields'].get('user_pk') == '3')
         self.assertEqual((hold['data-confirm'], hold['data-ok']), ('永久删除 Member 3 的账号？账号将无法再登录。', '永久删除'))
         # Signing out everywhere is on the account page and asks once, naming what is and is not covered (test_pass_menu).

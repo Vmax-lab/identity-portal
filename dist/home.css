@@ -44,6 +44,8 @@
 .home:not(.inside) .end .doors .knot{--w:calc(138 * var(--k));transform:scaleX(.934)}
 :is(.subject,.end)[data-shut]{filter:brightness(.36) saturate(.5)}
 [data-count="3"]{--z:1.24}[data-count="2"]{--z:1.5}
+/* With two entries the house grows more than the trail, keeping its tip below the greeting. */
+[data-mix=sm] [data-land=s]{--z:1.1}
 [data-count="3"] [data-land=s]{--z:1.1}[data-count="3"] [data-land=t]{--z:1.07;--y:-422}[data-count="2"] [data-land=t]{--z:1.14}
 /* Only one of them: the camera stands close to it, the light beside it, and it has its own finer drawing (-near). */
 [data-mix=m]{--near:1.72;--across:1;--hz:.615;--z:2.36}

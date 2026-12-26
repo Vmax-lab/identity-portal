@@ -11,7 +11,7 @@ class ProjectionTests(unittest.TestCase):
             path = Path(folder) / 'accounts.sqlite'
             user = {'pk': 11, 'username': 'alice', 'name': 'Alice', 'is_active': True,
                     'password_change_date': '2026-10-15T12:00:00Z',
-                    'attributes': {'portal': {'id': 'original-business-id', 'amax_role': 'admin', 'grants': {'media': {'state': 'allow'}}, 'realname': {'cohort': '23', 'advisor': '导师', 'name': '成员'}}}}
+                    'attributes': {'portal': {'id': 'original-business-id', 'amax_role': 'admin', 'portal_admin': True, 'grants': {'media': {'state': 'allow'}}, 'realname': {'cohort': '23', 'advisor': '导师', 'name': '成员'}}}}
             apps = [{'id': 'amax', 'integrated': True, 'mode': 'default'},
                     {'id': 'media', 'integrated': True, 'mode': 'approval'}]
             refresh(path, [user], apps, 100)
@@ -20,7 +20,7 @@ class ProjectionTests(unittest.TestCase):
                                  ('original-business-id', b'', b'', 0))
                 self.assertEqual(db.execute('SELECT app_id,allowed FROM identity_access ORDER BY app_id').fetchall(),
                                  [('amax', 1), ('media', 1)])
-            user['attributes']['portal']['grants'] = {'media': {'state': 'deny'}}
+            user['attributes']['portal']['portal_admin'] = False
             refresh(path, [user], apps, 104)
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute("SELECT allowed,expires FROM identity_access WHERE app_id='media'").fetchone(), (0, None))
@@ -28,7 +28,7 @@ class ProjectionTests(unittest.TestCase):
             refresh(path, [user], apps, 105)
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute("SELECT allowed FROM identity_access WHERE app_id='media'").fetchone()[0], 0)
-            user['attributes']['portal']['grants'] = {'media': {'state': 'allow'}}
+            user['attributes']['portal']['portal_admin'] = True
             refresh(path, [user], apps, 105.5)
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute("SELECT allowed FROM identity_access WHERE app_id='media'").fetchone()[0], 1)
@@ -82,14 +82,15 @@ class RefreshLifecycleTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT value FROM account_metadata WHERE key='updated_at'").fetchone(),
                          ('101000',))
 
-    def test_live_username_swap_uses_business_ids_for_grants(self):
+    def test_live_username_swap_uses_business_ids_for_roles(self):
         first, second = self.users
         first['username'], second['username'] = second['username'], first['username']
-        first['attributes']['portal']['grants']['amax'] = {'state': 'deny'}
+        self.apps.append({'id': 'media', 'integrated': True})
+        second['attributes']['portal']['portal_admin'] = True
         refresh(self.path, self.users, self.apps, 101)
         self.assertEqual(self.db.execute('SELECT id,username FROM accounts ORDER BY id').fetchall(),
                          [('id1','user2'), ('id2','user1')])
-        self.assertEqual(self.db.execute("SELECT user_id,allowed FROM identity_access WHERE app_id='amax' ORDER BY user_id").fetchall(),
+        self.assertEqual(self.db.execute("SELECT user_id,allowed FROM identity_access WHERE app_id='media' ORDER BY user_id").fetchall(),
                          [('id1', 0), ('id2', 1)])
 
     def test_disable_then_reenable_cannot_restore_any_previous_login(self):
@@ -101,19 +102,24 @@ class RefreshLifecycleTests(unittest.TestCase):
         refresh(self.path, self.users, self.apps, 102)
         self.assert_sessions({'id2-amax', 'id2-mission'})
 
-    def test_regrant_requires_new_login_only_for_the_affected_user_and_app(self):
-        for app, other in [('amax', 'mission'), ('mission', 'amax')]:
-            with self.subTest(app=app):
-                grants = self.users[0]['attributes']['portal']['grants']
-                grants[app] = {'state': 'deny'}
-                refresh(self.path, self.users, self.apps, 101)
-                retained = {'id1-'+other, 'id2-amax', 'id2-mission'}
-                self.assert_sessions(retained)
-                grants.clear()
-                refresh(self.path, self.users, self.apps, 102)
-                self.assert_sessions(retained)
-                with self.db:
-                    self.issue(self.users[0], app)
+    def test_obsolete_denials_do_not_interrupt_stargate_or_mission(self):
+        for app in ('amax', 'mission'):
+            self.users[0]['attributes']['portal']['grants'][app] = {'state': 'deny'}
+        refresh(self.path, self.users, self.apps, 101)
+        self.assert_sessions({'id1-amax', 'id1-mission', 'id2-amax', 'id2-mission'})
+
+    def test_media_revocation_only_ends_affected_session(self):
+        self.apps.append({'id': 'media', 'integrated': True})
+        for user in self.users:
+            user['attributes']['portal']['portal_admin'] = True
+        refresh(self.path, self.users, self.apps, 101)
+        with self.db:
+            for user in self.users:
+                self.issue(user, 'media')
+        for state in (False, True):
+            self.users[0]['attributes']['portal']['portal_admin'] = state
+            refresh(self.path, self.users, self.apps, 102)
+            self.assert_sessions({'id1-amax', 'id1-mission', 'id2-amax', 'id2-mission', 'id2-media'})
 
     def test_removing_an_application_only_ends_its_sessions(self):
         refresh(self.path, self.users, self.apps[:1], 101)

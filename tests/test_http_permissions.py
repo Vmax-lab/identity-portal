@@ -173,9 +173,7 @@ class HttpPermissionTests(unittest.TestCase):
         self.assertNotIn('/manage/roles', page.text)
         self.assertEqual(recovery_forms(page), [])
         self.assertEqual(self.client.get('/manage/settings').status_code, 200)
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='media', action='allow').status_code, 302)
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='network', action='allow').status_code, 403)
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='media', action='allow').status_code, 403)
+        self.assertNotIn('/manage/grant', page.text)
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').status_code, 302)
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='true').status_code, 302)
         for key, value in [('amax_role', 'admin'), ('portal_admin', 'true'), ('network_admin', 'true')]:
@@ -183,12 +181,12 @@ class HttpPermissionTests(unittest.TestCase):
         for flag in [{'owner': True}, {'network_admin': True}, {'amax_role': 'admin'}, {'portal_admin': True}]:
             self.directory.members[3]['attributes']['portal'] = {'id': 'id3', **flag}
             for path, data in [('/manage/account', {'enabled': 'false'}), ('/manage/account', {'action': 'delete'}),
-                               ('/manage/grant', {'app_id': 'amax', 'action': 'deny'}), ('/manage/recovery', {})]:
+                               ('/manage/recovery', {})]:
                 self.assertEqual(self.post(path, user_pk='3', **data).status_code, 403, (path, flag))
 
-    def test_owner_assigns_one_role_at_a_time_without_altering_grants(self):
+    def test_owner_assigns_one_role_at_a_time_without_rewriting_grants(self):
         self.login(1)
-        for key, value in [('amax_role', 'admin'), ('network_admin', 'true'), ('portal_admin', 'true')]:
+        for key, value in [('network_admin', 'true'), ('amax_role', 'admin'), ('portal_admin', 'true')]:
             self.assertEqual(self.post('/manage/roles', user_pk='3', **{key: value}).status_code, 302)
         self.assertEqual(self.post('/manage/roles', user_pk='3', portal_admin='false').status_code, 302)
         attrs = self.directory.user(3)['attributes']['portal']
@@ -225,7 +223,7 @@ class HttpPermissionTests(unittest.TestCase):
         attrs.update(portal_admin=True, network_admin=True)
         self.assertEqual(self.client.get('/manage').status_code, 200)
         self.assertTrue(self.client.get('/api/me').json['user']['network_manager'])
-        attrs.update(portal_admin=False, network_admin=False)
+        attrs.update(portal_admin=False, network_admin=False, amax_role='member')
         self.assertFalse(self.client.get('/api/me').json['user']['network_manager'])
         self.assertEqual(self.post('/manage/invitation', action='disable').status_code, 403)
         self.assertEqual(self.post('/manage/application', app_id='amax').status_code, 403)
@@ -240,7 +238,7 @@ class HttpPermissionTests(unittest.TestCase):
         self.app = create_app(config, self.directory)
         self.client = self.app.test_client()
         self.login(2)
-        for path in ['/manage', '/manage/settings', '/manage/network', '/manage/network/members']:
+        for path in ['/manage', '/manage/settings', '/manage/network']:
             self.assertEqual(self.client.get(path).status_code, 403)
         self.assertTrue(attrs['network_admin'] and attrs['portal_admin'])
         self.login(1)
@@ -252,17 +250,16 @@ class HttpPermissionTests(unittest.TestCase):
 
     def test_old_delegation_no_longer_grants_management(self):
         self.login(3)
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='amax', action='deny').status_code, 403)
         self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 403)
         self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='admin').status_code, 403)
 
     def test_mutation_requires_csrf_and_same_origin(self):
         self.login(1)
-        data={'user_pk': '2', 'app_id': 'media', 'action': 'deny'}
-        self.assertEqual(self.client.post('/manage/grant', data=data).status_code, 403)
-        self.assertEqual(self.client.post('/manage/grant', data={**data, 'csrf': 'synthetic-csrf'}, headers={'Origin': 'https://other.example'}).status_code, 403)
+        data={'user_pk': '2', 'portal_admin': 'true'}
+        self.assertEqual(self.client.post('/manage/roles', data=data).status_code, 403)
+        self.assertEqual(self.client.post('/manage/roles', data={**data, 'csrf': 'synthetic-csrf'}, headers={'Origin': 'https://other.example'}).status_code, 403)
 
-    def test_media_needs_a_grant_and_is_provisioned_once_granted(self):
+    def test_media_requires_a_role_and_a_current_provisioning_report(self):
         env = patch.dict('os.environ', MEDIA_LEASE_DIR=self.temp.name)
         env.start()
         self.addCleanup(env.stop)
@@ -270,21 +267,22 @@ class HttpPermissionTests(unittest.TestCase):
         application = next(a for a in self.directory.apps if a['id'] == 'media')
         response = self.client.get('/internal/media/desired', headers={'Authorization': 'Bearer synthetic-agent'})
         self.assertNotIn('id2', [u['id'] for u in response.json['users'] if u['allowed']])
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='amax', action='allow').status_code, 400)
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='media', action='allow').status_code, 302)
+        self.assertEqual(self.post('/manage/roles', user_pk='2', portal_admin='true').status_code, 302)
         user = self.directory.user(2)
         response = self.client.get('/internal/media/desired', headers={'Authorization': 'Bearer synthetic-agent'})
         wanted = next(u for u in response.json['users'] if u['id'] == 'id2')
         self.assertTrue(wanted['allowed'])
-        self.assertEqual(user['attributes']['portal']['grants']['media']['state'], 'allow')
+        self.assertNotIn('media', user['attributes']['portal']['grants'])
         data={'user_id': 'id2', 'revision': wanted['revision'], 'state': 'applied', 'external_id': 'newmediaid'}
         self.assertEqual(self.client.post('/internal/media/applied', json=data).status_code, 403)
         self.assertEqual(self.client.post('/internal/media/applied', json={**data, 'revision': 'old'}, headers={'Authorization':'Bearer synthetic-agent'}).status_code, 409)
         self.assertEqual(self.client.post('/internal/media/applied', json=data, headers={'Authorization':'Bearer synthetic-agent'}).status_code, 200)
         self.assertTrue(decision(self.directory.user(2), application)['allowed'])
-        self.post('/manage/grant', user_pk='2', app_id='media', action='deny')
+        self.assertEqual(self.post('/manage/roles', user_pk='2', portal_admin='false').status_code, 302)
         self.assertFalse(decision(self.directory.user(2), application)['allowed'])
         self.assertEqual(self.client.post('/internal/media/applied', json=data, headers={'Authorization':'Bearer synthetic-agent'}).status_code, 409)
+        desired = self.client.get('/internal/media/desired', headers={'Authorization': 'Bearer synthetic-agent'})
+        self.assertFalse(next(row for row in desired.json['users'] if row['id'] == 'id2')['allowed'])
 
     def test_deleted_identity_becomes_logged_out_without_a_stale_session(self):
         self.login(2)
@@ -369,14 +367,13 @@ class HttpPermissionTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 401, path)
                 self.assertIn(b'/gate.css', response.data)
 
-    def test_only_denial_or_default_remains_and_owner_can_set_amax_role(self):
+    def test_removed_service_actions_are_unroutable_and_owner_can_set_amax_role(self):
         self.login(1)
         self.assertEqual(self.client.get('/manage').status_code, 200)
         self.assertEqual(self.client.get('/manage/settings').status_code, 200)
         for app_id in ['amax', 'mission', 'network', 'media']:
-            self.assertEqual(self.post('/manage/grant', user_pk='2', app_id=app_id, action='deny').status_code, 302)
-            self.assertEqual(self.directory.user(2)['attributes']['portal']['grants'][app_id]['state'], 'deny')
-            self.assertEqual(self.post('/manage/grant', user_pk='2', app_id=app_id, action='inherit').status_code, 302)
+            for action in ('allow', 'deny', 'inherit'):
+                self.assertIn(self.post('/manage/grant', user_pk='2', app_id=app_id, action=action).status_code, (404, 405))
             self.assertNotIn(app_id, self.directory.user(2)['attributes']['portal']['grants'])
         self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='member').status_code, 302)
         self.assertEqual(self.directory.user(2)['attributes']['portal']['amax_role'], 'member')
@@ -421,11 +418,6 @@ class HttpPermissionTests(unittest.TestCase):
                     db.execute('INSERT INTO identity_session_scopes VALUES(?,?,?)',
                                (app, app, epoch(self.directory.user(3))))
             # The fixture completes a publisher round before each response.
-            for action in ('deny', 'inherit'):
-                result = self.post('/manage/grant', user_pk='3', app_id='mission', action=action)
-                self.assertEqual(result.status_code, 302)
-                self.assertEqual(db.execute('SELECT app_id FROM identity_session_scopes').fetchall(), [('amax',)])
-                self.assertEqual(db.execute('SELECT token_hash FROM login_sessions_v2').fetchall(), [('amax',)])
             for enabled in ('false', 'true'):
                 result = self.post('/manage/account', user_pk='3', enabled=enabled)
                 self.assertEqual(result.status_code, 302)

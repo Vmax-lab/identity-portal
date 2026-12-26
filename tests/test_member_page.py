@@ -54,7 +54,7 @@ class MemberPageTests(unittest.TestCase):
             'password_change_date': '2026-01-01T00:00:00Z', 'attributes': {'portal': portal},
         }
 
-    def test_owner_sees_profile_roles_services_devices_and_account_without_secrets(self):
+    def test_owner_sees_profile_roles_devices_and_account_without_secrets(self):
         past = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
         self.network.nodes[1]['online'] = True
         self.network.nodes.append({**self.network.node('21', 'Revoked laptop', self.network.users[1]), 'expiry': past})
@@ -67,12 +67,10 @@ class MemberPageTests(unittest.TestCase):
         self.assertEqual(ctx['list_path'], '/manage')
         self.assertEqual([u['pk'] for u in ctx['users']], [2])
         detail = ctx['member']
-        self.assertEqual(set(detail), {'profile', 'roles', 'services', 'devices', 'compute', 'account'})
+        self.assertEqual(set(detail), {'profile', 'roles', 'devices', 'compute', 'account'})
         self.assertEqual(detail['profile']['id'], 'id2')
         self.assertEqual(detail['profile']['realname'], {'cohort': '23', 'advisor': '导师', 'name': '成员'})
         self.assertTrue(detail['roles']['editable'])
-        self.assertEqual([s['id'] for s in detail['services']], ['amax', 'mission', 'network', 'media'])
-        self.assertEqual([s['name'] for s in detail['services']], ['STARGATE', 'Mission', 'Tail', 'Emby'])
         devices = ctx['member_devices']
         self.assertEqual(devices, detail['devices'])
         self.assertEqual((devices['state'], devices['online'], devices['offline'], devices['revoked'], devices['total']),
@@ -84,7 +82,7 @@ class MemberPageTests(unittest.TestCase):
             self.assertNotIn(secret, response.text)
         self.assertNotIn('Other device', str(devices))
         self.assertIn('管理角色', response.text)
-        self.assertIn('能用的服务', response.text)
+        self.assertNotIn('能用的服务', response.text)
         self.assertIn('Tail 设备', response.text)
         self.assertIn('STARGATE 额度与服务器', response.text)
         self.assertIn('密码与账号', response.text)
@@ -102,36 +100,38 @@ class MemberPageTests(unittest.TestCase):
         self.assertFalse(ctx['member']['account']['can_recovery'])
         self.assertTrue(ctx['member']['account']['can_disable'])
         self.assertEqual(self.network.calls, [])
-        self.assertNotIn('Tail 设备', response.text)
+        self.assertNotIn('<h3>Tail 设备</h3>', response.text)
+        self.assertNotIn('/manage/network', response.text)
         self.assertNotIn('/manage/roles', response.text)
         self.assertNotIn('生成恢复链接', response.text)
 
-    def test_network_only_admin_sees_trimmed_profile_network_service_and_devices_only(self):
+    def test_network_only_admin_sees_trimmed_profile_and_devices_only(self):
         self.add_member(4, member_id='id4', username='netadmin', name='Net Admin', network_admin=True)
         self.login(4)
         response, (_, ctx) = self.fetch('/manage/members/id2')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(ctx['network_only'])
-        self.assertEqual(ctx['list_path'], '/manage/network/members')
+        self.assertEqual(ctx['list_path'], '/manage/network')
         detail = ctx['member']
-        self.assertEqual(set(detail), {'profile', 'services', 'devices'})
+        self.assertEqual(set(detail), {'profile', 'devices'})
         self.assertNotIn('realname', detail['profile'])
         self.assertNotIn('role_label', detail['profile'])
-        self.assertEqual([s['id'] for s in detail['services']], ['network'])
         self.assertEqual(detail['devices']['state'], 'ready')
         self.assertEqual([n['label'] for n in detail['devices']['nodes']], ['My device'])
         for forbidden in ('管理角色', 'STARGATE 额度与服务器', '密码与账号', '生成恢复链接', '停用账号</button>',
                           '永久删除', '导师', '邀请成员', '/manage/settings'):
             self.assertNotIn(forbidden, response.text)
 
-    def test_compute_admin_and_unauthorized_visitors_are_refused(self):
-        # Compute-only administrator (pk=2 has amax_role='admin' only) and ordinary member (pk=3).
-        for actor in (2, 3):
-            self.login(actor)
-            for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 403, (actor, path))
+    def test_compute_admin_is_network_only_and_unauthorized_visitors_are_refused(self):
+        self.login(3)
+        for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
+            self.assertEqual(self.client.get(path).status_code, 403, path)
         self.assertEqual(self.network.calls, [])
+        self.login(2)
+        response, (_, ctx) = self.fetch('/manage/members/id1')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(ctx['network_only'])
+        self.assertEqual(set(ctx['member']), {'profile', 'devices'})
         # Signed-out visitor receives the sign-in gate with return target preserved.
         gate = self.app.test_client().get('/manage/members/id3')
         self.assertEqual(gate.status_code, 401)
@@ -157,14 +157,14 @@ class MemberPageTests(unittest.TestCase):
         response, (_, ctx) = self.fetch('/manage/members/id4')
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('account', ctx['member'])
-        self.assertTrue(all(not s['can_grant'] for s in ctx['member']['services']))
+        self.assertNotIn('services', ctx['member'])
 
         self.add_member(5, member_id='id5', username='netadmin', name='Net Admin', network_admin=True)
         self.login(5)
         response, (_, ctx) = self.fetch('/manage/members/id5')
         self.assertEqual(response.status_code, 200)
         self.assertTrue(ctx['network_only'])
-        self.assertFalse(ctx['member']['services'][0]['can_grant'])
+        self.assertNotIn('services', ctx['member'])
 
     def test_duplicate_display_names_resolve_strictly_by_stable_member_id(self):
         u_a = {'id': '301', 'name': 'dup-a'}
@@ -205,7 +205,7 @@ class MemberPageTests(unittest.TestCase):
         self.assertFalse(detail['account']['can_recovery'])
         self.assertTrue(detail['account']['can_enable'])
         self.assertTrue(detail['account']['can_delete'])
-        self.assertTrue(all(s['access']['state'] == 'disabled' for s in detail['services']))
+        self.assertNotIn('services', ctx['member'])
         self.assertIn('已停用', response.text)
         self.assertIn('重新启用', response.text)
         self.assertNotIn('生成恢复链接', response.text)
@@ -220,10 +220,10 @@ class MemberPageTests(unittest.TestCase):
         with self.assertLogs(self.app.logger, 'WARNING'):
             response, (_, ctx) = self.fetch('/manage/members/id2')
         self.assertEqual(response.status_code, 200)
-        # Profile, roles, services and account blocks stay intact.
+        # Profile, roles and account blocks stay intact.
         self.assertEqual(ctx['member']['profile']['username'], 'member2')
         self.assertIn('roles', ctx['member'])
-        self.assertIn('services', ctx['member'])
+        self.assertNotIn('services', ctx['member'])
         self.assertIn('account', ctx['member'])
         devices = ctx['member_devices']
         self.assertEqual(devices['state'], 'unavailable')
@@ -269,16 +269,13 @@ class MemberPageTests(unittest.TestCase):
     def test_existing_list_and_post_actions_still_work_and_optional_member_return_is_safe(self):
         self.login(1)
         self.assertEqual(self.client.get('/manage').status_code, 200)
-        self.assertEqual(self.client.get('/manage/network/members').status_code, 200)
+        self.assertEqual(self.client.get('/manage/network/members').status_code, 404)
         # Default POST redirects stay unchanged.
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='amax', action='deny').location, '/manage')
         self.assertEqual(self.post('/manage/roles', user_pk='3', amax_role='admin').location, '/manage')
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='false').location, '/manage')
         # Optional next=/manage/members/<id> returns to the member page, never to external hosts or deleted members.
         self.assertEqual(self.post('/manage/account', user_pk='3', enabled='true', next='/manage/members/id3').location,
                          '/manage/members/id3')
-        self.assertEqual(self.post('/manage/grant', user_pk='3', app_id='amax', action='inherit',
-                                   next='/manage/members/id3').location, '/manage/members/id3')
         self.assertEqual(self.post('/manage/roles', user_pk='3', amax_role='member',
                                    next='https://evil.example/x').location, '/manage')
         self.assertEqual(self.post('/manage/account', user_pk='3', action='delete',

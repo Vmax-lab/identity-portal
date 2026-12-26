@@ -62,15 +62,15 @@ def media_api():
         data = request.get_json()
         if not isinstance(data, dict) or data.get('state') not in ('applied', 'failed'):
             abort(400)
-        user = directory.by_id(data.get('user_id'))
-        if not user or user['attributes']['portal'].get('legacy_media'):
-            abort(403)
         external_id = str(data.get('external_id') or '')
         if external_id and (len(external_id) > 64 or not external_id.isalnum()):
             abort(400)
         report = {'revision': data.get('revision'), 'state': data['state'],
                   'external_id': external_id or None}
         with directory.lock:
+            user = directory.by_id(data.get('user_id'))
+            if not user or user['attributes']['portal'].get('legacy_media'):
+                abort(403)
             application = next(a for a in directory.applications() if a['id'] == 'media')
             if report['revision'] != provisioning_revision(user, application):
                 return jsonify(retry=True), 409
@@ -81,7 +81,7 @@ def media_api():
                 nonlocal changed, member
                 if attrs.get('id') != data['user_id'] or attrs.get('legacy_media'):
                     abort(403)
-                if report['revision'] != provisioning_revision({'attributes': {'portal': attrs}}, application):
+                if report['revision'] != provisioning_revision({**user, 'attributes': {'portal': attrs}}, application):
                     abort(409)
                 member = attrs
                 current = attrs.get('provisioning', {}).get('media', {})

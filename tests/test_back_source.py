@@ -192,9 +192,15 @@ class BackSourceTests(unittest.TestCase):
         self.assertIn('返回 Mission', returned.text)
 
     def test_network_pages_pass_and_preserve_back_without_weakening_permissions(self):
-        # Member 3 lacks Tail grant: ?from=mission never bypasses 403.
+        # Member 3 may view devices. A return target never grants enrollment.
         self.login(3)
-        self.assertEqual(self.client.get('/network?from=mission').status_code, 403)
+        response, (template, context) = self.fetch('/network?from=mission')
+        self.assertEqual((response.status_code, template), (200, 'network.html'))
+        self.assertEqual(context['back'], {'name': 'Mission', 'url': 'https://mission.example/resume'})
+        self.assertNotIn('can_enroll', context)
+        self.assertEqual(self.client.get('/network/new?from=mission').status_code, 403)
+        self.assertEqual(self.post('/network/key', **{'from': 'mission'}).status_code, 403)
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.network.calls))
 
         self.login(2)
         # GET /network with valid from, without from, and with hostile from.
@@ -208,15 +214,11 @@ class BackSourceTests(unittest.TestCase):
         self.assertEqual(hostile.status_code, 200)
         self.assertNotIn('back', ctx_hostile)
 
-        # /network/new and POST /network/key inherit from via query or same-origin Referer.
-        new_resp, (new_tpl, new_ctx) = self.fetch('/network/new', headers={'Referer': 'http://localhost/network?from=mission'})
-        self.assertEqual((new_resp.status_code, new_tpl), (200, 'network-new.html'))
-        self.assertEqual(new_ctx['back'], {'name': 'Mission', 'url': 'https://mission.example/resume'})
-
-        key_resp, (key_tpl, key_ctx) = self.post_captured(
-            '/network/key', os='unix', headers={'Referer': 'http://localhost/network/new?from=mission'})
-        self.assertEqual((key_resp.status_code, key_tpl), (200, 'network-key.html'))
-        self.assertEqual(key_ctx['back'], {'name': 'Mission', 'url': 'https://mission.example/resume'})
+        # Issuance moves to management. Personal writes have no route to a code.
+        new = self.client.get('/network/new?from=mission')
+        self.assertEqual((new.status_code, new.location), (302, '/manage/network/new'))
+        denied = self.post('/network/key', os='unix', **{'from': 'mission'})
+        self.assertEqual(denied.status_code, 403)
 
         # Device rename/expire/key-revoke redirects keep ?from=amax.
         renamed = self.client.post(

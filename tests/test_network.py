@@ -2,14 +2,14 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 import unittest
-import requests
-from identity.network import Headscale, NetworkError
+from identity.network import NetworkError
 import test_http_permissions as fixtures
 
 
 class FakeNetwork:
     config = {'server_url': 'https://network.example', 'allowed_tags': ['tag:owner', 'tag:member']}
     def __init__(self):
+        self.config = dict(type(self).config)
         self.calls = []
         self.users = [{'id':'101','name':'member1'}, {'id':'202','name':'member2'}]
         self.nodes = [self.node('10', 'Other device', self.users[0]), self.node('20', 'My device', self.users[1])]
@@ -19,7 +19,7 @@ class FakeNetwork:
     def node(self, identity, name, user):
         # The native API labels tagged nodes with a pseudo-user, while the
         # enrollment key retains the enrolling user's real ID.
-        return {'id':identity,'name':name,'tags':['tag:owner'],
+        return {'id':identity,'name':name,'tags':[],
                 'user':{'id':'0','name':'tagged-devices'}, 'nodeKey':'secret-device-key',
                 'preAuthKey':{'user':user,'key':'secret-enrollment-key'}}
 
@@ -33,8 +33,12 @@ class FakeNetwork:
         if path == 'node': return {'nodes':deepcopy(self.nodes)}
         if path.startswith('node/'):
             identity = path.split('/')[1]
-            node = next(n for n in self.nodes if n['id'] == identity)
+            node = next((n for n in self.nodes if n['id'] == identity), None)
+            if node is None: return {'node':None}
             if method == 'DELETE': self.nodes.remove(node)
+            elif path.endswith('/tags'):
+                assert method == 'POST' and data['tags']
+                node['tags'] = sorted(set(data['tags']))
             elif '/rename/' in path: node['givenName'] = path.rsplit('/', 1)[1]
             elif method == 'POST': node['expiry'] = datetime.now(timezone.utc).isoformat()
             return {'node':deepcopy(node)}
@@ -42,7 +46,8 @@ class FakeNetwork:
             if method == 'GET': return {'preAuthKeys':deepcopy(self.keys)}
             key = {'id':str(len(self.keys)+30),'key':'secret-new-join-key',
                    **deepcopy(data)}
-            key['user'] = next(u for u in self.users if u['id'] == data['user'])
+            if data.get('user'):
+                key['user'] = next(u for u in self.users if u['id'] == data['user'])
             self.keys.append(key)
             return {'preAuthKey':deepcopy(key)}
         if path == 'preauthkey/expire':
@@ -95,30 +100,31 @@ class NetworkTests(unittest.TestCase):
         self.assertIn(('POST','preauthkey/expire',{'id':'22'}), self.network.calls)
         self.assertEqual([n['id'] for n in self.network.nodes], ['10'])
 
-    def test_first_key_creates_own_native_user_and_cannot_target_another(self):
+    def test_admin_first_key_uses_personal_tag_without_creating_a_native_user(self):
         self.login(3)
         self.assertEqual(self.client.get('/network').status_code, 200)
         self.assertFalse(any(method == 'POST' for method, _, _ in self.network.calls))
         self.assertNotIn('member3', [u['name'] for u in self.network.users])
         before = datetime.now(timezone.utc)
-        response = self.post('/network/key', group='101', tags='tag:server')
+        self.login(1)
+        response = self.post('/manage/network/key', member_id='id3', lab='false')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'secret-new-join-key', response.data)
-        self.assertIn(b'href="/network"', response.data)
+        self.assertIn(b'href="/manage/network"', response.data)
         self.assertEqual(response.headers['Cache-Control'], 'private, no-store')
-        self.assertIn(('POST','user',{'name':'member3'}), self.network.calls)
+        self.assertNotIn(('POST','user',{'name':'member3'}), self.network.calls)
         posted = [data for method, path, data in self.network.calls if (method,path) == ('POST','preauthkey')][-1]
-        self.assertEqual(posted['user'], '303')
-        self.assertEqual(posted['aclTags'], ['tag:owner'])
+        self.assertNotIn('user', posted)
+        self.assertEqual(posted['aclTags'], ['tag:p01'])
         self.assertFalse(posted['reusable'])
         self.assertFalse(posted['ephemeral'])
         seconds = (datetime.fromisoformat(posted['expiration'])-before).total_seconds()
         self.assertGreaterEqual(seconds, 3600)
         self.assertLess(seconds, 3602)
-        self.assertEqual(self.network.keys[-1]['user']['name'], 'member3')
-        self.assertEqual(self.directory.user(3)['attributes']['portal']['headscale_user_id'], '303')
-        self.assertEqual(self.post('/network/key').status_code, 200)
-        self.assertEqual(sum((method,path)==('POST','user') for method,path,_ in self.network.calls), 1)
+        self.assertNotIn('headscale_user_id', self.directory.user(3)['attributes']['portal'])
+        self.assertEqual(self.post('/manage/network/key', member_id='id3', lab='false').status_code, 200)
+        self.assertEqual(self.network.keys[-1]['aclTags'], posted['aclTags'])
+        self.assertFalse(any(m == 'POST' and p == 'user' for m, p, _ in self.network.calls))
         with self.app.extensions['workflow'].connect() as db:
             self.assertNotIn('secret-new-join-key', str([tuple(r) for r in db.execute('SELECT * FROM audit')]))
 
@@ -128,7 +134,7 @@ class NetworkTests(unittest.TestCase):
         self.network.nodes[1]['preAuthKey']['user'] = self.network.users[0]
         self.login(2)
         self.assertIn(b'My device', self.client.get('/network').data)
-        self.assertEqual(self.post('/network/key').status_code, 200)
+        self.assertEqual(self.post('/manage/network/key', member_id='id2', lab='false').status_code, 200)
         self.assertFalse(any((method,path)==('POST','user') for method,path,_ in self.network.calls))
         self.assertEqual(self.post('/network/node', id='20', action='expire').status_code, 302)
 
@@ -147,8 +153,8 @@ class NetworkTests(unittest.TestCase):
         self.assertNotIn(b'My device', response.data)
         self.assertNotIn(b'#22', response.data)
         response = self.post('/network/key')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('请联系所有者手动关联', response.text)
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('添加设备请找网络管理员', response.text)
         self.assertEqual(self.post('/network/node', id='20', action='delete').status_code, 403)
         self.assertEqual(self.post('/network/key/revoke', id='22').status_code, 403)
         self.assertTrue(all(method == 'GET' for method, _, _ in self.network.calls))
@@ -160,18 +166,16 @@ class NetworkTests(unittest.TestCase):
         response = self.client.get('/network')
         self.assertIn(b'My device', response.data)
         self.assertNotIn(b'Other device', response.data)
-        self.assertEqual(self.post('/network/key').status_code, 200)
+        self.assertEqual(self.post('/manage/network/key', member_id='id2', lab='false').status_code, 200)
         self.assertEqual(self.network.keys[-1]['user']['id'], '202')
 
-    def test_network_denial_disable_and_delete_expire_only_bound_members_devices_and_keys(self):
-        for action in ('deny', 'disable', 'delete'):
+    def test_disable_and_delete_expire_only_bound_members_devices_and_keys(self):
+        for action in ('disable', 'delete'):
             with self.subTest(action=action):
                 self.network = FakeNetwork()
                 self.app.extensions['headscale'] = self.network
                 self.login(1)
-                if action == 'deny':
-                    response = self.post('/manage/grant', user_pk='2', app_id='network', action='deny')
-                elif action == 'disable':
+                if action == 'disable':
                     response = self.post('/manage/account', user_pk='2', enabled='false')
                 else:
                     response = self.post('/manage/account', user_pk='2', action='delete')
@@ -187,40 +191,27 @@ class NetworkTests(unittest.TestCase):
         self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 302)
         self.assertEqual(self.network.calls, [])
 
-    def test_headscale_username_error_is_explained_without_an_upstream_response_leak(self):
-        self.directory.members[3]['username'] = '123member'
+    def test_personal_issuance_never_contacts_headscale(self):
         self.login(3)
-        api = Headscale({'url': 'https://network-api.example', 'api_key': 'synthetic', **FakeNetwork.config})
-        self.app.extensions['headscale'] = api
-        for status, message, explanation in [(400, 'username must start with a letter', '不能以数字开头'),
-                                             (500, 'username cannot start with a number', '不能以数字开头'),
-                                             (500, 'failed to create user: username cannot start with a number', '不能以数字开头'),
-                                             (400, 'invalid name', '网络服务不接受这个用户名。')]:
-            with self.subTest(status=status):
-                listing, rejected = requests.Response(), requests.Response()
-                listing.status_code, listing._content = 200, b'{"users":[]}'
-                rejected.status_code = status
-                rejected._content = ('{"message":"'+message+'", "secret":"never-render"}').encode()
-                with patch.object(api.http, 'request', side_effect=[listing, rejected]) as call:
-                    response = self.post('/network/key')
-                self.assertEqual(response.status_code, 400)
-                self.assertIn('用户名', response.text)
-                self.assertIn(explanation, response.text)
-                self.assertIn('联系所有者', response.text)
-                self.assertNotIn('never-render', response.text)
-                self.assertEqual(call.call_count, 2)
+        with patch.object(self.network, 'call') as calls:
+            response = self.post('/network/key', group='101', tags='tag:server')
+            self.assertEqual(response.status_code, 403)
+            self.assertIn('添加设备请找网络管理员', response.text)
+            calls.assert_not_called()
 
-    def test_service_denial_blocks_member_self_service_without_headscale_calls(self):
+    def test_service_denial_allows_viewing_but_not_enrollment(self):
+        self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         self.directory.members[2]['attributes']['portal']['grants']['network'] = {'state':'deny'}
         self.login(2)
-        self.assertEqual(self.client.get('/network').status_code, 403)
+        self.assertEqual(self.client.get('/network').status_code, 200)
+        self.assertEqual(self.client.get('/network/new').status_code, 403)
         self.assertEqual(self.post('/network/key').status_code, 403)
-        self.assertEqual(self.network.calls, [])
+        self.assertCountEqual(self.network.calls, [('GET', 'node', None), ('GET', 'preauthkey', None)])
 
     def test_role_matrix_in_api_ui_and_direct_routes(self):
         for role, portal, network, label in [
             ({}, False, False, '成员'),
-            ({'amax_role':'admin'}, False, False, 'STARGATE 管理员'),
+            ({'amax_role':'admin'}, False, True, '网络管理员（随 STARGATE 管理员）'),
             ({'portal_admin':True}, True, False, '站务管理员'),
             ({'network_admin':True}, False, True, '网络管理员'),
             ({'portal_admin':True, 'network_admin':True}, True, True, '站务管理员 · 网络管理员'),
@@ -238,8 +229,9 @@ class NetworkTests(unittest.TestCase):
                 self.assertIn('<dt>身份</dt><dd>'+label+'</dd>', account)
                 self.assertEqual('href="/manage/network"' in account, network)
                 self.assertEqual('href="/manage"' in account, portal)
-                self.assertEqual(self.client.get('/network').status_code, 403)
-                for path in ('/manage','/manage/settings','/manage/network','/manage/network/new','/manage/network/members'):
+                self.assertEqual(self.client.get('/network').status_code, 200)
+                self.assertEqual(self.client.get('/network/new').status_code, 302 if network else 403)
+                for path in ('/manage','/manage/settings','/manage/network','/manage/network/new'):
                     permitted = network if path.startswith('/manage/network') else portal
                     self.assertEqual(self.client.get(path).status_code, 200 if permitted else 403, path)
                 self.assertEqual(self.post('/manage/recovery', user_pk='3').status_code, 200 if role.get('owner') else 403)
@@ -247,43 +239,34 @@ class NetworkTests(unittest.TestCase):
                     for path in ('key','key/revoke','node'):
                         self.assertEqual(self.post('/manage/network/'+path).status_code, 403)
 
-    def test_network_manager_only_controls_network_grants_for_normal_members(self):
+    def test_network_manager_can_only_manage_devices(self):
         self.directory.members[3]['attributes']['portal']['network_admin'] = True
-        self.directory.members[2]['attributes']['portal'].pop('amax_role')
         self.login(3)
-        page = self.client.get('/manage/network/members')
-        self.assertIn('/manage/grant', page.text)
-        for field in ('/manage/account','/manage/roles','/manage/recovery','导师','value="media"'):
+        page = self.client.get('/manage/members/id2')
+        self.assertIn('Tail 设备', page.text)
+        for field in ('/manage/account', '/manage/roles', '/manage/recovery', '导师', '/manage/grant'):
             self.assertNotIn(field, page.text)
-        self.assertEqual(self.post('/manage/grant', user_pk='2', app_id='media', action='allow').status_code, 403)
-        result = self.post('/manage/grant', user_pk='2', app_id='network', action='inherit')
-        self.assertEqual(result.location, '/manage/network/members')
-        self.assertIn('expiry', self.network.nodes[1])
+        self.assertEqual(self.post('/manage/account', user_pk='2', enabled='false').status_code, 403)
+        self.assertNotIn('expiry', self.network.nodes[1])
         self.assertEqual(self.post('/manage/network/node', id='10', action='expire').status_code, 302)
 
-    def test_revoking_network_role_or_use_interrupts_existing_portal_sessions(self):
-        for admin in (True, False):
-            attrs = self.directory.members[2]['attributes']['portal']
-            attrs.update(network_admin=admin)
-            self.login(2)
-            member = self.client
-            self.client = self.app.test_client()
-            self.login(1)
-            if admin:
-                result = self.post('/manage/roles', user_pk='2', network_admin='false')
-                self.assertEqual(attrs['grants']['network']['state'], 'allow')
-                self.assertEqual(self.network.calls, [])
-            else:
-                result = self.post('/manage/grant', user_pk='2', app_id='network', action='deny')
-                self.assertIn('expiration', self.network.keys[1])
-                self.assertIn('expiry', self.network.nodes[1])
-            self.assertEqual(result.status_code, 302)
-            self.assertEqual(member.get('/account').status_code, 401)
-            self.assertIsNone(member.get('/api/me').json['user'])
-            self.assertEqual(self.client.get('/manage').status_code, 200)
-            self.login(2)
-            self.assertEqual(self.client.get('/manage/network').status_code, 403)
-            self.assertEqual(self.client.get('/network').status_code, 200 if admin else 403)
+    def test_revoking_network_role_interrupts_session_but_keeps_devices(self):
+        attrs = self.directory.members[2]['attributes']['portal']
+        attrs.update(network_admin=True, amax_role='member')
+        self.login(2)
+        member = self.client
+        self.client = self.app.test_client()
+        self.login(1)
+        result = self.post('/manage/roles', user_pk='2', network_admin='false')
+        self.assertEqual(attrs['grants']['network']['state'], 'allow')
+        self.assertEqual(self.network.calls, [])
+        self.assertEqual(result.status_code, 302)
+        self.assertEqual(member.get('/account').status_code, 401)
+        self.assertIsNone(member.get('/api/me').json['user'])
+        self.login(2)
+        self.assertEqual(self.client.get('/manage/network').status_code, 403)
+        self.assertEqual(self.client.get('/network').status_code, 200)
+        self.assertEqual(self.client.get('/network/new').status_code, 403)
 
     def test_partial_revocation_reports_progress_without_replaying_the_write(self):
         self.login(1)
@@ -295,13 +278,14 @@ class NetworkTests(unittest.TestCase):
             return original(method, path, data)
 
         with patch.object(self.network, 'call', side_effect=interrupted) as calls:
-            response = self.post('/manage/grant', user_pk='2', app_id='network', action='deny')
+            response = self.post('/manage/account', user_pk='2', enabled='false')
         self.assertEqual(response.status_code, 503)
         self.assertIn('已确认撤销 1 个接入码和 0 台设备', response.text)
         self.assertEqual(sum(c.args[1] == 'node/20/expire' for c in calls.call_args_list), 1)
         self.assertEqual(self.directory.user(2)['attributes']['portal']['grants']['network']['state'], 'allow')
 
     def test_only_administrators_can_use_the_all_devices_management_routes(self):
+        self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         for pk in (2, 3):
             self.login(pk)
             self.assertEqual(self.client.get('/manage/network').status_code, 403)
@@ -313,7 +297,7 @@ class NetworkTests(unittest.TestCase):
         self.assertIn(b'My device', response.data)
         self.assertIn(b'Other device', response.data)
         self.assertIn('Member 2', response.text)
-        self.assertIn('Headscale #202', response.text)
+        self.assertNotIn('Headscale #202', response.text)
         self.assertNotIn(b'secret-', response.data)
         self.assertEqual(self.post('/manage/network/node', id='20', action='expire').status_code, 302)
         self.assertEqual(self.post('/manage/network/node', id='20', action='delete').status_code, 302)
@@ -321,7 +305,7 @@ class NetworkTests(unittest.TestCase):
     def test_owner_key_controls_and_path_csrf_guards_remain(self):
         self.login(1)
         self.assertEqual(self.post('/manage/network/key', group='101', tags='tag:server').status_code, 403)
-        response = self.post('/manage/network/key', group='101', tags='tag:member')
+        response = self.post('/manage/network/key', member_id='id1', lab='false')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'secret-new-join-key', response.data)
         self.assertEqual(self.post('/manage/network/node', id='../policy', action='delete').status_code, 400)
@@ -357,7 +341,7 @@ class NetworkTests(unittest.TestCase):
         self.assertNotIn('secret', response.text)
         empty = {'online': None, 'total': None}
         self.login(3)
-        self.assertEqual(self.client.get('/api/network/summary').json, empty)
+        self.assertEqual(self.client.get('/api/network/summary').json, {'online': 0, 'total': 0})
         self.login(2)
         def unavailable(method, path, data=None): raise NetworkError('down')
         self.network.call = unavailable
@@ -365,27 +349,28 @@ class NetworkTests(unittest.TestCase):
         del self.app.extensions['headscale']
         self.assertEqual(self.client.get('/api/network/summary').json, empty)
         self.app.extensions['headscale'] = FakeNetwork()
+        self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         self.directory.members[2]['attributes']['portal']['grants']['network'] = {'state':'deny'}
         self.login(2)
         response = self.client.get('/api/network/summary')
-        self.assertEqual((response.status_code, response.json), (200, empty))
-        self.assertEqual(self.app.extensions['headscale'].calls, [])
+        self.assertEqual((response.status_code, response.json), (200, {'online': 0, 'total': 1}))
+        self.assertEqual(self.app.extensions['headscale'].calls, [('GET', 'node', None)])
 
     def test_new_device_page_and_key_page_preselect_the_system(self):
+        self.directory.members[2]['attributes']['portal']['amax_role'] = 'member'
         self.login(2)
-        response = self.client.get('/network/new')
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b'action="/network/key"', response.data)
-        self.assertNotIn(b'name="group"', response.data)
-        self.assertEqual(self.network.calls, [])
-        self.assertIn(b'id="os-win" class="os-r" checked', self.post('/network/key', os='win').data)
-        self.assertIn(b'id="os-unix" class="os-r" checked', self.post('/network/key', os='other').data)
+        self.assertEqual(self.client.get('/network/new').status_code, 403)
         self.assertEqual(self.client.get('/manage/network/new').status_code, 403)
         self.login(1)
         response = self.client.get('/manage/network/new')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b'name="group"', response.data)
         self.assertIn(b'action="/manage/network/key"', response.data)
-        self.assertIn(b'<option value="202">member2</option>', response.data)
-        self.assertIn(b'value="tag:member"', response.data)
+        for os, expected in [('win', 'win'), ('other', 'unix')]:
+            page = self.post('/manage/network/key', member_id='id2', lab='false', os=os)
+            self.assertIn(f'id="os-{expected}" class="os-r" checked', page.text)
+        self.assertNotIn(b'<option value="202">member2</option>', response.data)
+        self.assertNotIn(b'value="tag:member"', response.data)
 
     def test_list_shows_only_pending_codes_and_device_states(self):
         soon = (datetime.now(timezone.utc)+timedelta(minutes=30)).isoformat()

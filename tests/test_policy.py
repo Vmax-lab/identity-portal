@@ -10,29 +10,30 @@ class AccessTests(unittest.TestCase):
                                                                    "realname": {"cohort": "23", "advisor": "导师", "name": "成员"}}}}
         self.app = {"id": "media", "enabled": True, "integrated": True, "mode": "approval"}
 
-    def test_registration_opens_amax_and_mission_but_media_and_devices_need_a_grant(self):
-        for app_id in ['amax', 'mission']:
+    def test_media_requires_portal_role_even_with_an_old_grant(self):
+        for app_id in ['amax', 'mission', 'network']:
             self.app.update(id=app_id)
             self.assertTrue(desired_decision(self.user, self.app, 100)['allowed'])
-        for app_id in ['media', 'network']:
-            self.app.update(id=app_id)
-            self.assertEqual(desired_decision(self.user, self.app, 100)['state'], 'not_granted')
-        self.user['attributes']['portal']['grants'] = {'media': {'state': 'allow'}, 'network': {'state': 'allow'}}
         self.app.update(id='media')
+        self.assertEqual(desired_decision(self.user, self.app, 100)['state'], 'not_granted')
+        self.user['attributes']['portal']['grants'] = {'media': {'state': 'allow'}, 'network': {'state': 'allow'}}
+        self.assertFalse(desired_decision(self.user, self.app, 100)['allowed'])
+        self.user['attributes']['portal']['portal_admin'] = True
         self.assertTrue(desired_decision(self.user, self.app, 100)['allowed'])
         self.app.update(id='network', access_type='devices', integrated=False)
         self.assertTrue(decision(self.user, self.app, 100)['allowed'])
 
-    def test_denial_overrides_default_and_grant(self):
+    def test_old_denials_do_not_block_admins(self):
         grants = self.user['attributes']['portal']['grants']
         self.app.update(id='amax')
         grants['amax'] = {'state': 'deny'}
-        self.assertFalse(decision(self.user, self.app, 100)['allowed'])
+        self.assertTrue(decision(self.user, self.app, 100)['allowed'])
         grants.clear()
         self.assertTrue(decision(self.user, self.app, 100)['allowed'])
         self.app.update(id='media')
         grants['media'] = {'state': 'deny'}
-        self.assertEqual(desired_decision(self.user, self.app, 100)['state'], 'denied')
+        self.user['attributes']['portal']['owner'] = True
+        self.assertTrue(desired_decision(self.user, self.app, 100)['allowed'])
 
     def test_disabled_account_or_app_is_never_open(self):
         self.app["mode"] = "default"
@@ -49,7 +50,7 @@ class AccessTests(unittest.TestCase):
 
     def test_management_roles_are_independent_and_boolean(self):
         attrs = self.user['attributes']['portal']
-        attrs.update(manages=['media', 'network'], amax_role='admin')
+        attrs.update(manages=['media', 'network'], amax_role='member')
         for owner, portal, network in [(False, False, False), (True, False, False), (False, True, False),
                                        (False, False, True), (False, True, True), ('true', 1, 'yes')]:
             attrs.update(owner=owner, portal_admin=portal, network_admin=network)
@@ -58,7 +59,11 @@ class AccessTests(unittest.TestCase):
             self.assertEqual(can_manage_network(self.user), owner is True or network is True)
             self.assertEqual(can_manage(self.user, owner_only=True), owner is True)
             self.assertEqual(can_manage_network(self.user, owner_only=True), owner is True)
-            self.assertFalse(desired_decision(self.user, self.app)['allowed'])
+            self.assertEqual(desired_decision(self.user, self.app)['allowed'], owner is True or portal is True)
+        attrs.update(owner=False, portal_admin=False, network_admin=False, amax_role='admin')
+        self.assertTrue(can_manage_network(self.user))
+        self.assertFalse(can_manage_network(self.user, owner_only=True))
+        self.assertFalse(can_manage(self.user))
         attrs.update(owner=True, portal_admin=True, network_admin=True)
         for active, identity in [(False, 'valid'), (True, '')]:
             attrs['id'] = identity
@@ -84,7 +89,7 @@ class AccessTests(unittest.TestCase):
         item, = inventory([self.user])
         self.assertEqual(self.user, before)
         self.assertNotIn('not-shown', str(item))
-        self.assertEqual(len(item['切换后失去']), 3)
+        self.assertEqual(len(item['切换后失去']), 2)
         attrs.update(network_admin=True)
         self.assertEqual(len(next(inventory([self.user]))['切换后失去']), 2)
         attrs.update(owner=True)
@@ -95,7 +100,7 @@ class AccessTests(unittest.TestCase):
     def test_media_is_not_open_until_the_current_operation_is_applied(self):
         self.app['requires_provisioning'] = True
         attrs = self.user['attributes']['portal']
-        attrs['grants']['media'] = {'state': 'allow', 'revision': 'operation-2'}
+        attrs['portal_admin'] = True
         self.assertTrue(desired_decision(self.user, self.app)['allowed'])
         self.assertFalse(decision(self.user, self.app)['allowed'])
         attrs['provisioning'] = {'media': {'state': 'applied', 'revision': 'initial:operation-1'}}
@@ -111,8 +116,8 @@ class AccessTests(unittest.TestCase):
             confirm_media(attrs, attrs['provisioning']['media'], 100)
             self.assertTrue(decision(self.user, self.app, 101)['allowed'])
             self.assertFalse(decision(self.user, self.app, 190)['allowed'])
-        attrs['grants']['media']['state'] = 'deny'
-        self.assertFalse(decision(self.user, self.app)['allowed'])
+        attrs['portal_admin'] = False
+        self.assertFalse(desired_decision(self.user, self.app)['allowed'])
 
     def test_legacy_admin_is_explicitly_not_migrated(self):
         self.user['attributes']['portal']['legacy_media'] = {'id': 'old-admin'}
@@ -122,7 +127,8 @@ class AccessTests(unittest.TestCase):
 
     def test_role_label_and_site_names_use_unified_names(self):
         self.user['attributes']['portal']['amax_role'] = 'admin'
-        self.assertEqual(role_label(self.user), 'STARGATE 管理员')
+        self.assertEqual(role_label(self.user), '网络管理员（随 STARGATE 管理员）')
+        self.assertEqual(role_label(self.user, owner_only=True), 'STARGATE 管理员')
         self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
         self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')
         self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'Emby')
