@@ -61,7 +61,7 @@ class AccessTests(unittest.TestCase):
             self.assertEqual(can_manage_network(self.user, owner_only=True), owner is True)
             self.assertEqual(desired_decision(self.user, self.app)['allowed'], owner is True or portal is True)
         attrs.update(owner=False, portal_admin=False, network_admin=False, amax_role='admin')
-        self.assertTrue(can_manage_network(self.user))
+        self.assertFalse(can_manage_network(self.user))
         self.assertFalse(can_manage_network(self.user, owner_only=True))
         self.assertFalse(can_manage(self.user))
         attrs.update(owner=True, portal_admin=True, network_admin=True)
@@ -89,7 +89,7 @@ class AccessTests(unittest.TestCase):
         item, = inventory([self.user])
         self.assertEqual(self.user, before)
         self.assertNotIn('not-shown', str(item))
-        self.assertEqual(len(item['切换后失去']), 2)
+        self.assertIn('全网设备和接入码', item['切换后失去'])
         attrs.update(network_admin=True)
         self.assertEqual(len(next(inventory([self.user]))['切换后失去']), 2)
         attrs.update(owner=True)
@@ -127,7 +127,9 @@ class AccessTests(unittest.TestCase):
 
     def test_role_label_and_site_names_use_unified_names(self):
         self.user['attributes']['portal']['amax_role'] = 'admin'
-        self.assertEqual(role_label(self.user), '网络管理员（随 STARGATE 管理员）')
+        self.assertEqual(role_label(self.user), 'STARGATE 管理员')
+        self.user['attributes']['portal']['network_admin'] = True
+        self.assertEqual(role_label(self.user), '网络管理员 · STARGATE 管理员')
         self.assertEqual(role_label(self.user, owner_only=True), 'STARGATE 管理员')
         self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
         self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')

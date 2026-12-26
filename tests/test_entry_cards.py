@@ -120,7 +120,8 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual(css.count('view-transition-name:satellites'), 1)
         self.assertRegex(shared, r'@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}')
         self.login(2)
-        self.directory.members[2]['attributes']['portal']['grants'] = {'network': {'state': 'allow', 'revision': 'g1'}}
+        self.assertNotIn('data-land="t"', self.client.get('/').text)
+        self.directory.members[2]['attributes']['portal']['network_admin'] = True
         self.assertRegex(self.client.get('/').text, r'<a [^>]*href="/network"[^>]*data-land="t"|<a [^>]*data-land="t"[^>]*href="/network"')
 
     def test_the_gate_shows_the_same_world_and_names_no_platform(self):

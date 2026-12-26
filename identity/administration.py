@@ -135,8 +135,6 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 abort(403)
             if target['pk'] == g.user['pk'] or attrs.get('owner') is True:
                 raise ValueError('不能更改自己或所有者的管理员身份。')
-            if key == 'network_admin' and attrs.get('amax_role') == 'admin':
-                raise ValueError('网络管理权限随 STARGATE 管理员生效，不能单独修改。')
             if key == 'amax_role':
                 revoked = attrs.get(key) == 'admin' and value == 'member'
             else:
@@ -154,8 +152,7 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 store.revoke_sessions(target['pk'])
             audit('account.roles', attrs['id'], {key: value})
         if publish():
-            flash('STARGATE 管理权限已更新，网络管理权限随之重新计算。' if key == 'amax_role'
-                  else '已更新这项管理权限。')
+            flash('已更新这项管理权限。')
         return redirect(app.extensions['manage_return']('/manage'))
 
     @app.post('/manage/recovery')

@@ -251,20 +251,18 @@ class LabelTests(unittest.TestCase):
         self.directory.members[3]['is_active'] = False
         self.assertEqual(self.client.get('/network').status_code, 401)
 
-    def test_role_is_computed_each_request_and_cannot_be_toggled_separately(self):
+    def test_network_role_is_editable_for_stargate_admins(self):
         attrs = self.directory.members[2]['attributes']['portal']
         attrs['amax_role'] = 'admin'
-        detail = self.page('/manage/members/id2')['member']
-        item = next(r for r in detail['roles']['items'] if r['key'] == 'network_admin')
-        self.assertEqual((item['active'], item['editable'], item['source']), (True, False, '随 STARGATE 管理员'))
-        for value in ('false', 'true'):
-            self.assertEqual(self.post('/manage/roles', user_pk='2', network_admin=value).status_code, 400)
+        for value in ('true', 'false'):
+            self.assertEqual(self.post('/manage/roles', user_pk='2', network_admin=value).status_code, 302)
+            self.assertEqual(attrs['amax_role'], 'admin')
+            roles = self.page('/manage/members/id2')['member']['roles']
+            self.assertTrue(roles['editable'])
+            item = next(r for r in roles['items'] if r['key'] == 'network_admin')
+            self.assertEqual(item, {'key': 'network_admin', 'label': '网络管理员',
+                                    'active': value == 'true', 'paused': False})
         self.login(2)
-        self.assertTrue(self.client.get('/api/me').json['user']['network_manager'])
-        self.assertEqual(self.client.get('/manage').status_code, 403)
-        self.assertEqual(self.label().status_code, 302)
-        self.assertNotIn('network_admin', attrs)
-        attrs['amax_role'] = 'member'
         self.assertFalse(self.client.get('/api/me').json['user']['network_manager'])
         self.assertEqual(self.label().status_code, 403)
 
@@ -293,20 +291,19 @@ class LabelTests(unittest.TestCase):
         self.assertIn('请选择 lab 或一位成员', res.text)
         self.assertFalse(any(m == 'POST' for m, _, _ in self.network.calls))
 
-    def test_owner_demotion_removes_inherited_access_and_ends_old_session(self):
+    def test_new_stargate_admin_needs_separate_network_appointment(self):
         owner = self.client
-        attrs = self.directory.members[2]['attributes']['portal']
         self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='admin').status_code, 302)
         self.client = self.app.test_client()
         self.login(2)
-        admin = self.client
-        self.assertEqual(self.client.get('/manage/network').status_code, 200)
-        self.client = owner
-        self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='member').status_code, 302)
-        self.assertNotIn('network_admin', attrs)
-        self.assertEqual(admin.get('/manage/network').status_code, 401)
-        self.login(2)
         self.assertEqual(self.client.get('/manage/network').status_code, 403)
+        self.assertEqual(self.post('/manage/network/key', owner='lab').status_code, 403)
+        self.assertNotIn('data-app-id="network"', self.client.get('/').text)
+        self.client = owner
+        self.assertEqual(self.post('/manage/roles', user_pk='2', network_admin='true').status_code, 302)
+        self.login(2)
+        self.assertEqual(self.client.get('/manage/network').status_code, 200)
+        self.assertEqual(self.post('/manage/network/key', owner='lab').status_code, 200)
 
     def run_import(self, rows, *options):
         from identity import import_network_labels
@@ -537,7 +534,9 @@ class LabelTests(unittest.TestCase):
 
     def test_explicit_network_role_survives_stargate_changes(self):
         attrs = self.directory.members[2]['attributes']['portal']
-        attrs.update(network_admin=True, amax_role='admin')
+        attrs['network_admin'] = True
+        self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='admin').status_code, 302)
+        self.assertIs(attrs['network_admin'], True)
         self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='member').status_code, 302)
         self.login(2)
         self.assertTrue(self.client.get('/api/me').json['user']['network_manager'])

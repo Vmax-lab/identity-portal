@@ -131,18 +131,17 @@ class TailViewTests(unittest.TestCase):
         self.assertIn('action="/manage/network/key"', page)
 
 
-class InheritedRoleTests(unittest.TestCase):
+class IndependentRoleTests(unittest.TestCase):
     setUp = fixtures.HttpPermissionTests.setUp
     tearDown = fixtures.HttpPermissionTests.tearDown
     login = fixtures.HttpPermissionTests.login
 
-    def test_stargate_admin_role_is_read_only(self):
+    def test_owner_can_grant_and_revoke_network_role_on_both_member_views(self):
         self.login(1)
         target = self.directory.members[2]['attributes']['portal']
-        path = '/manage/members/' + target['id']
-        page = self.client.get(path).text
-        self.assertIn('随 STARGATE 管理员', page)
-        self.assertNotIn('name="network_admin"', page)
-        self.assertIn('name="amax_role"', page)
-        target['amax_role'] = 'member'
-        self.assertIn('name="network_admin"', self.client.get(path).text)
+        for enabled, action in ((False, '授予'), (True, '撤销')):
+            target['network_admin'] = enabled
+            for path in ('/manage', '/manage/members/' + target['id']):
+                page = self.client.get(path).text.split('id="m-2"', 1)[1].split('</article>', 1)[0]
+                self.assertIn('data-ok="' + action + '网络管理员"', page)
+                self.assertIn('data-ok="撤销STARGATE 管理员"', page)

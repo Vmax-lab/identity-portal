@@ -123,11 +123,13 @@ class MemberPageTests(unittest.TestCase):
                           '永久删除', '导师', '邀请成员', '/manage/settings'):
             self.assertNotIn(forbidden, response.text)
 
-    def test_compute_admin_is_network_only_and_unauthorized_visitors_are_refused(self):
-        self.login(3)
-        for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
-            self.assertEqual(self.client.get(path).status_code, 403, path)
+    def test_compute_admin_and_ordinary_member_cannot_view_member_details(self):
+        for pk in (2, 3):
+            self.login(pk)
+            for path in ('/manage/members/id1', '/manage/members/id2', '/manage/members/id3', '/manage/members/no-such'):
+                self.assertEqual(self.client.get(path).status_code, 403, path)
         self.assertEqual(self.network.calls, [])
+        self.directory.members[2]['attributes']['portal']['network_admin'] = True
         self.login(2)
         response, (_, ctx) = self.fetch('/manage/members/id1')
         self.assertEqual(response.status_code, 200)

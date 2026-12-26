@@ -22,7 +22,7 @@ class RoleEntryTests(unittest.TestCase):
 
     def test_roles_control_all_entry_surfaces_and_both_issuance_routes(self):
         for role, value, sites in [('owner', True, 'smte'), ('network_admin', True, 'smt'),
-                                   ('amax_role', 'admin', 'smt'), ('portal_admin', True, 'sme'),
+                                   ('amax_role', 'admin', 'sm'), ('portal_admin', True, 'sme'),
                                    ('amax_role', 'member', 'sm')]:
             with self.subTest(role=role, value=value):
                 attrs = self.directory.members[2]['attributes']['portal']
@@ -69,12 +69,15 @@ class RoleEntryTests(unittest.TestCase):
                     self.assertEqual(self.network.calls, [])
 
     def test_role_loss_is_immediate_and_disabled_member_is_locked_out(self):
+        attrs = self.directory.members[2]['attributes']['portal']
+        attrs['network_admin'] = True
         self.login(2)
         self.assertEqual(self.client.get('/manage/network/new').status_code, 200)
         old = self.client
         self.client = self.app.test_client()
         self.login(1)
-        self.assertEqual(self.post('/manage/roles', user_pk='2', amax_role='member').status_code, 302)
+        self.assertEqual(self.post('/manage/roles', user_pk='2', network_admin='false').status_code, 302)
+        self.assertEqual(attrs['amax_role'], 'admin')
         self.assertEqual(old.get('/manage/network/new').status_code, 401)
         self.login(2)
         self.assertNotIn('data-app-id="network"', self.client.get('/').text)
@@ -86,10 +89,8 @@ class RoleEntryTests(unittest.TestCase):
 
     def test_contact_names_are_current_and_limited_to_enabled_network_managers(self):
         self.login(3)
-        self.assertIn('Member 1、Member 2', self.client.get('/network').text)
-        attrs = self.directory.members[2]['attributes']['portal']
-        attrs.update(amax_role='member', portal_admin=True)
         self.assertNotIn('Member 2', self.client.get('/network').text)
+        attrs = self.directory.members[2]['attributes']['portal']
         attrs['network_admin'] = True
         self.assertIn('Member 1、Member 2', self.client.get('/network').text)
         self.directory.members[2]['is_active'] = False
@@ -144,7 +145,7 @@ class RoleEntryTests(unittest.TestCase):
         page = self.client.get('/network').text
         self.assertIn('要添加设备，找网络管理员要接入码', page)
         self.assertIn('Member 1', page)
-        self.assertIn('Member 2', page)
+        self.assertNotIn('Member 2', page)
         self.assertIn('My device', page)
         self.assertIn('Other device', page)
         self.assertIn('#'+code['id'], page)
