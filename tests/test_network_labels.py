@@ -59,6 +59,43 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.page()['nodes'], [])
         self.assertTrue(next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')['unassigned'])
 
+    def test_owner_missing_uses_resolved_membership_not_display_name(self):
+        def device():
+            return next(n for n in self.page('/manage/network')['nodes'] if n['id'] == '10')
+
+        self.assertEqual(self.label(lab='true').status_code, 302)
+        self.directory.members[3]['name'] = '归属待核对'
+        self.assertIs(device()['owner_missing'], False)
+        self.directory.members[3]['is_active'] = False
+        missing = device()
+        self.assertIs(missing['owner_missing'], True)
+        self.assertIsNone(missing['member_id'])
+        self.assertEqual(missing['ownerName'], '归属待核对')
+        self.assertIs(missing['lab'], True)
+        for tags, expected in [(['tag:p99'], True), (['tag:owner'], False), (['tag:lab'], False),
+                               (['tag:server', 'tag:p99'], False), (['tag:unassigned'], False), ([], False)]:
+            with self.subTest(tags=tags):
+                self.network.nodes[0]['tags'] = tags
+                self.assertIs(device()['owner_missing'], expected)
+
+    def test_unused_key_lab_uses_tags_not_display_labels(self):
+        def unused():
+            return {k['id']: k for k in self.page('/manage/network')['keys']}
+
+        self.network.keys[0]['tags'] = ['tag:lab']
+        self.network.keys.extend([{'id': '33', 'aclTags': ['tag:p01', 'tag:lab']},
+                                  {'id': '44', 'aclTags': ['tag:p01']},
+                                  {'id': '55', 'aclTags': ['tag:lab'], 'used': True}])
+        keys = unused()
+        self.assertEqual(keys['33']['labels'], ['lab 共用', '个人设备'])
+        self.assertNotIn('55', keys)
+        self.assertNotIn('secret-', str(keys))
+        for labels in (['改名'], ['lab 共用']):
+            with patch('identity.network.tag_labels', return_value=labels):
+                keys = unused()
+            for key_id, shared in [('11', True), ('22', False), ('33', True), ('44', False)]:
+                self.assertIs(keys[key_id]['lab'], shared)
+
     def test_credentials_csrf_and_strict_label_fields(self):
         path = '/manage/network/labels'
         self.assertEqual(self.client.post(path).status_code, 403)
@@ -183,6 +220,9 @@ class LabelTests(unittest.TestCase):
         self.assertEqual(self.label().status_code, 302)
         with self.store.connect(write=True) as db:
             db.execute('ALTER TABLE network_members RENAME COLUMN number TO broken')
+        ctx = self.page('/manage/network')
+        self.assertIs(ctx['labels_available'], False)
+        self.assertIs(next(n for n in ctx['nodes'] if n['id'] == '10')['owner_missing'], False)
         self.assertEqual(self.client.get('/account').status_code, 200)
         self.assertEqual(self.page()['nodes'], [])
         self.assertEqual(self.post('/network/node', id='10', action='delete').status_code, 403)

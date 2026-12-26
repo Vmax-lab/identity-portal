@@ -20,17 +20,20 @@
 - `nodes` 保留 `id`、`label`、`ipv4`、`ipv6`、`state`（`on/off/exp`）、`expires`、`seen`、`labels` 等。把编号当字符串，地址可能为空。新字段 `lab` 是布尔值，`unassigned` 为真时提示「还没设是谁的，暂时连不上」。不要用原生用户编号 `ownerId` 选择成员。
 - 管理页节点用 `member_id` 预选归属，null 表示没有可选归属。`ownerName` 是展示文字。管理员页和管理员签发页都有 `label_members`，每项含 `id`（稳定身份编号）、`name`、`username`、`owner`（布尔）。下拉框展示姓名和用户名，提交 id。若已有编号不在候选中，提示重新选择，不能默选第一人。
 - `protected=true` 表示基础设施，隐藏归属选择器，传 `member_id=`，仅切换 lab。后端保留原有基础设施和所有者标签。管理员列表可继续改名、撤销、删除。若 `labels_available=false`，暂停修改归属和签发，提示「暂时读不到设备归属，请稍后再试」。不把读取故障说成未设置。
+- `nodes[].owner_missing` 是布尔值。设备有明确的个人或所有者标签，但在可选成员中找不到唯一对应成员时为 true，含同时共用的设备。管理页用 `manager and labels_available and node.owner_missing` 提示重新选择。未分配、仅 lab、受保护的基础设施和归属读取失败时为 false。保留 `ownerName` 供显示。
+- `keys[].lab` 是布尔值。待用接入码带 lab 权限时为 true，含同时指定成员的码。直接用 `key.lab` 判断共用，保留 `labels` 供显示。
 - `lab_nodes` 每项严格限于 `label`、`ipv4`、`ipv6`、`state`。只显示名称、Tail 地址和状态，不放操作按钮，不与 `nodes` 合并。同一设备兼有个人和 lab 时，个人页只展示在这里。
 
 ```json
 {
   "label_members": [{"id":"sample-7","name":"示例成员","username":"member7","owner":false}],
-  "nodes": [{"id":"701","label":"sample-tablet","ipv4":"192.0.2.7","ipv6":null,"state":"on","member_id":"sample-7","ownerName":"示例成员","lab":false,"protected":false,"unassigned":false}],
+  "nodes": [{"id":"701","label":"sample-tablet","ipv4":"192.0.2.7","ipv6":null,"state":"on","member_id":"sample-7","ownerName":"示例成员","owner_missing":false,"lab":false,"protected":false,"unassigned":false}],
+  "keys": [{"id":"81","user":{"name":"示例成员"},"lab":true,"labels":["lab 共用","个人设备"],"reusable":false,"minutes":32}],
   "lab_nodes": [{"label":"sample-screen","ipv4":"192.0.2.8","ipv6":null,"state":"off"}]
 }
 ```
 
-上面合并列出三种结构。实际个人页不传成员名单，管理页的 `lab_nodes` 为空。
+上面合并列出四种结构。实际个人页不传成员名单，管理页的 `lab_nodes` 为空。
 
 ## 写请求
 

@@ -94,12 +94,14 @@ def _format_nodes(raw_nodes, config, *, members=(), slots=None, now=None):
         assigned = [m for m in members if belongs(raw, m, slots)]
         member = assigned[0] if len(assigned) == 1 else None
         fixed = protected(raw, config)
+        has_owner = owner_tag(values) is not None
         unassigned = not values or values == {UNASSIGNED}
         node.update(id=str(raw['id']), label=node['givenName'] or node['name'],
                     tags=sorted(values), labels=tag_labels(values), lab=LAB in values,
                     member_id=identity(member) if member and not fixed and values else None,
+                    owner_missing=slots is not None and not fixed and has_owner and member is None,
                     ownerName=('基础设施' if fixed else member['name'] if member else
-                               '归属待核对' if owner_tag(values) else '未分配'),
+                               '归属待核对' if has_owner else '未分配'),
                     protected=fixed, unassigned=unassigned,
                     state='exp' if expiry and expiry <= now else 'on' if node['online'] else 'off',
                     expires=expiry and expiry.isoformat(), seen=seen and ago(seen, now),
@@ -116,9 +118,10 @@ def _format_unused_keys(raw_keys, *, members=(), slots=None, now=None):
         expires = moment(key.get('expiration'))
         if not key.get('used') and (expires is None or expires > now):
             owners = [m for m in members if belongs(key, m, slots)]
+            values = tags(key)
             unused.append({'id': str(key['id']), 'reusable': key.get('reusable'),
                            'user': {'name': owners[0]['name']} if len(owners) == 1 else None,
-                           'labels': tag_labels(tags(key)),
+                           'labels': tag_labels(values), 'lab': LAB in values,
                            'minutes': expires and ceil((expires-now).total_seconds()/60)})
     return unused
 
