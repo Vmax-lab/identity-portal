@@ -1,0 +1,22 @@
+{# The list and the join page share a single picker. The select remains the only submitted member field. #}
+{% macro assignment(members, issuing=false) -%}
+<div class="assignment">
+  <div class="recipient" data-recipient>
+    <label id="recipient-label" for="recipient">{{ '给谁用' if issuing else '是谁的' }}</label>
+    <select id="recipient" name="member_id">
+      <option value="">不指定成员</option>
+      {% for member in members %}<option value="{{ member.id }}" data-name="{{ member.name }}">{{ member.name }} · @{{ member.username }}</option>{% endfor %}
+    </select>
+    <div class="picker" hidden>
+      <input id="find-person" type="text" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-expanded="false" aria-controls="choices" placeholder="搜索姓名或用户名">
+      <button type="button" data-clear aria-label="清空归属" hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <div class="choices" hidden><ul id="choices" role="listbox" aria-labelledby="recipient-label"></ul><p role="status" hidden>没有找到这位成员</p></div>
+    </div>
+  </div>
+  {% if not issuing %}<p data-fixed hidden>基础设施只能调整共用设置。</p>{% endif %}
+  <div class="sharing" role="radiogroup" aria-label="lab 共用"><span>lab 共用</span>
+    <div class="toggle"><label data-no><input type="radio" name="lab" value="false" checked>关</label><label data-yes><input type="radio" name="lab" value="true">开</label></div>
+  </div>
+</div>
+<p class="impact" data-impact id="effect" role="status">请选择成员，或打开 lab 共用。</p>
+{%- endmacro %}

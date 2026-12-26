@@ -16,7 +16,10 @@
 {% if access.allowed and access.state!='devices' %}<a class="button" href="{{ app.url }}"{% if app.id not in ('amax', 'mission') %} target="_blank" rel="noopener noreferrer">在新标签页打开{% else %}>进入{% endif %}</a>
 {% elif access.state=='devices' %}<a class="button" href="/network{{ keep }}">我的设备</a><p class="svc-note">可自助领取一次性接入码，无需另注册账号。</p>
 {% elif access.state=='legacy' %}<a class="button" href="{{ app.url }}" target="_blank" rel="noopener noreferrer">使用原 Emby 账号</a><p class="svc-note">你的旧 Emby 管理员账号保留原权限与登录方式，暂未迁移到统一登录。</p>
-{% elif access.state in ('denied', 'not_granted') %}<p class="svc-note">{% if not app.integrated %}现有接入方式继续保留，统一账号接入尚未完成。{% elif access.state=='denied' %}此账号暂不能使用 {{ site_name(app) }}。{% else %}尚未开通 {{ site_name(app) }}，需要单独开通。{% endif %}要使用，请联系{{ '网络管理员' if app.id == 'network' else '站务管理员' }}。</p>
+{% elif access.state in ('denied', 'not_granted') %}
+{% set viewer = app.id=='network' and g.network_viewer %}
+{% if viewer %}<a class="button" href="/network{{ keep }}">查看设备</a>{% endif %}
+<p class="svc-note">{% if viewer and app.integrated %}可以查看实验室共用设备。要接入新设备，请联系网络管理员开通 Tail。{% else %}{% if not app.integrated %}现有接入方式继续保留，统一账号接入尚未完成。{% elif access.state=='denied' %}此账号暂不能使用 {{ site_name(app) }}。{% else %}尚未开通 {{ site_name(app) }}，需要单独开通。{% endif %}要使用，请联系{{ '网络管理员' if app.id == 'network' else '站务管理员' }}。{% endif %}</p>
 {% elif access.state=='needs_profile' %}<a class="button" href="#profile">补全资料</a><p class="svc-note">填好届、导师和姓名后就能使用。</p>
 {% elif not app.integrated and access.state=='planned' %}<p class="svc-note">现有接入方式继续保留，统一账号接入尚未完成。</p>
 {% elif access.state=='provisioning' %}<form action="/account">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<button class="button">刷新状态</button></form><p class="svc-note">{{ site_name(app) }} 正在开通，稍后即可使用。</p>

@@ -12,9 +12,10 @@
     network: {title: 'Tail', sub: '设备接入', also: '网络 虚拟局域网'},
     media: {title: 'Emby', sub: '影音', also: '电影 剧集'},
   };
-  // 网络管理员管理全部设备，不需要自己开通虚拟局域网也能进。
+  // Tail grants control enrolment. A member without a grant can still view the shared list.
   const canEnter = (app, user) => app.access.allowed || app.access.state === 'legacy' || (app.id === 'network' && !!user?.network_manager);
   const link = (app, user) => {
+    if (app.id === 'network' && user?.network_viewer) return '/network';
     if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);
     // Tail means one's own devices; everyone's devices are a separate item for network managers.
     if (app.id === 'network') return app.access.allowed ? '/network' : '/manage/network';
@@ -49,8 +50,13 @@
     const out = apps.filter(app => canEnter(app, user)).map(app => ({
       group: '入口', label: META[app.id]?.title || app.name, desc: META[app.id]?.sub || app.description || '',
       href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: [app.id, app.name, META[app.id]?.also].join(' ')}));
+    const tail = apps.find(app => app.id === 'network');
+    if (tail && user.network_viewer && !canEnter(tail, user))
+      out.push({group: '入口', label: 'Tail', desc: '我的设备与实验室共用', href: '/network', icon: 'network', keys: 'tail network 设备 共用'});
+    if (tail && user.network_viewer && user.network_manager)
+      out.push({group: '操作', label: '全部设备', hint: 'Tail', href: '/manage/network', icon: 'network', keys: 'tail 设备管理 归属 lab'});
     out.push({group: '操作', label: '修改密码', hint: '身份服务', href: '/account/password?next=' + encodeURIComponent(location.pathname), icon: 'lock', keys: 'password'});
-    if (apps.some(app => app.id === 'network' && canEnter(app, user)))
+    if (tail && canEnter(tail, user))
       out.push({group: '操作', label: '给新设备生成接入码', hint: 'Tail', href: user.network_manager ? '/manage/network/new' : '/network/new', icon: 'network', keys: 'tail network device key'});
     if (user?.manager) out.push({group: '操作', label: '成员管理', hint: '站务管理', href: '/manage', icon: 'people', keys: 'manage members admin'});
     out.push({group: '操作', label: '账号与安全', hint: '资料、密码和我的服务', href: '/account', icon: 'pass', keys: 'account profile 个人中心'});

@@ -11,7 +11,7 @@
 {% for place in windows %}<a class="place" href="{{ place.href }}" data-site="{{ place.id }}"{% if place.here %} aria-current="page"{% elif place.app and place.app.shut %} data-shut{% endif %}><img src="/places/{{ place.view }}.webp" alt="" loading="lazy" decoding="async" draggable="false"><span class="place-words"><b>{{ site_name(place.app) if place.app else 'J4RV1S 主站' }}</b><small>{% if not place.app %}账号与入口{% elif place.app.shut %}{{ place.app.access.label }}，查看原因{% else %}{{ site_use(place.app) }}{% endif %}</small></span>{% if place.here %}<em>当前</em>{% endif %}</a>
 {% endfor %}</nav>
 <div class="menu-id"><span class="av big" aria-hidden="true"><span class="ident" data-ident="{{ user.username }}"></span></span><p class="menu-who"><span><b>{{ user.name }}</b> · {{ site }}</span><span>@{{ user.username }} · {{ role_label(user) }}</span></p></div>
-<a href="/account">账号与安全<span>资料、密码和我的服务</span></a>{% if can_use('network') %}<a href="/network">我的设备<span>Tail 设备接入</span></a>{% else %}<a href="/account#network">我的设备<span>查看 Tail 资格</span></a>{% endif %}
+<a href="/account">账号与安全<span>资料、密码和我的服务</span></a>{% if g.network_viewer|default(can_use('network')) %}<a href="/network">我的设备<span>Tail · 实验室共用</span></a>{% else %}<a href="/account#network">我的设备<span>查看 Tail 资格</span></a>{% endif %}
 {% if g.manager or g.network_manager %}<div class="menu-group"><p>管理</p><a href="{{ '/manage' if g.manager else '/manage/network/members' }}">成员管理</a>{% if g.network_manager %}<a href="/manage/network">设备管理</a>{% endif %}</div>{% endif %}
 {% if g.manager %}<div class="menu-group"><p>本站</p><a href="/manage/settings">设置</a></div>{% endif %}
 {{ logout_here(csrf) }}</div></details>{% endmacro %}

@@ -313,7 +313,7 @@ class NetworkTests(unittest.TestCase):
         self.assertIn(b'My device', response.data)
         self.assertIn(b'Other device', response.data)
         self.assertIn('Member 2', response.text)
-        self.assertIn('Headscale #202', response.text)
+        self.assertNotIn('Headscale #202', response.text)
         self.assertNotIn(b'secret-', response.data)
         self.assertEqual(self.post('/manage/network/node', id='20', action='expire').status_code, 302)
         self.assertEqual(self.post('/manage/network/node', id='20', action='delete').status_code, 302)
@@ -384,8 +384,8 @@ class NetworkTests(unittest.TestCase):
         self.login(1)
         response = self.client.get('/manage/network/new')
         self.assertIn(b'action="/manage/network/key"', response.data)
-        self.assertIn(b'<option value="202">member2</option>', response.data)
-        self.assertIn(b'value="tag:member"', response.data)
+        self.assertNotIn(b'<option value="202">member2</option>', response.data)
+        self.assertNotIn(b'value="tag:member"', response.data)
 
     def test_list_shows_only_pending_codes_and_device_states(self):
         soon = (datetime.now(timezone.utc)+timedelta(minutes=30)).isoformat()
