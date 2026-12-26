@@ -61,7 +61,7 @@ class RoleEntryTests(unittest.TestCase):
                 if manager:
                     self.assertEqual((old.status_code, old.location), (302, '/manage/network/new'))
                     self.assertEqual((page.status_code, code.status_code), (200, 200))
-                    self.assertEqual(self.network.keys[-1]['aclTags'], ['tag:p01'])
+                    self.assertEqual(self.network.keys[-1]['aclTags'], ['tag:p02'])
                 else:
                     for response in (old, page, code):
                         self.assertEqual(response.status_code, 403)
@@ -102,6 +102,8 @@ class RoleEntryTests(unittest.TestCase):
         self.assertIn('#22', self.client.get('/network').text)
         self.assertNotIn('href="/network"', self.client.get('/account').text)
         self.network.nodes[1]['tags'] = []
+        self.assertNotIn('href="/network"', self.client.get('/account').text)
+        self.network.nodes[1]['tags'] = ['tag:p01']
         self.assertIn('href="/network"', self.client.get('/account').text)
         self.assertNotIn('href="/network"', self.client.get('/').text)
 

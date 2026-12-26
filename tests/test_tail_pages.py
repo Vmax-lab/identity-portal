@@ -33,6 +33,7 @@ class TailPageTests(unittest.TestCase):
         self.network.nodes[1]['online'] = True
         self.network.nodes += [self.network.node('30', 'Old phone', self.network.users[1]),
                                {**self.network.node('31', 'Old tablet', self.network.users[1]), 'expiry': past}]
+        self.network.assign(self.app, nodes=self.network.nodes[1:])
 
     def test_revoked_devices_are_counted_on_their_own(self):
         self.login(2)

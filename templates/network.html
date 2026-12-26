@@ -13,7 +13,7 @@
 <label class="search"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span class="sr-only">{{ label }}</span><input type="search" placeholder="{{ hint }}" autocomplete="off" data-search></label>
 {%- endmacro %}
 {% macro device_name(node) -%}
-<div class="c-dev"><span class="dot {{ node.state }}" aria-hidden="true"></span><span class="nm"><strong>{{ node.label }}</strong>{% if available and node.unassigned %}<small class="missing">还没设是谁的，暂时连不上</small>{% endif %}</span></div>
+<div class="c-dev"><span class="dot {{ node.state }}" aria-hidden="true"></span><span class="nm"><strong>{{ node.label }}</strong></span></div>
 {%- endmacro %}
 {% macro address(node) -%}
 <div class="c-ip">{% set ip = node.ipv4 or node.ipv6 %}{% if ip %}<button type="button" class="copy" data-copy="{{ ip }}" aria-label="复制 {{ ip }}"{% if node.ipv4 and node.ipv6 %} title="IPv6 {{ node.ipv6 }}"{% endif %}>{{ ip }}<span class="lbl ic">{{ copy_icon }}</span><span class="ok">已复制</span></button>{% else %}<span class="quiet">还没有地址</span>{% endif %}</div>
@@ -37,15 +37,14 @@
 {% block content %}
 <section data-list aria-label="{{ self.title() }}">
 {% if nodes %}<div class="tools"><div class="seg" role="group" aria-label="按状态"><button type="button" data-filter="all" aria-pressed="true">全部 <b>{{ nodes|length }}</b></button><button type="button" data-filter="on" aria-pressed="false">在线 <b>{{ online }}</b></button><button type="button" data-filter="off" aria-pressed="false">离线 <b>{{ offline }}</b></button>{% if revoked %}<button type="button" data-filter="exp" aria-pressed="false">已撤销 <b>{{ revoked }}</b></button>{% endif %}
-{% if manager and available %}<span class="scopes"><button type="button" data-filter="lab" aria-pressed="false">lab 共用 <b>{{ nodes|selectattr('lab')|list|length }}</b></button><button type="button" data-filter="unassigned" aria-pressed="false">没设归属 <b>{{ nodes|selectattr('unassigned')|list|length }}</b></button></span>{% endif %}</div>
-{% if manager and available %}<select class="by-owner" aria-label="按归属筛选" data-owner-filter><option value="">所有人</option>{% for member in label_members %}<option value="{{ member.id }}">{{ member.name }} · @{{ member.username }}</option>{% endfor %}</select>{% endif %}
+{% if manager and available %}<button type="button" data-filter="lab" aria-pressed="false">lab <b>{{ nodes|selectattr('lab')|list|length }}</b></button>{% endif %}</div>
+{% if manager and available %}<select class="by-owner" aria-label="按归属筛选" data-owner-filter><option value="">所有归属</option>{% for member in label_members %}<option value="member:{{ member.id }}">{{ member.name }} · @{{ member.username }}</option>{% endfor %}</select>{% endif %}
 {{ search_box('搜索设备', '搜索名称或 IP') }}</div>{% endif %}
 <div class="table{{ ' admin' if manager }}">{% if nodes %}<div class="thead" aria-hidden="true"><span>设备</span><span>Tail 地址</span>{% if manager %}<span>归属</span>{% endif %}<span>状态</span><span>有效期</span><span></span></div>
 <ul class="rows" data-devices>{% for node in nodes %}
-{% set unknown = manager and available and node.owner_missing %}
-<li class="trow" data-node="{{ node.id }}" data-state="{{ node.state }}" data-search="{{ ([node.label] + (node.ipAddresses or []))|join(' ')|lower }}"{% if manager and available %} data-owner="{{ node.member_id or '' }}" data-lab="{{ node.lab|lower }}" data-unassigned="{{ node.unassigned|lower }}" data-protected="{{ node.protected|lower }}"{% if unknown %} data-missing-owner{% endif %}{% endif %}>
+<li class="trow" data-node="{{ node.id }}" data-state="{{ node.state }}" data-search="{{ ([node.label] + (node.ipAddresses or []))|join(' ')|lower }}"{% if manager and available %} data-owner="{{ 'lab' if node.lab else 'member:' ~ node.member_id if node.member_id else '' }}"{% endif %}>
 {{ device_name(node) }}{{ address(node) }}
-{% if manager %}<div class="c-own">{% if available %}<button type="button" class="owner" data-edit aria-expanded="false" aria-controls="editor"><span class="sr-only">修改 {{ node.label }} 的归属，</span><span class="owner-name">{{ '基础设施' if node.protected else node.ownerName if node.member_id or unknown else '设置归属' if node.unassigned else 'lab 共用' if node.lab else '归属待核对' }}</span>{% if node.lab and (node.member_id or node.protected or unknown) %}<small>lab 共用</small>{% endif %}</button>{% elif labels_available is undefined and node.ownerName %}{{ node.ownerName }}{% else %}暂时读不到{% endif %}</div>{% endif %}
+{% if manager %}<div class="c-own">{% if available %}<button type="button" class="owner" data-edit aria-expanded="false" aria-controls="editor"><span class="sr-only">修改 {{ node.label }} 的归属，</span><span class="owner-name">{{ node.ownerName }}</span></button>{% elif labels_available is undefined and node.ownerName %}{{ node.ownerName }}{% else %}暂时读不到{% endif %}</div>{% endif %}
 {{ state(node) }}
 <div class="c-exp">{% if node.expires %}<time datetime="{{ node.expires }}" data-date>{{ node.expires[:10] }}</time>{% if node.state == 'exp' %} 已撤销{% endif %}{% else %}不过期{% endif %}</div>
 <div class="c-act"><details class="act"><summary class="dots" aria-label="{{ node.label }} 的操作"><svg width="18" height="4" viewBox="0 0 18 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="9" cy="2" r="1.6" fill="currentColor"/><circle cx="16" cy="2" r="1.6" fill="currentColor"/></svg></summary><div class="act-menu" data-sheet>
@@ -71,11 +70,11 @@
 <p class="none" data-none role="status" hidden>没有找到这台共用设备。</p>{% else %}<p class="none">还没有共用设备。</p>{% endif %}</div></section>{% endif %}
 
 {% if available and (manager or keys) %}
-<section class="part" aria-labelledby="keys-title"><h2 id="keys-title">还没用掉的接入码</h2><div class="rows">{% for key in keys %}<div class="row key"><span class="kid">#{{ key.id }}</span><span class="kinfo"><span>{% if manager %}{{ key.user.name if key.user else '实验室共用' if key.lab else '归属待核对' }}{% if key.user and key.lab %} · lab 共用{% endif %} · {% endif %}{{ '可重复使用' if key.reusable else '只能用一次' }}</span>{% if key.minutes %}<small>{{ key.minutes }} 分钟后失效</small>{% endif %}</span><form method="post" action="{{ network_path }}/key/revoke" data-confirm="撤销接入码 #{{ key.id }}？" data-body="还没用它接入的设备就不能再用这个码了。已经接入的设备不受影响。" data-ok="撤销接入码" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ key.id }}"><button class="button">撤销</button></form></div>{% else %}<p class="row quiet">现在没有待用的接入码。</p>{% endfor %}
+<section class="part" aria-labelledby="keys-title"><h2 id="keys-title">还没用掉的接入码</h2><div class="rows">{% for key in keys %}<div class="row key"><span class="kid">#{{ key.id }}</span><span class="kinfo"><span>{% if manager %}{{ key.user.name if key.user else 'lab' if key.lab else '还没选归属' }} · {% endif %}{{ '可重复使用' if key.reusable else '只能用一次' }}</span>{% if key.minutes %}<small>{{ key.minutes }} 分钟后失效</small>{% endif %}</span><form method="post" action="{{ network_path }}/key/revoke" data-confirm="撤销接入码 #{{ key.id }}？" data-body="还没用它接入的设备就不能再用这个码了。已经接入的设备不受影响。" data-ok="撤销接入码" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ key.id }}"><button class="button">撤销</button></form></div>{% else %}<p class="row quiet">现在没有待用的接入码。</p>{% endfor %}
 <p class="row quiet">接入码只在生成时显示一次。用过或过期的不再列出。</p></div></section>
 {% endif %}
 <section class="part" aria-labelledby="help-title"><h2 id="help-title">怎么用</h2><dl class="rows how">
-{% if available %}<div class="row"><dt>电脑</dt><dd>{% if g.network_manager %}点「签发接入码」，选择成员或实验室共用。{% else %}拿到网络管理员发来的接入命令后，在新设备的终端运行。{% endif %}</dd></div><div class="row"><dt>手机</dt><dd>在 Tailscale 客户端里选自定义服务器，填写 {{ server_url }}。</dd></div>{% endif %}
-<div class="row"><dt>互访</dt><dd>自己的设备可以互连，也能连共用设备和服务器。只供实验室共用的设备可以互连，不能主动连个人设备。点 Tail 地址就能复制。</dd></div></dl></section>
+{% if available %}<div class="row"><dt>电脑</dt><dd>{% if g.network_manager %}点「签发接入码」，选择 lab 或一位成员。{% else %}拿到网络管理员发来的接入命令后，在新设备的终端运行。{% endif %}</dd></div><div class="row"><dt>手机</dt><dd>在 Tailscale 客户端里选自定义服务器，填写 {{ server_url }}。</dd></div>{% endif %}
+<div class="row"><dt>互访</dt><dd>自己的设备可以互连，也能连实验室共用设备。点 Tail 地址就能复制。</dd></div></dl></section>
 <p class="sr-only" role="status" id="live"></p>
 {% endblock %}

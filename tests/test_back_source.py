@@ -40,6 +40,7 @@ class BackSourceTests(unittest.TestCase):
     def setUp(self):
         fixtures.HttpPermissionTests.setUp(self)
         self.network = FakeNetwork()
+        self.network.assign(self.app)
         self.app.extensions['headscale'] = self.network
         self.directory.members[2]['attributes']['portal'].update(
             headscale_user_id='202', grants={'network': {'state': 'allow'}})

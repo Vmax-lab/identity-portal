@@ -8,8 +8,8 @@ import sqlite3
 
 from .directory import Directory, DirectoryError
 from .network import Headscale, eligible_members
-from .network_tags import (INFRA, LAB, OWNER, UNASSIGNED, NetworkError, allocate, get_node,
-                           identity, list_records, network_writer, numeric, protected, set_tags, tags)
+from .network_tags import (LAB, LAB_DEFAULTS, OWNER, UNASSIGNED, NetworkError, allocate, get_node,
+                           identity, list_records, network_writer, numeric, set_tags, tags)
 from .policy import is_owner
 from .store import Store
 
@@ -76,13 +76,11 @@ def prepare(db, api, nodes, rows, args, baseline):
         reason = ''
         if last == 'manual':
             reason = '有人工操作或未确认记录'
-        elif member and protected(node, api.config):
-            reason = '基础设施不能改归属'
         elif not plan and args.phase != 'add':
             reason = '没有首次添加记录'
         elif not plan and baseline is not None and baseline.get(key) != current:
             reason = '与指定快照的标签不同'
-        elif not plan and (current - (INFRA | {OWNER})):
+        elif not plan and (current - (LAB_DEFAULTS | {OWNER})):
             reason = '已有其他标签'
         elif not (plan['before'] if plan else current) and not args.allow_untagged:
             reason = '原来没有标签，需单台确认不可精确退回'
@@ -103,7 +101,8 @@ def prepare(db, api, nodes, rows, args, baseline):
             continue
         todo[key] = (member, lab, current, plan, last)
 
-    people = [member for member, *_ in todo.values() if member]
+    # Reproduce the original two-phase plans, including their owner tag.
+    people = [member for member, *_ in todo.values() if member and not is_owner(member)]
     records = list(nodes.values()) + list_records(api, 'preauthkey') if people else []
     slots = allocate(db, people, records, apply=args.apply)
     changes = {}
@@ -162,8 +161,7 @@ def run(args, config, directory, api):
         for key, (plan, current, destination, fresh) in changes.items():
             live = get_node(api, key)
             if (not live or tags(live) != current or live.get('createdAt') != plan['created_at']
-                    or (live.get('givenName') or live.get('name')) != plan['name']
-                    or (protected(live, api.config) and plan['member_id'])):
+                    or (live.get('givenName') or live.get('name')) != plan['name']):
                 raise ValueError(f'设备 #{key} 已变化，未写入，请重新预览。')
             if fresh:
                 store.audit('tail-import', 'network.node.plan', key, plan)

@@ -35,6 +35,7 @@ class MemberPageTests(unittest.TestCase):
     def setUp(self):
         fixtures.HttpPermissionTests.setUp(self)
         self.network = FakeNetwork()
+        self.network.assign(self.app)
         self.app.extensions['headscale'] = self.network
         self.directory.members[1]['attributes']['portal']['headscale_user_id'] = '101'
         self.directory.members[2]['attributes']['portal']['headscale_user_id'] = '202'
@@ -57,7 +58,7 @@ class MemberPageTests(unittest.TestCase):
     def test_owner_sees_profile_roles_devices_and_account_without_secrets(self):
         past = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
         self.network.nodes[1]['online'] = True
-        self.network.nodes.append({**self.network.node('21', 'Revoked laptop', self.network.users[1]), 'expiry': past})
+        self.network.nodes.append({**self.network.node('21', 'Revoked laptop', self.network.users[1]), 'tags': ['tag:p01'], 'expiry': past})
         self.directory.members[1]['attributes']['portal']['amax_role'] = 'admin'
         self.login(1)
         response, (tpl, ctx) = self.fetch('/manage/members/id2')
@@ -171,6 +172,8 @@ class MemberPageTests(unittest.TestCase):
         u_b = {'id': '401', 'name': 'dup-b'}
         self.network.users.extend([u_a, u_b])
         self.network.nodes.extend([self.network.node('30', 'Device A', u_a), self.network.node('40', 'Device B', u_b)])
+        self.network.assign(self.app, 'member-dup-a', 2, nodes=[self.network.nodes[-2]])
+        self.network.assign(self.app, 'member-dup-b', 3, nodes=[self.network.nodes[-1]])
         self.add_member(4, member_id='member-dup-a', username='dup-a', name='重名成员', headscale_user_id='301')
         self.add_member(5, member_id='member-dup-b', username='dup-b', name='重名成员', headscale_user_id='401')
         self.login(1)

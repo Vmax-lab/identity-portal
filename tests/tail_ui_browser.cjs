@@ -10,9 +10,8 @@ import json, sys
 sys.path.insert(0, 'tests')
 from test_tail_ui import MEMBERS, LAB, device, render
 members = MEMBERS + [dict(id='m-c', name=MEMBERS[0]['name'], username='twin')]
-missing = dict(device(5, '共享屏', lab=True), ownerName='成员已停用', member_id=None, owner_missing=True)
-nodes = [device(1, '纸飞机', MEMBERS[0]), device(2, '平台网关', infrastructure=True),
-         device(3, '写字板'), device(4, '画板'), missing]
+nodes = [device(1, '纸飞机', MEMBERS[0]), device(2, '工作站', lab=True),
+         device(3, '写字板', lab=True), device(4, '画板'), device(5, '共享屏')]
 admin = render(manager=True, nodes=nodes, members=members)
 nodes[2] = device(3, '写字板', MEMBERS[1])
 fleet = [device(i, f'gpu-node-5090-{i//8}-{i%8}', MEMBERS[0] if i <= 3 else None,
@@ -39,7 +38,7 @@ async function check(browser, width) {
       posts.push(new URLSearchParams(request.postData()));
       // A failed POST, an apparently successful but stale response, then the verified result.
       if (posts.length === 1) return route.fulfill({status: 503, body: ''});
-      return route.fulfill(html(posts.length === 2 ? pages.admin : pages.updated));
+      return route.fulfill(html(posts.length === 3 ? pages.updated : pages.admin));
     }
     const name = url.pathname.slice(1);
     if (Object.hasOwn(pages, name)) return route.fulfill(html(pages[name]));
@@ -114,20 +113,26 @@ async function check(browser, width) {
 
   await page.goto(root + '/admin');
   await edit(2).click();
-  assert.equal(await get('#find-person').isVisible(), false);
+  assert.equal(await get('#find-person').inputValue(), 'lab');
+  assert.equal(await save.isDisabled(), true);
+  await get('#find-person').click();
+  assert.ok(await get('.choices').evaluate(p => p.getBoundingClientRect().bottom <= innerHeight + 1));
+  await choose('brook');
+  assert.equal(await save.isEnabled(), true);
   await edit(2).click();
   assert.equal(await get('#editor').isVisible(), false);
   await edit(5).click();
-  assert.match(await get('#effect').innerText(), /重新选择或清空/);
-  await get('#editor [data-no]').click();
+  assert.match(await get('#effect').innerText(), /请选择 lab/);
   assert.equal(await save.isDisabled(), true);
-  await get('[data-clear]').click();
+  await choose('lab');
   assert.equal(await save.isEnabled(), true);
   await key('Escape');
   await edit(1).press('Enter');
   await choose('twin');
-  assert.match(await get('#effect').innerText(), /twin.*star/);
+  assert.match(await get('#effect').innerText(), /star.*twin/);
   await get('[data-clear]').click();
+  assert.equal(await save.isDisabled(), true);
+  await choose('lab');
   assert.equal(await save.isEnabled(), true);
   await key('Escape');
   assert.equal(await get('#editor').isVisible(), false);
@@ -135,8 +140,8 @@ async function check(browser, width) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (attempt > 1) await page.reload();
     await page.evaluate(() => document.fonts.ready);
-    await get('[data-owner-filter]').selectOption('m-a');
-    await get('[data-filter=unassigned]').click();
+    await get('[data-owner-filter]').selectOption('member:m-a');
+    await get('[data-filter=lab]').click();
     assert.equal(await get('.trow:visible').count(), 2);
     await edit(3).click();
     await choose('brook');
@@ -146,13 +151,13 @@ async function check(browser, width) {
     if (attempt < 3) {
       await get('[data-problem]').waitFor();
       assert.match(await get('[data-problem]').innerText(), /没确认/);
-      assert.equal(await get('[data-node="3"]').getAttribute('data-owner'), '');
+      assert.equal(await get('[data-node="3"]').getAttribute('data-owner'), 'lab');
       assert.equal(await save.isDisabled(), true);
     } else {
       await get('#editor').waitFor({state: 'hidden'});
-      assert.equal(await get('[data-node="3"]').getAttribute('data-owner'), 'm-b');
-      assert.equal(await get('[data-filter=unassigned]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await get('[data-filter=unassigned] b').innerText(), '1');
+      assert.equal(await get('[data-node="3"]').getAttribute('data-owner'), 'member:m-b');
+      assert.equal(await get('[data-filter=lab]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await get('[data-filter=lab] b').innerText(), '1');
       assert.equal(await get('.trow:visible').count(), 1);
       const position = await page.evaluate(() => ({before: window.beforeSave, after: scrollY,
         maximum: document.documentElement.scrollHeight - innerHeight}));
@@ -161,14 +166,23 @@ async function check(browser, width) {
         '保存后滚动位置改变，窗口宽度 ' + width + '，' + JSON.stringify(position));
     }
     assert.equal(posts.length, attempt);
-    assert.deepEqual([...posts.at(-1)].sort(), [['csrf', 'test'], ['id', '3'], ['lab', 'false'], ['member_id', 'm-b']]);
+    assert.deepEqual([...posts.at(-1)].sort(), [['csrf', 'test'], ['id', '3'], ['owner', 'member:m-b']]);
   }
+  await get('[data-filter=lab]').click();
+  await edit(3).click();
+  await choose('lab');
+  await save.click();
+  await get('#editor').waitFor({state: 'hidden'});
+  assert.equal(posts.length, 4);
+  assert.deepEqual([...posts.at(-1)].sort(), [['csrf', 'test'], ['id', '3'], ['owner', 'lab']]);
+  assert.equal(await get('[data-node="3"]').getAttribute('data-owner'), 'lab');
+  assert.equal(await get('[data-filter=lab] b').innerText(), '2');
   await page.goto(root + '/key');
   const issue = get('form[action="/manage/network/key"] [type=submit]');
   assert.equal(await issue.isDisabled(), true);
-  await get('[data-yes]').click();
+  await choose('lab');
   assert.equal(await issue.isEnabled(), true);
-  await get('[data-no]').click();
+  await get('[data-clear]').click();
   assert.equal(await issue.isDisabled(), true);
   await choose('brook');
   assert.equal(await issue.isEnabled(), true);
