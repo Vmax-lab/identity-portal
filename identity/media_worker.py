@@ -57,16 +57,30 @@ class MediaWorker:
                 not user['Policy'].get('IsAdministrator') and
                 user['Policy'].get('AuthenticationProviderId') == self.config['ldap_provider_id'])
 
+    def write(self, identity, service, path, data):
+        try:
+            self.call(service, 'POST', path, data)
+            return True
+        except (requests.HTTPError, RuntimeError) as error:
+            # Only isolate a refusal of this member's write. Transport errors,
+            # server failures and throttling still fail the whole round.
+            if isinstance(error, requests.HTTPError):
+                status = error.response.status_code if error.response is not None else 0
+                if not 400 <= status < 500 or status in (408, 429):
+                    raise
+            logging.warning('Media member %s: %s refused update', identity, service)
+            return False
+
     def disable(self, identity, entry, users):
         user = users.get(entry.get('external_id'))
         if not user:
-            return
+            return True
         # Never modify an account that became an administrator outside this worker.
         if not self.ordinary(user):
             logging.warning('Skipping media member %s: no longer a managed viewer', identity)
-            return
-        if not user['Policy'].get('IsDisabled'):
-            self.call('emby', 'POST', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
+            return False
+        return user['Policy'].get('IsDisabled') or self.write(
+            identity, 'emby', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
 
     def reconcile(self, snapshot, users, now):
         # Separate hosts can differ slightly even with NTP. Bound skew without
@@ -124,18 +138,23 @@ class MediaWorker:
             elif user and not bound:
                 entry['external_id'] = user['Id']
                 self.save()
+            ready = True
             if not wanted['allowed']:
-                self.disable(identity, entry, users)
+                ready = self.disable(identity, entry, users)
             elif user:
                 target = {**user['Policy'], **self.config['viewer_policy'], 'IsDisabled': False}
                 if target != user['Policy']:
-                    self.call('emby', 'POST', '/Users/'+user['Id']+'/Policy', target)
-            entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'])
-            self.save()
-            self.call('portal', 'POST', '/applied', {'user_id': identity, 'revision': wanted['revision'],
-                'state': 'applied', 'external_id': entry.get('external_id')})
-            entry.update(revision=wanted['revision'], reported_id=entry.get('external_id'))
-            self.save()
+                    ready = self.write(identity, 'emby', '/Users/'+user['Id']+'/Policy', target)
+                    if ready:
+                        user['Policy'] = target  # Expiry below must see a just-enabled account.
+            if ready and self.write(identity, 'portal', '/applied', {
+                    'user_id': identity, 'revision': wanted['revision'],
+                    'state': 'applied', 'external_id': entry.get('external_id')}):
+                entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'],
+                             revision=wanted['revision'], reported_id=entry.get('external_id'))
+                self.save()
+            elif wanted['allowed'] and entry.get('lease_until', 0) <= now:
+                self.disable(identity, entry, users)
 
     def tick(self):
         users = {u['Id']: u for u in self.call('emby', 'GET', '/Users')}
@@ -147,7 +166,10 @@ class MediaWorker:
             # and manually managed accounts are never included.
             for identity, entry in self.state['users'].items():
                 if entry.get('lease_until', 0) <= time.time():
-                    self.disable(identity, entry, users)
+                    try:
+                        self.disable(identity, entry, users)
+                    except Exception as error:
+                        logging.warning('Cannot expire media member %s: %s', identity, type(error).__name__)
             raise
 
 

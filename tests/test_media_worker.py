@@ -1,6 +1,7 @@
 from copy import deepcopy
 from pathlib import Path
 import tempfile
+import requests
 import unittest
 from unittest.mock import patch
 from identity.media_worker import MediaWorker
@@ -148,6 +149,71 @@ class MediaWorkerTest(unittest.TestCase):
                     self.worker.tick()
                 self.assertFalse(users[0]['Policy']['IsDisabled'])
                 self.assertTrue(users[1]['Policy']['IsDisabled'])
+
+    def rejected_member(self, service):
+        users = self.linked_pair()
+        call = self.worker.call
+        if service == 'emby':
+            users[0]['Policy']['EnableContentDeletion'] = True
+
+        def refuse(site, method, path, data=None):
+            if site == service and method == 'POST' and (
+                    data.get('user_id') == 'member' or (path == '/Users/first/Policy' and not data['IsDisabled'])):
+                response = requests.Response()
+                response.status_code = 409 if site == 'portal' else 403
+                response.raise_for_status()
+            return call(site, method, path, data)
+
+        self.worker.call = refuse
+        for now in (115, 190, 191, 205):
+            self.snapshot['generated_at'] = now
+            with patch('time.time', return_value=now), self.assertLogs(level='WARNING') as logs:
+                self.worker.tick()
+            self.assertIn(service, logs.output[0])
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [now >= 191, False])
+        saved = MediaWorker(self.worker.config).state['users']
+        self.assertEqual([saved[k]['lease_until'] for k in ('member', 'second')], [191, 295])
+        self.assertEqual([c[-1]['user_id'] for c in self.calls if c[0] == 'portal'], ['second'] * 4)
+
+    def test_portal_refuses_one_report(self):
+        self.rejected_member('portal')
+
+    def test_emby_refuses_one_policy(self):
+        self.rejected_member('emby')
+
+    def test_outage_expires_later_viewers_even_if_first_disable_fails(self):
+        users = self.linked_pair()
+        call = self.worker.call
+
+        def refuse(site, method, path, data=None):
+            if path == '/Users/first/Policy':
+                raise failure('sensitive-response')
+            return call(site, method, path, data)
+
+        self.worker.call = refuse
+        for failure in (RuntimeError, requests.Timeout):
+            users[1]['Policy']['IsDisabled'] = False
+            with patch('time.time', return_value=191), self.assertLogs(level='WARNING') as logs:
+                with self.assertRaisesRegex(RuntimeError, 'stale'):
+                    self.worker.tick()
+            self.assertNotIn('sensitive-response', str(logs.output))
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [False, True])
+
+    def test_network_errors_are_not_individual_refusals(self):
+        users = self.linked_pair()
+        call = self.worker.call
+        for failure in (requests.Timeout, requests.ConnectionError):
+            def disconnect(site, method, path, data=None):
+                if path == '/applied':
+                    raise failure()
+                return call(site, method, path, data)
+            self.worker.call = disconnect
+            self.snapshot['generated_at'] = 191
+            with patch('time.time', return_value=191), self.assertRaises(failure):
+                self.worker.tick()
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [True, True])
+            for user in users:
+                user['Policy']['IsDisabled'] = False
 
     def test_revocation_disables_only_the_mapped_viewer(self):
         self.worker.reconcile(self.snapshot,{},100)
