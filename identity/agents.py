@@ -50,7 +50,7 @@ def media_api():
                 return jsonify(users=users, generated_at=collected, lease_seconds=MEDIA_LEASE_SECONDS)
             started, last_write = time.time(), directory.last_write
         # A slow fallback must not hold up revocation. Discard a raced read.
-        result = media_round(*directory.snapshot())
+        result = media_round(directory.users(), directory.applications())
         with directory.lock:
             if result is None or last_write != directory.last_write or collected > started:
                 abort(503)

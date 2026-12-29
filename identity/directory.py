@@ -81,22 +81,9 @@ class Directory:
             if page > 1000:
                 raise DirectoryError(MESSAGES["too_many"])
 
-    @staticmethod
-    def _members(rows):
-        return [user for user in rows
-                if user.get("attributes", {}).get("portal", {}).get("id")]
-
     def users(self):
-        return self._members(self.pages("core/users/"))
-
-    def snapshot(self):
-        """One live collection. Only the directory service can carry the catalog."""
-        rows = self.pages("core/users/", include_groups="true")
-        catalogs = [group for user in rows
-                    if user.get("username") == "portal-service" and user.get("type") == "service_account"
-                    for group in user.get("groups_obj") or [] if group.get("name") == "portal-catalog"]
-        apps = (catalogs[0].get("attributes") or {}).get("applications") if len(catalogs) == 1 else None
-        return self._members(rows), apps if isinstance(apps, list) else self.applications()
+        return [user for user in self.pages("core/users/")
+                if user.get("attributes", {}).get("portal", {}).get("id")]
 
     def user(self, pk):
         return self.call("GET", f"core/users/{int(pk)}/")

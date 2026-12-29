@@ -32,8 +32,6 @@ class DirectoryLoad(unittest.TestCase):
         self.headers = {'Authorization': 'Bearer synthetic-agent'}
         self.counts = Counter()
         self.enterContext(patch('requests.Session.request', side_effect=self.request))
-        self.service = {'username': 'portal-service', 'type': 'service_account',
-                        'groups_obj': [self.directory.catalog() | {'name': 'portal-catalog'}]}
         for pk in range(1, 11):
             user = self.directory.members[pk] = deepcopy(self.directory.members[1])
             user.update(pk=pk, username=f'member{pk}')
@@ -48,7 +46,7 @@ class DirectoryLoad(unittest.TestCase):
         path = url.split('/api/v3/')[1]
         self.counts[method, path if path.endswith('s/') else 'detail'] += 1
         if path in ('core/users/', 'core/groups/'):
-            rows = ([*self.directory.users(), self.service] if path == 'core/users/'
+            rows = (self.directory.users() if path == 'core/users/'
                     else [self.directory.catalog() | {'name': 'portal-catalog'}])
             result = {'results': rows, 'pagination': {'next': None}}
         elif method == 'GET':
@@ -75,7 +73,7 @@ class DirectoryLoad(unittest.TestCase):
             self.assertEqual(len(rows), 10)
             for row in rows:
                 self.assertEqual(self.report(row), 200)
-        self.assertEqual(self.counts, {('GET', 'core/users/'): 12})
+        self.assertEqual(self.counts, {('GET', 'core/users/'): 12, ('GET', 'core/groups/'): 12})
 
     def test_six_polls_and_56_reports_including_one_expired_lease(self):
         # Before coalescing: 12 collections + 6 polls + 56 reports = 74 list
@@ -88,25 +86,31 @@ class DirectoryLoad(unittest.TestCase):
                     self.assertEqual(self.report(row), 200)
             if tick == 8:
                 collect(self.path, self.publisher, 1)  # Requested by lease recovery.
-        self.assertEqual(self.counts, {('GET', 'core/users/'): 14, ('GET', 'core/groups/'): 1,
+        self.assertEqual(self.counts, {('GET', 'core/users/'): 14, ('GET', 'core/groups/'): 14,
                                        ('GET', 'detail'): 1})
 
     def test_overlap_uses_the_scheduled_collection_without_queueing_another(self):
         collect(self.path, self.publisher, 0)
-        self.clock.return_value += 15.3
+        # The older collection began 1.2 s before the 15 s timer started.
+        self.clock.return_value += 17.2
         self.directory.members[1]['is_active'] = False
 
-        def finish_collection(_):
+        def finish_collection(delay):
+            # The next pair of 600 ms reads is still in progress.
+            self.clock.return_value += delay
+            if self.clock.return_value < 1017.4:
+                return
             with sqlite3.connect(self.path) as db:
                 self.assertEqual(db.execute('SELECT count(*) FROM projection_requests').fetchone()[0], 0)
             collect(self.path, self.publisher, 0)
 
         with patch('time.sleep', side_effect=finish_collection):
             self.assertFalse(self.desired()[0]['allowed'])
-        self.assertEqual(self.counts.total(), 2)
+        self.assertEqual(self.counts.total(), 4)
 
-    def test_catalog_only_from_service_and_live_fallback(self):
-        self.directory.members[1]['groups_obj'] = self.service.pop('groups_obj')
+    def test_catalog_always_read_directly_even_if_user_list_contains_an_old_copy(self):
+        self.directory.members[11] = {'username': 'portal-service', 'type': 'service_account',
+                                      'groups_obj': [self.directory.catalog() | {'name': 'portal-catalog'}]}
         self.directory.apps[-1]['enabled'] = False
         collect(self.path, self.publisher, 0)
         self.assertFalse(self.desired()[0]['allowed'])
@@ -124,7 +128,7 @@ class DirectoryLoad(unittest.TestCase):
                 with sqlite3.connect(self.path) as db:
                     db.execute("UPDATE account_metadata SET value='bad'||value WHERE key='media_round'")
             self.assertFalse(self.desired()[0]['allowed'])
-        self.assertEqual(self.counts.total(), 4)
+        self.assertEqual(self.counts.total(), 8)
 
     def test_writes_invalidate_the_round_and_old_reports(self):
         collect(self.path, self.publisher, 0)
@@ -134,15 +138,15 @@ class DirectoryLoad(unittest.TestCase):
         self.assertFalse(self.desired()[0]['allowed'])
 
     def test_slow_fallback_does_not_block_revocation_or_publish_pre_write_data(self):
-        snapshot = self.web.snapshot
+        users = self.web.users
 
         def raced_read():
-            result = snapshot()
+            result = users()
             self.clock.return_value += 0.1
             pool.submit(self.web.call, 'PATCH', 'core/users/1/', data={'is_active': False}).result(1)
             return result
 
-        with ThreadPoolExecutor(1) as pool, patch.object(self.web, 'snapshot', side_effect=raced_read):
+        with ThreadPoolExecutor(1) as pool, patch.object(self.web, 'users', side_effect=raced_read):
             self.assertEqual(self.client.get('/internal/media/desired', headers=self.headers).status_code, 503)
         self.assertFalse(self.desired()[0]['allowed'])
 
@@ -150,7 +154,6 @@ class DirectoryLoad(unittest.TestCase):
         collect(self.path, self.publisher, 0)
         old = self.desired()[0]
         self.web.update_application('media', lambda app: app.update(enabled=False))
-        self.service['groups_obj'] = [self.directory.catalog() | {'name': 'portal-catalog'}]
         self.assertEqual(self.report(old), 409)
         self.assertFalse(self.desired()[0]['allowed'])
 
@@ -164,7 +167,7 @@ class DirectoryLoad(unittest.TestCase):
         with patch('time.sleep', side_effect=publish):
             row = self.desired()[0]
         self.assertEqual(self.report(row), 200)
-        self.assertEqual(self.counts.total(), 2)
+        self.assertEqual(self.counts.total(), 4)
         self.assertTrue(decision(self.directory.user(1), self.directory.apps[-1], 1096)['allowed'])
         self.assertFalse(decision(self.directory.user(1), self.directory.apps[-1], 1097)['allowed'])
         self.directory.members[1]['is_active'] = False

@@ -44,9 +44,6 @@ class DirectoryFixture:
     last_write = 0
     call = Directory.call
 
-    def snapshot(self):
-        return self.users(), self.applications()
-
     def __init__(self):
         self.members = {}
         self.lock = RLock()

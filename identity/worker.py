@@ -17,8 +17,8 @@ def collect(path, directory, through):
     # Requests arriving after the cutoff need a new directory read, even if
     # they arrived while an earlier read or SQLite write was blocked.
     started = time.time()
-    users, apps = directory.snapshot()
-    refresh(path, users, apps, collected_at=started, through=through, media_key=directory.token)
+    refresh(path, directory.users(), directory.applications(), collected_at=started,
+            through=through, media_key=directory.token)
 
 
 def serve(path, directory, stopping, *, interval=PUBLISH_INTERVAL, poll=0.2):

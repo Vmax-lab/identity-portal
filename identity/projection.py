@@ -100,12 +100,13 @@ def published_media(path, token):
         return batch
     # When the two timers overlap, allow a scheduled read to finish before
     # asking for another. A management refresh always needs its own cutoff.
-    if PUBLISH_INTERVAL <= age <= PUBLISH_INTERVAL + MEDIA_ROUND_SECONDS:
-        for _ in range(10):
+    if age >= PUBLISH_INTERVAL:
+        for _ in range(10 * MEDIA_ROUND_SECONDS):
             time.sleep(0.1)
             current = _published_media(path, token)
             if not current or current[0] != batch[0]:
                 return current
+        return None
     # Pull an out-of-phase publisher forward, outside the management lock.
     return _published_media(path, token) if request_refresh(path) else None
 
