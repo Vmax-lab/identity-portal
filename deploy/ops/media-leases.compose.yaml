@@ -1,0 +1,20 @@
+# Explicit overlay for the coordinated application and policy cutover only.
+# Use one dedicated runtime directory. Only the portal has a writable mount.
+services:
+  portal:
+    volumes:
+      - "${PORTAL_LEASE_DIR:?required}:/run/portal-media-leases:rw"
+  publisher:
+    group_add: ["${PORTAL_LEASE_GID:?required}"]
+    volumes:
+      - "${PORTAL_LEASE_DIR:?required}:/run/portal-media-leases:ro"
+  server:
+    group_add: ["${PORTAL_LEASE_GID:?required}"]
+    volumes:
+      - "${PORTAL_LEASE_DIR:?required}:/run/portal-media-leases:ro"
+      - "${PORTAL_POLICY_FILE:?required}:/data/portal_policy.py:ro"
+  worker:
+    group_add: ["${PORTAL_LEASE_GID:?required}"]
+    volumes:
+      - "${PORTAL_LEASE_DIR:?required}:/run/portal-media-leases:ro"
+      - "${PORTAL_POLICY_FILE:?required}:/data/portal_policy.py:ro"
