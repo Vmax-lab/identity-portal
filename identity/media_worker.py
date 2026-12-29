@@ -4,6 +4,7 @@ Existing users are never claimed by name. A newly created LDAP user can only be
 claimed after this worker reserved its previously unused username. Legacy
 administrators are excluded, and watching history is never deleted.
 """
+from collections import defaultdict
 import json
 import logging
 import os
@@ -56,13 +57,14 @@ class MediaWorker:
                 not user['Policy'].get('IsAdministrator') and
                 user['Policy'].get('AuthenticationProviderId') == self.config['ldap_provider_id'])
 
-    def disable(self, entry, users):
+    def disable(self, identity, entry, users):
         user = users.get(entry.get('external_id'))
         if not user:
             return
         # Never modify an account that became an administrator outside this worker.
         if not self.ordinary(user):
-            raise RuntimeError('Managed media account changed authentication or privileges')
+            logging.warning('Skipping media member %s: no longer a managed viewer', identity)
+            return
         if not user['Policy'].get('IsDisabled'):
             self.call('emby', 'POST', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
 
@@ -72,39 +74,58 @@ class MediaWorker:
         if not -5 <= now-snapshot['generated_at'] <= 30 or not 0 < snapshot['lease_seconds'] <= 90:
             raise RuntimeError('Media entitlement snapshot is stale')
         desired = {u['id']: u for u in snapshot['users']}
-        by_name = {u['Name'].casefold(): u for u in users.values()}
+        by_name = defaultdict(list)
+        for user in users.values():
+            by_name[user['Name'].casefold()].append(user)
+        reservations = defaultdict(set)
+        for records in (self.state['users'], desired):
+            for identity, member in records.items():
+                reservations[member['username'].casefold()].add(identity)
+
         for identity, entry in self.state['users'].items():
             if identity not in desired:
-                self.disable(entry, users)
+                self.disable(identity, entry, users)
         for identity, wanted in desired.items():
             entry = self.state['users'].get(identity)
+            name = wanted['username'].casefold()
+            matches = by_name[name]
+            bound = entry and entry.get('external_id')
+            user = users.get(bound) if bound else next(iter(matches), None)
+            problem = None
+            if len(reservations[name]) > 1 or len(matches) > 1:
+                problem = 'ambiguous username'
+            elif wanted.get('external_id') and wanted['external_id'] != bound:
+                problem = 'mapping missing or inconsistent'
+            elif not entry and user:
+                problem = 'username already in use'
+            elif entry and wanted['username'] != entry['username']:
+                problem = 'directory username changed'
+            elif bound and not user:
+                problem = 'managed account disappeared'
+            elif user and user['Name'].casefold() != name:
+                problem = 'media username changed'
+            elif user and not self.ordinary(user):
+                problem = 'authentication or privileges changed'
+            if problem:
+                logging.warning('Skipping media member %s: %s', identity, problem)
+                # Never renew a suspect mapping. Revocation/expiry can still
+                # disable the original ordinary ID, never a name match.
+                if bound and user and self.ordinary(user) and (
+                        not wanted['allowed'] or entry.get('lease_until', 0) <= now):
+                    self.disable(identity, entry, users)
+                continue
+
             if entry is None:
-                if wanted.get('external_id') or wanted['username'].casefold() in by_name:
-                    # Requires explicit recovery of the worker's private state; no name merge.
-                    logging.warning('Skipping media member %s: account collision or missing mapping backup', identity)
-                    continue
                 if not wanted['allowed']:
                     continue
                 entry = {'username': wanted['username'], 'reserved_at': now}
                 self.state['users'][identity] = entry
                 self.save()
-            if wanted['username'] != entry['username']:
-                raise RuntimeError('Managed username changed; resolve mapping explicitly')
-            user = users.get(entry.get('external_id'))
-            if not user and not entry.get('external_id'):
-                candidate = by_name.get(entry['username'].casefold())
-                if candidate:
-                    if not self.ordinary(candidate):
-                        raise RuntimeError('Reserved username belongs to a different account')
-                    entry['external_id'] = candidate['Id']
-                    self.save()
-                    user = candidate
-            if entry.get('external_id') and not user:
-                raise RuntimeError('Managed media account disappeared')
-            if user and not self.ordinary(user):
-                raise RuntimeError('Managed media account changed privileges')
+            elif user and not bound:
+                entry['external_id'] = user['Id']
+                self.save()
             if not wanted['allowed']:
-                self.disable(entry, users)
+                self.disable(identity, entry, users)
             elif user:
                 target = {**user['Policy'], **self.config['viewer_policy'], 'IsDisabled': False}
                 if target != user['Policy']:
@@ -124,9 +145,9 @@ class MediaWorker:
         except Exception:
             # On directory outage, expire only owned ordinary accounts. Legacy users
             # and manually managed accounts are never included.
-            for entry in self.state['users'].values():
+            for identity, entry in self.state['users'].items():
                 if entry.get('lease_until', 0) <= time.time():
-                    self.disable(entry, users)
+                    self.disable(identity, entry, users)
             raise
 
 

@@ -41,8 +41,114 @@ class MediaWorkerTest(unittest.TestCase):
         self.assertFalse(any(call[1]=='DELETE' for call in self.calls))
     def test_legacy_administrator_is_never_changed(self):
         self.worker.reconcile(self.snapshot,{},100);self.calls.clear()
-        with self.assertRaises(RuntimeError):self.worker.reconcile(self.snapshot,{'legacy':self.user('legacy',True)},101)
+        with self.assertLogs(level='WARNING'):
+            self.worker.reconcile(self.snapshot,{'legacy':self.user('legacy',True)},101)
         self.assertEqual(self.calls,[])
+    def linked_pair(self):
+        self.worker.config.update(ldap_plugin_id='mock', ldap_expected={})
+        self.snapshot['users'].append(dict(self.snapshot['users'][0], id='second', username='other'))
+        users = [self.user('first'), dict(self.user('second'), Name='other')]
+        self.worker.reconcile(self.snapshot, {}, 100)
+        self.worker.reconcile(self.snapshot, {u['Id']: u for u in users}, 101)
+        for user in users:
+            user['Policy'].update(self.worker.config['viewer_policy'])
+        self.calls.clear()
+
+        def call(service, method, path, data=None):
+            if method == 'GET':
+                return deepcopy({'/Users': users, '/desired': self.snapshot,
+                                 '/Plugins/mock/Configuration': {'NewUserPolicy': self.worker.config['viewer_policy']}}[path])
+            self.calls.append((service, method, path, data))
+            if service == 'emby':
+                user, = [u for u in users if path == '/Users/'+u['Id']+'/Policy']
+                user['Policy'] = data
+        self.worker.call = call
+        return users
+
+    def test_missing_binding_does_not_expire_other_viewers(self):
+        users = self.linked_pair()
+        first = users.pop(0)
+        for now in range(115, 206, 15):
+            self.snapshot['generated_at'] = now
+            with patch('time.time', return_value=now), self.assertLogs(level='WARNING') as logs:
+                self.worker.tick()
+            self.assertIn('disappeared', logs.output[0])
+        self.assertEqual([c[-1]['user_id'] for c in self.calls], ['second'] * 7)
+        self.assertFalse(users[0]['Policy']['IsDisabled'])
+        self.assertEqual(self.worker.state['users']['second']['lease_until'], 295)
+        self.assertEqual(self.worker.state['users']['member']['lease_until'], 191)
+        users.append(first)
+        with patch('time.time', return_value=206):
+            self.worker.tick()
+        self.assertEqual(self.worker.state['users']['member']['external_id'], 'first')
+        self.assertEqual(self.worker.state['users']['member']['lease_until'], 296)
+
+    def test_two_members_cannot_reserve_the_same_name(self):
+        wanted = self.snapshot['users'][0]
+        self.snapshot['users'].extend([dict(wanted, id='duplicate', username='NewMember'),
+                                       dict(wanted, id='second', username='other')])
+        with self.assertLogs(level='WARNING') as logs:
+            self.worker.reconcile(self.snapshot, {}, 100)
+        self.assertEqual(len(logs.output), 2)
+        self.assertEqual(list(self.worker.state['users']), ['second'])
+        self.assertEqual([c[-1]['user_id'] for c in self.calls], ['second'])
+
+    def test_mapping_conflicts_do_not_renew_or_rebind_the_affected_viewer(self):
+        users = self.linked_pair()
+        second = users[1]
+        stored = deepcopy(self.worker.state['users']['member'])
+        for conflict in ('renamed', 'directory', 'admin', 'provider', 'duplicate', 'replacement', 'mismatch'):
+            with self.subTest(conflict=conflict):
+                self.calls.clear()
+                users[:] = [self.user('first'), second]
+                wanted = self.snapshot['users'][0]
+                wanted.update(username='newmember', external_id='first')
+                if conflict == 'renamed':
+                    users[0]['Name'] = 'different'
+                elif conflict == 'directory':
+                    wanted['username'] = 'different'
+                elif conflict == 'admin':
+                    users[0]['Policy']['IsAdministrator'] = True
+                elif conflict == 'provider':
+                    users[0]['Policy']['AuthenticationProviderId'] = 'other'
+                elif conflict == 'duplicate':
+                    users.append(dict(self.user('another'), Name='NewMember'))
+                elif conflict == 'replacement':
+                    users[0]['Id'] = 'another'
+                else:
+                    wanted['external_id'] = 'another'
+                with patch('time.time', return_value=115), self.assertLogs(level='WARNING'):
+                    self.worker.tick()
+                self.assertEqual(self.worker.state['users']['member'], stored)
+                self.assertEqual([c[-1]['user_id'] for c in self.calls], ['second'])
+
+    def test_conflicting_name_still_expires_only_the_original_ordinary_id(self):
+        users = self.linked_pair()
+        users[0]['Name'] = 'changed'
+        users.append(self.user('replacement'))
+        for now in (190, 191):
+            self.snapshot['generated_at'] = now
+            with patch('time.time', return_value=now), self.assertLogs(level='WARNING'):
+                self.worker.tick()
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [now == 191, False, False])
+
+    def test_privilege_drift_does_not_block_removal_or_outage_expiry(self):
+        users = self.linked_pair()
+        users[0]['Policy']['IsAdministrator'] = True
+        self.snapshot['users'].pop(0)
+        with patch('time.time', return_value=120), self.assertLogs(level='WARNING'):
+            self.worker.tick()
+        self.assertEqual(self.worker.state['users']['second']['lease_until'], 210)
+        for failure in ('stale', 'preflight'):
+            with self.subTest(failure=failure):
+                users[1]['Policy']['IsDisabled'] = False
+                if failure == 'preflight':
+                    self.worker.config['ldap_expected'] = {'expected': True}
+                with patch('time.time', return_value=210), self.assertRaisesRegex(RuntimeError, 'stale|LDAP'):
+                    self.worker.tick()
+                self.assertFalse(users[0]['Policy']['IsDisabled'])
+                self.assertTrue(users[1]['Policy']['IsDisabled'])
+
     def test_revocation_disables_only_the_mapped_viewer(self):
         self.worker.reconcile(self.snapshot,{},100)
         self.worker.reconcile(self.snapshot,{'created':self.user()},101);self.calls.clear()
