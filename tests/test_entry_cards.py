@@ -249,6 +249,20 @@ class EntryCardTests(unittest.TestCase):
         original = next(a for a in self.client.get('/api/me').json['apps'] if a['id'] == 'media')
         self.assertEqual(original['url'], media['url'])
 
+    def test_media_guide_links_to_official_clients_and_copies_only_the_server(self):
+        self.directory.apps[-1].update(url='https://watch.example:8443/web/#/home', requires_provisioning=False)
+        self.login(1)
+        guide = self.client.get('/account/media').text.split('<main', 1)[1]
+        self.assertIn('Mac（Apple 芯片）', guide)
+        self.assertIn('选 macos-arm64.zip。第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。', guide)
+        self.assertIn('需要 iOS 18 或 tvOS 26 以上。', guide)
+        for url in ('https://watch.example:8443/web/#/home',
+                    'https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2',
+                    'https://apps.apple.com/app/swiftfin/id1604098728'):
+            self.assertIn(f'href="{url}" target="_blank" rel="noopener noreferrer"', guide)
+        self.assertIn('id="media-server">https://watch.example:8443<', guide)
+        self.assertRegex(guide, r'<button [^>]*data-copy="media-server"[^>]*>复制地址</button>')
+
     def test_media_guide_rechecks_role_and_service_state_on_each_visit(self):
         path = '/account/media'
         self.assertEqual(self.client.get(path).status_code, 401)
