@@ -14,7 +14,7 @@ LDAP_PLUGIN = '958aad66-3784-4d2a-b89a-a7b6fab6e25c'
 LDAP = 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin'
 VIEWER = {
     'AuthenticationProviderId': LDAP, 'PasswordResetProviderId': LDAP,
-    'IsAdministrator': False, 'IsHidden': True, 'MaxActiveSessions': 5,
+    'IsAdministrator': False, 'IsHidden': True, 'MaxActiveSessions': 0,
     'EnableAllFolders': True, 'EnableMediaPlayback': True, 'EnableRemoteAccess': True,
     'EnableContentDeletion': False, 'EnableContentDeletionFromFolders': [],
     'EnableContentDownloading': False, 'EnableMediaConversion': False,
@@ -205,6 +205,9 @@ class MediaWorker:
                     logging.warning('Media member %s: incomplete creation needs manual review', identity)
                     self.disable(identity, entry, users)
                     continue
+                # The binding is verified even if the separate lease report fails.
+                del entry['pending']
+                self.save()
             ready = True
             if not wanted['allowed']:
                 ready = self.disable(identity, entry, users)
@@ -217,7 +220,6 @@ class MediaWorker:
             if ready and self.write(identity, 'portal', '/applied', {
                     'user_id': identity, 'revision': wanted['revision'],
                     'state': 'applied', 'external_id': entry.get('external_id')}):
-                entry.pop('pending', None)
                 entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'],
                              revision=wanted['revision'], reported_id=entry.get('external_id'))
                 self.save()

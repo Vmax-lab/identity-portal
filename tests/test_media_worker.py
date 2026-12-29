@@ -259,7 +259,7 @@ class JellyfinProvisionTest(unittest.TestCase):
         self.settings = dict(self.ldap, CreateUsersFromLdap=False, AllowPassChange=False,
                              LdapAdminFilter='_disabled_')
         self.people, self.events, self.reports = {}, [], []
-        self.fail = None
+        self.fault = None
         self.wanted = {'id': 'viewer', 'username': 'synthetic', 'revision': 'r1',
                        'epoch': 'e1', 'allowed': True, 'external_id': None}
         now = patch('identity.media_worker.time.time', return_value=123)
@@ -283,7 +283,9 @@ class JellyfinProvisionTest(unittest.TestCase):
                 return self.response({'users': [self.wanted], 'lease_seconds': 90, 'generated_at': 123})
             self.assertEqual(uri.path, '/internal/media/applied')
             self.events.append('report')
-            if self.fail == 'report':
+            if self.fault == 'disconnect':
+                raise requests.ConnectionError()
+            if self.fault == 'report':
                 return self.response({}, 409)
             self.reports.append(json)
             return self.response({'ok': True})
@@ -306,17 +308,17 @@ class JellyfinProvisionTest(unittest.TestCase):
             self.people[uid] = {'Id': uid, 'Name': json['Name'], 'Configuration': {'Remember': True},
                                 'Policy': {'IsAdministrator': False, 'IsDisabled': False,
                                            'AuthenticationProviderId': 'local', 'EnableContentDownloading': True}}
-            if self.fail == 'create':
+            if self.fault == 'create':
                 raise requests.Timeout()
             return self.response(self.people[uid])
         user = self.people[uid]
         if uri.path == '/Users/' + uid + '/Policy':
             event = 'disable' if json['IsDisabled'] else 'enable'
             self.events.append(event)
-            if self.fail == 'deny' and event == 'disable':
+            if self.fault == 'deny' and event == 'disable':
                 return self.response({}, 403)
             user['Policy'] = deepcopy(json)
-            if event == self.fail:
+            if event == self.fault:
                 raise requests.Timeout()
             return self.response(None, 204)
         if uri.path == '/Users':
@@ -325,14 +327,14 @@ class JellyfinProvisionTest(unittest.TestCase):
             self.assertEqual(json['Configuration'], user['Configuration'])
             self.events.append('rename')
             user['Name'] = json['Name']
-            if self.fail == 'rename':
+            if self.fault == 'rename':
                 raise requests.Timeout()
             return self.response(None, 204)
         self.assertEqual((method, uri.path), ('GET', '/Users/' + uid))
         self.events.append('read')
-        if self.fail == 'promoted' and not user['Policy']['IsDisabled']:
+        if self.fault == 'promoted' and not user['Policy']['IsDisabled']:
             user['Policy']['IsAdministrator'] = True
-        if self.fail == 'check':
+        if self.fault == 'check':
             user['Policy']['EnableAllFolders'] = False
         return self.response(user)
 
@@ -353,6 +355,7 @@ class JellyfinProvisionTest(unittest.TestCase):
         self.assertEqual(user['Name'], self.wanted['username'])
         policy = user['Policy']
         self.assertTrue(policy['EnableAllFolders'] and policy['EnableMediaPlayback'])
+        self.assertEqual(policy['MaxActiveSessions'], 0)
         self.assertEqual(policy['AuthenticationProviderId'], 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin')
         self.assertEqual(policy['PasswordResetProviderId'], policy['AuthenticationProviderId'])
         for field in ('IsDisabled', 'IsAdministrator', 'EnableContentDeletion', 'EnablePublicSharing',
@@ -386,19 +389,19 @@ class JellyfinProvisionTest(unittest.TestCase):
                 self.assertFalse(self.events)
 
     def test_lost_response_does_not_recreate_claim_or_renew(self):
-        for failure in ('create', 'disable', 'rename', 'enable', 'check', 'deny', 'report'):
+        for failure in ('create', 'disable', 'rename', 'enable', 'check', 'deny'):
             with self.subTest(failure=failure):
                 self.people.clear()
                 self.events.clear()
                 self.config['state'] = str(Path(self.config['state']).with_name(failure + '.json'))
-                self.fail = failure
+                self.fault = failure
                 if failure in ('create', 'disable', 'rename', 'enable'):
                     with self.assertRaises(requests.Timeout):
                         self.run_once()
                 else:
                     with self.assertLogs(level='WARNING'):
                         self.run_once()
-                self.fail = None
+                self.fault = None
                 with self.assertLogs(level='WARNING') as logs:
                     worker = self.run_once()
                 self.assertNotIn(self.password, str(logs.output) + worker.path.read_text())
@@ -409,8 +412,36 @@ class JellyfinProvisionTest(unittest.TestCase):
                 if failure not in ('create', 'deny'):
                     self.assertTrue(self.people[self.user_id]['Policy']['IsDisabled'])
 
+    def retry_report(self):
+        self.assertTrue(self.people[self.user_id]['Policy']['IsDisabled'])
+        saved = MediaWorker(self.config).state['users']['viewer']
+        self.assertNotIn('pending', saved)
+        self.assertNotIn('lease_until', saved)
+        self.assertEqual(saved['external_id'], self.user_id)
+        self.fault = None
+        worker = self.run_once()
+        self.assertEqual(self.events.count('create'), 1)
+        self.assertEqual(self.events[-4:], ['report', 'disable', 'enable', 'report'])
+        self.assertFalse(self.people[self.user_id]['Policy']['IsDisabled'])
+        self.assertEqual(self.reports[0]['external_id'], self.user_id)
+        self.assertEqual(worker.state['users']['viewer']['lease_until'], 213)
+
+    def test_report_conflict_retries_verified_id_after_restart(self):
+        self.fault = 'report'
+        with self.assertLogs(level='WARNING'):
+            self.run_once()
+        self.retry_report()
+
+    def test_report_disconnect_retries_verified_id_after_restart(self):
+        self.fault = 'disconnect'
+        with self.assertRaises(requests.ConnectionError):
+            self.run_once()
+        # The portal may already have persisted this binding.
+        self.wanted.update(external_id=self.user_id)
+        self.retry_report()
+
     def test_changed_privileges_on_readback_are_not_overwritten_by_cleanup(self):
-        self.fail = 'promoted'
+        self.fault = 'promoted'
         with self.assertLogs(level='WARNING'):
             self.run_once()
         self.assertTrue(self.people[self.user_id]['Policy']['IsAdministrator'])
