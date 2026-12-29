@@ -92,11 +92,13 @@ class MediaWorker:
         except (requests.HTTPError, RuntimeError) as error:
             # Only isolate explicit refusals of this member's requests. Transport errors,
             # server failures and throttling still fail the whole round.
+            suffix = ''
             if isinstance(error, requests.HTTPError):
                 status = error.response.status_code if error.response is not None else 0
                 if not 400 <= status < 500 or status in (408, 429):
                     raise
-            logging.warning('Media member %s: %s refused update', identity, service)
+                suffix = f' ({status})'
+            logging.warning('Media member %s: %s refused update%s', identity, service, suffix)
             return False, None
 
     def write(self, identity, service, path, data):
@@ -133,8 +135,8 @@ class MediaWorker:
         if not self.write(identity, 'jellyfin', path+'/Policy', policy):
             return None
         user = verified(alias, True)
-        if not user or not self.write(identity, 'jellyfin', '/Users?userId='+uid, {
-                'Name': entry['username'], 'Configuration': user['Configuration']}):
+        # Jellyfin also validates the nested provider IDs on a rename.
+        if not user or not self.write(identity, 'jellyfin', '/Users?userId='+uid, {**user, 'Name': entry['username']}):
             return None
         user = verified(entry['username'], True)
         if not user:

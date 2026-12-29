@@ -9,6 +9,18 @@ from identity.media_worker import LDAP, LDAP_PLUGIN, VIEWER, MediaWorker
 
 FOLDERS = ['a' * 32, 'b' * 32]
 
+
+def valid_user_body(path, body):
+    """Jellyfin 12.4 validates UserDto.Policy even on a rename."""
+    if not isinstance(body, dict):
+        return False
+    if path == '/Users/New':
+        return isinstance(body.get('Name'), str) and bool(body['Name'].strip())
+    policy = body if path.endswith('/Policy') else body.get('Policy')
+    return isinstance(policy, dict) and all(isinstance(policy.get(key), str) and policy[key].strip()
+                                            for key in ('AuthenticationProviderId', 'PasswordResetProviderId'))
+
+
 class MediaWorkerTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.worker=MediaWorker({'state':str(Path(self.temp.name)/'media.json'),
@@ -178,7 +190,8 @@ class MediaWorkerTest(unittest.TestCase):
             self.snapshot['generated_at'] = now
             with patch('time.time', return_value=now), self.assertLogs(level='WARNING') as logs:
                 self.worker.tick()
-            self.assertIn(service, logs.output[0])
+            status = 409 if service == 'portal' else 403
+            self.assertIn(f'{service} refused update ({status})', logs.output[0])
             self.assertEqual([u['Policy']['IsDisabled'] for u in users], [now >= 191, False])
         saved = MediaWorker(self.worker.config).state['users']
         self.assertEqual([saved[k]['lease_until'] for k in ('member', 'second')], [191, 295])
@@ -298,14 +311,13 @@ class JellyfinProvisionTest(unittest.TestCase):
             return self.response(self.settings)
         if method == 'GET' and uri.path == '/Users':
             return self.response(list(self.people.values()))
+        if method == 'POST' and not valid_user_body(uri.path, json):
+            return self.response({'error': 'sensitive-response'}, 400)
         uid = self.user_id
         if uri.path == '/Users/New':
-            self.assertEqual(set(json), {'Name', 'Password'})
-            self.assertNotEqual(json['Name'], self.wanted['username'])
-            self.assertGreaterEqual(len(json['Name']), 24)
-            self.assertGreaterEqual(len(json['Password']), 32)
             self.assertNotIn(uid, self.people)
-            self.temp_name, self.password = json['Name'], json['Password']
+            self.create_body = json
+            self.temp_name, self.password = json['Name'], json.get('Password')
             self.events.append('create')
             self.people[uid] = {'Id': uid, 'Name': json['Name'], 'Configuration': {'Remember': True},
                                 'Policy': {'IsAdministrator': False, 'IsDisabled': False,
@@ -326,7 +338,7 @@ class JellyfinProvisionTest(unittest.TestCase):
         if uri.path == '/Users':
             self.assertEqual(uri.query, 'userId=' + uid)
             self.assertTrue(user['Policy']['IsDisabled'])
-            self.assertEqual(json['Configuration'], user['Configuration'])
+            self.assertEqual(json, {**user, 'Name': self.wanted['username']})
             self.events.append('rename')
             user['Name'] = json['Name']
             if self.fault == 'rename':
@@ -348,9 +360,32 @@ class JellyfinProvisionTest(unittest.TestCase):
         result._content = json.dumps(body).encode() if body is not None else b''
         return result
 
+    def test_required_fields_and_redacted_bad_request(self):
+        worker = MediaWorker(self.config)
+        worker.http.request = self.request
+        rename = '/Users?userId=' + self.user_id
+        cases = [('/Users/New', {}), ('/Users/New', {'Name': ' '}),
+                 (rename, {'Name': 'viewer', 'Configuration': {}})]
+        for field in ('AuthenticationProviderId', 'PasswordResetProviderId'):
+            incomplete = dict(VIEWER)
+            del incomplete[field]
+            for policy in (incomplete, {**VIEWER, field: ' '}):
+                cases.append((rename, {'Name': 'viewer', 'Policy': policy}))
+                cases.append(('/Users/' + self.user_id + '/Policy', policy))
+        for path, body in cases:
+            with self.subTest(path=path), self.assertLogs(level='WARNING') as logs:
+                self.assertFalse(worker.write('viewer', 'jellyfin', path, body))
+            self.assertEqual([r.getMessage() for r in logs.records], ['Media member viewer: jellyfin refused update (400)'])
+        self.assertFalse(self.events)
+        self.assertEqual(worker.call('jellyfin', 'POST', '/Users/New', {'Name': 'viewer'})['Name'], 'viewer')
+
     def test_disabled_first_rename_then_enable_and_report_same_id(self):
         worker = self.run_once()
         self.assertEqual(self.events, ['create', 'disable', 'read', 'rename', 'read', 'enable', 'read', 'report'])
+        self.assertEqual(set(self.create_body), {'Name', 'Password'})
+        self.assertNotEqual(self.temp_name, self.wanted['username'])
+        self.assertGreaterEqual(len(self.temp_name), 24)
+        self.assertGreaterEqual(len(self.password), 32)
         record = worker.path.read_text()
         self.assertNotIn(self.temp_name, record)
         self.assertNotIn(self.password, record)

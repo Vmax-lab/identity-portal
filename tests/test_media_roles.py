@@ -3,11 +3,13 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 import unittest
+import requests
 
 from identity.directory import DirectoryError
 from identity.media_worker import LDAP_PLUGIN, VIEWER, MediaWorker
 from identity.policy import decision
 import test_network as fixtures
+from test_media_worker import valid_user_body
 
 
 class MediaRoleTests(unittest.TestCase):
@@ -53,12 +55,17 @@ class MediaRoleTests(unittest.TestCase):
             self.assertEqual(path, '/Plugins/'+LDAP_PLUGIN+'/Configuration')
             return dict(self.ldap, CreateUsersFromLdap=False, AllowPassChange=False, LdapAdminFilter='')
         self.assertEqual(method, 'POST')
+        if not valid_user_body(path, data):
+            response = requests.Response()
+            response.status_code = 400
+            response.raise_for_status()
         if path == '/Users/New':
             uid = f'{len(self.users):032x}'
             self.users[uid] = {'Id': uid, 'Name': data['Name'], 'Configuration': {}, 'Policy': {'IsAdministrator': False}}
             return deepcopy(self.users[uid])
         if path.startswith('/Users?userId='):
-            self.users[path.split('=')[1]].update(data)
+            user = self.users[path.split('=')[1]]
+            user.update(Name=data['Name'], Configuration=data['Configuration'])
             return
         uid = path.split('/')[2]
         self.assertEqual(path, f'/Users/{uid}/Policy')
