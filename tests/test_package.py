@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler
 
 from deploy import package
 
@@ -90,15 +91,52 @@ class PackageTests(unittest.TestCase):
             self.assertIn('event=push', get.call_args_list[0].args[0])
             self.assertEqual(get.call_args_list[1].args[0], '/actions/runs/42/attempts/2/jobs?per_page=100')
 
-    def test_ci_lookup_needs_no_credentials_and_fails_closed(self):
-        with patch.dict(os.environ, {'GITHUB_TOKEN': 'unused'}), patch.object(
+    def test_ci_lookup_is_anonymous_without_token(self):
+        for env in ({}, {'GITHUB_TOKEN': ''}):
+            with self.subTest(env=env), patch.dict(os.environ, env, clear=True), patch.object(
+                package, 'urlopen', return_value=io.BytesIO(b'{"jobs": []}'),
+            ) as open_url:
+                self.assertEqual(package.public_get('/jobs'), {'jobs': []})
+                self.assertFalse(open_url.call_args.args[0].has_header('Authorization'))
+
+    def test_ci_token_is_only_sent_on_the_original_request(self):
+        with patch.dict(os.environ, {'GITHUB_TOKEN': 'fixture'}), patch.object(
             package, 'urlopen', return_value=io.BytesIO(b'{"jobs": []}'),
         ) as open_url:
             self.assertEqual(package.public_get('/jobs'), {'jobs': []})
-            self.assertFalse(open_url.call_args.args[0].has_header('Authorization'))
-        with patch.object(package, 'urlopen', side_effect=HTTPError('test', 403, 'denied', {}, None)), \
-                self.assertRaises(RuntimeError):
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.full_url, package.API_URL + '/jobs')
+        self.assertEqual(request.get_header('Authorization'), 'Bearer fixture')
+        for target in (package.API_URL + '/next', 'https://redirect.example.test/jobs'):
+            redirected = HTTPRedirectHandler().redirect_request(request, None, 302, 'Found', {}, target)
+            self.assertFalse(redirected.has_header('Authorization'))
+
+    def test_denied_ci_lookup_stops_without_retry_or_token_output(self):
+        denied = HTTPError('test', 403, 'denied', {}, None)
+        with patch.dict(os.environ, {'GITHUB_TOKEN': 'fixture'}), patch.object(
+            package, 'urlopen', side_effect=denied,
+        ) as open_url, self.assertRaises(RuntimeError) as error:
             package.public_get('/jobs')
+        open_url.assert_called_once()
+        self.assertNotIn('fixture', str(error.exception))
+
+    def test_cli_keeps_token_out_of_docker_and_logs(self):
+        argv = ['package.py', '--sha', self.sha, '--output', str(self.output)]
+        with (
+            patch.dict(os.environ, {'GITHUB_TOKEN': 'fixture-only'}),
+            patch('sys.argv', argv),
+            patch('sys.stdout', new_callable=io.StringIO) as stdout,
+            patch('sys.stderr', new_callable=io.StringIO) as stderr,
+            patch.object(package, '__file__', str(self.repo / 'deploy/package.py')),
+            patch.object(package, 'successful_push', return_value=42),
+            patch.object(package, 'build_image', side_effect=RuntimeError('build failed')) as build,
+            self.assertRaises(SystemExit) as caught,
+        ):
+            package.main()
+        self.assertEqual(caught.exception.code, 1)
+        build.assert_called_once()
+        self.assertNotIn('GITHUB_TOKEN', build.call_args.args[-1])
+        self.assertNotIn('fixture-only', stdout.getvalue() + stderr.getvalue())
 
     def test_one_historical_tree_for_build_policy_and_deploy(self):
         latest = self.commit({'identity/policy.py': 'POLICY = 2\n', 'Dockerfile': 'new\n',

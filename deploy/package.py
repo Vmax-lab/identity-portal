@@ -52,8 +52,12 @@ def public_get(endpoint):
         'Accept': 'application/vnd.github+json',
         'User-Agent': 'identity-portal-release',
     }
+    request = Request(API_URL + endpoint, headers=headers)
+    token = os.environ.get('GITHUB_TOKEN')
+    if token:
+        request.add_unredirected_header('Authorization', f'Bearer {token}')
     try:
-        with urlopen(Request(API_URL + endpoint, headers=headers), timeout=20) as response:
+        with urlopen(request, timeout=20) as response:
             return json.load(response)
     except (URLError, TimeoutError, ValueError) as error:
         raise RuntimeError('CI 状态无法确认。请查看 Actions 后重试组包。') from error
