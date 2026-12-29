@@ -1,0 +1,16 @@
+{% extends 'inner.html' %}{% from 'site_nav.html' import site_name %}{% block title %}{{ site_name(media) }}{% endblock %}
+{% block content %}
+<section class="part" aria-labelledby="watch"><h2 id="watch">怎么看</h2><div class="rows">
+<div class="row"><div><h3>网页</h3><p>直接打开，适合浏览和找片。</p></div>
+<a class="button button-dark" href="{{ media.url }}" target="_blank" rel="noopener noreferrer">打开网页版</a></div>
+<div class="row"><div><h3>Mac（Apple 芯片）</h3><p>官方 Jellyfin Desktop，自带 mpv，免费。</p>
+<p>选 macos-arm64.zip。第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。</p></div>
+<a class="button" href="https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2" target="_blank" rel="noopener noreferrer">下载 Jellyfin Desktop</a></div>
+<div class="row"><div><h3>iPhone、iPad、Apple TV</h3><p>官方 Swiftfin，免费。</p>
+<p>需要 iOS 18 或 tvOS 26 以上。</p></div>
+<a class="button" href="https://apps.apple.com/app/swiftfin/id1604098728" target="_blank" rel="noopener noreferrer">下载 Swiftfin</a></div>
+<div class="row"><div><h3>服务器地址</h3><p><span class="media-server" id="media-server">{{ server }}</span></p>
+<p>用主站账号登录。</p></div>
+<button class="button" type="button" data-copy="media-server" aria-live="polite" hidden>复制地址</button></div>
+</div></section>
+{% endblock %}

@@ -119,11 +119,18 @@ class AccessTests(unittest.TestCase):
         attrs['portal_admin'] = False
         self.assertFalse(desired_decision(self.user, self.app)['allowed'])
 
-    def test_legacy_admin_is_explicitly_not_migrated(self):
-        self.user['attributes']['portal']['legacy_media'] = {'id': 'old-admin'}
-        self.app['mode'] = 'default'
-        self.assertEqual(decision(self.user, self.app)['state'], 'legacy')
-        self.assertFalse(desired_decision(self.user, self.app)['allowed'])
+    def test_residual_media_flag_neither_grants_nor_denies_access(self):
+        attrs = self.user['attributes']['portal']
+        attrs['legacy_media'] = {'id': 'old-admin'}
+        self.assertEqual(decision(self.user, self.app)['state'], 'not_granted')
+        attrs['owner'] = True
+        self.assertTrue(desired_decision(self.user, self.app)['allowed'])
+        self.app['requires_provisioning'] = True
+        self.assertEqual(decision(self.user, self.app)['state'], 'provisioning')
+        del attrs['realname']
+        self.assertEqual(decision(self.user, self.app)['state'], 'needs_profile')
+        self.user['is_active'] = False
+        self.assertEqual(decision(self.user, self.app)['state'], 'disabled')
 
     def test_role_label_and_site_names_use_unified_names(self):
         self.user['attributes']['portal']['amax_role'] = 'admin'
@@ -133,7 +140,7 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(role_label(self.user, owner_only=True), 'STARGATE 管理员')
         self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
         self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')
-        self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'Emby')
+        self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'pilipala')
         self.assertEqual(site_name({'id': 'network', 'name': 'Network'}), 'Tail')
         self.assertEqual(site_name({'id': 'custom', 'name': 'Lab'}), 'Lab')
 

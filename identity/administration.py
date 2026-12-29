@@ -25,9 +25,9 @@ OPERATIONS = {
     'network.node.unconfirmed': ('设备归属待核对', 'device', 'warn'),
     'network.node.import': ('首次设置设备归属', 'device', ''),
     'network.node.plan': ('准备迁移设备归属', 'device', 'info'),
-    'media.applied': ('Emby 账号已同步', 'entry', 'info'), 'media.failed': ('Emby 账号同步失败', 'entry', 'stop'),
+    'media.applied': ('pilipala 账号已同步', 'entry', 'info'), 'media.failed': ('pilipala 账号同步失败', 'entry', 'stop'),
 }
-ACTORS = {'media-agent': 'Emby 同步', 'tail-import': '设备迁移'}
+ACTORS = {'media-agent': 'pilipala 同步', 'tail-import': '设备迁移'}
 
 
 def describe_events(rows, users, applications):
@@ -141,7 +141,7 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 revoked = attrs.get(key) is True and value is False
 
             def assign(portal):
-                if key == 'portal_admin' and (portal.get(key) is True) != value and not portal.get('legacy_media'):
+                if key == 'portal_admin' and (portal.get(key) is True) != value:
                     portal['media_role_revision'] = secrets.token_hex(12)
                 portal[key] = value
                 if revoked:

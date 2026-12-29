@@ -45,7 +45,7 @@ def media_deadline(attrs, applied, now):
 
 # Used only for historical events and the original one-off migration.
 OPT_IN = {'media', 'network'}
-SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}
+SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'pilipala', 'network': 'Tail'}
 
 
 def site_name(application, fallback=None):
@@ -70,8 +70,6 @@ def desired_decision(user, application, now=None):
         return {"allowed": False, "state": "disabled", "label": "账号已停用"}
     if not application or not application.get("enabled", True):
         return {"allowed": False, "state": "maintenance", "label": "暂时停用"}
-    if application['id'] == 'media' and attrs.get('legacy_media'):
-        return {"allowed": False, "state": "legacy", "label": "独立管理员账号"}
     if application['id'] == 'media' and not can_manage(user):
         return {"allowed": False, "state": "not_granted", "label": "仅所有者和站务管理员可用"}
     if application['id'] not in SITE_NAMES and attrs.get('grants', {}).get(application['id'], {}).get('state') == 'deny':

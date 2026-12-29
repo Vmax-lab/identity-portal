@@ -50,9 +50,6 @@ def media_api():
         users = []
         for user in directory.users():
             attrs = user['attributes']['portal']
-            # These administrators explicitly remain outside this migration.
-            if attrs.get('legacy_media'):
-                continue
             access = desired_decision(user, application)
             applied = attrs.get('provisioning', {}).get('media', {})
             if not access['allowed'] and not applied:
@@ -97,7 +94,7 @@ def media_api():
                     return jsonify(retry=True), 503
                 return jsonify(ok=True)
             user = directory.by_id(data.get('user_id'))
-            if not user or user['attributes']['portal'].get('legacy_media'):
+            if not user:
                 abort(403)
             application = next(a for a in directory.applications() if a['id'] == 'media')
             if report['revision'] != provisioning_revision(user, application):
@@ -107,7 +104,7 @@ def media_api():
 
             def update(attrs):
                 nonlocal changed, member
-                if attrs.get('id') != data['user_id'] or attrs.get('legacy_media'):
+                if attrs.get('id') != data['user_id']:
                     abort(403)
                 if report['revision'] != provisioning_revision({**user, 'attributes': {'portal': attrs}}, application):
                     abort(409)

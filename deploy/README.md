@@ -12,11 +12,23 @@
 
 ## 媒体执行确认
 
-统一账号的 Emby 使用资格由所有者或站务管理员身份决定。独立管理员 `legacy_media` 不参与同步。其他已关联的普通账号在下一次同步时停用，保留原账号和观看记录。取得站务管理员身份后恢复同一账号。首次使用仍由 LDAP 创建用户。同步程序不会按同名接管已有账号。切换时保留执行器的账号映射和管理员排除列表。
+已实名且账号启用的所有者和站务管理员统一用主站账号登录。执行器为他们创建普通观看账号。撤权会停用已关联的普通账号，保留账号和观看记录。恢复资格时复用同一 ID。已签发的播放直链可能存续到自身过期。
+
+### Jellyfin 并排验证
+
+1. 使用 Jellyfin 12.4 和[官方 LDAP 插件 v24](https://github.com/jellyfin/jellyfin-plugin-ldapauth/blob/v24/LDAP-Auth/LDAPAuthenticationProviderPlugin.cs#L103-L137)。关闭 `CreateUsersFromLdap` 和 `AllowPassChange`，将 `LdapAdminFilter` 设成 `_disabled_`。LDAP 搜索只允许经过同一门户授权策略的人，搜索和登录名属性须与门户用户名一致，UID 用稳定唯一值。保留独立本地管理员。
+2. 用同版门户镜像、宿主网络、非 root 和只读根运行一份 `python -m identity.media_worker`。仅独立的 `/data` 可写。环境变量 `MEDIA_CONFIG` 指向仓库外、只允许执行器读的 JSON。填 `portal_url`、`agent_token`、`jellyfin_key`、`excluded_ids`（不由执行器管理的账号 ID，32 位小写十六进制字符串，无则填空数组）、`enabled_folders`（只填允许观看的电影和剧集库的 ItemId，非空、无重复的 32 位小写十六进制字符串数组，禁止填验收库）、`state`（新文件，如 `/data/jellyfin.json`）及 `ldap_expected`。后者逐项核实插件配置，至少给出 `LdapServer`、`LdapBaseDn`、`LdapSearchFilter`、`LdapUidAttribute`、`LdapUsernameAttribute`、`LdapSearchAttributes`。绑定口令只交给 LDAP 插件。执行器只对回环地址 `127.0.0.1:8097` 使用管理密钥，旧鉴权保持关闭。
+3. 新库从空映射启动。不得套用旧状态或按重名接管。切换前暂停媒体入口及旧执行器，保全旧映射和目录记录。执行器遇到非空且不匹配的旧编号会跳过并告警，由维护者处理。新旧执行器不能同时回报。用合成成员确认首次登录、续期、撤权和其他用户不受影响，再开放入口。回退时先停新执行器、保持入口关闭，恢复旧镜像、配置和配套映射，核对目录版本并等旧执行器重新确认。观看记录另行迁移。
+
+[建户接口](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/UserController.cs#L520-L532)只接受名字和密码。执行器先记待核状态，用随机临时名和随机强密码建本地账号，刚创建时可能短暂启用。拿到新 ID 后立即写入停用的 LDAP 观看策略，回读一致才改为正式名，再次核实仍停用后才启用。最后核对权限与 ID，先保存已核实的映射，再回报门户。首次回报被拒或断线时先停用，下轮按门户最新资格复用同一 ID。先配好库 ID 再启动，缺失、空数组或无效 ID 会阻止启动。开户和后续对账均关闭全部片库权限，只允许播放指定库的内容，不限制登录会话数，禁止管理、分享、删除、下载、转码、重封装和控制别人的设备。
+
+遇到同名、权限漂移或创建回包丢失，检查执行器警告及 `pending`。创建中断不会自动再开户。维护者暂停执行器，对照 Jellyfin 建户时间和已确认的 ID，核对并停用残留的 `setup-` 随机名账号。不能仅凭名字前缀修改账号。人工核清归属、权限和门户对应关系后再处理待核项。密钥、配置响应、随机名和密码不要写入日志。单人写入明确被拒不续期，其他人继续。目录、策略、限流或网络故障中止该轮，能访问媒体服务时按末次成功的租期逐个停用。媒体服务本身不可达时需恢复通信后复核。
+
+### 门户确认与续期
 
 门户、账号投影进程和独立读取策略的进程同步更新 `identity/policy.py`。新版本首次生效及站务管理员任免后，都要等执行器回报新版本。旧的个人授权不会改变资格或续期结果。
 
-旧 Emby 授权可单独清理。先在配置了 `PORTAL_CONFIG` 的门户环境运行 `python -m identity.clean_media_grants`，默认只读并显示数量。要清理时追加 `--apply`。只移除非独立账号的 `attributes.portal.grants.media`，保留角色、同步记录、账号映射及其他服务数据。清理不影响切换生效。不要重跑历史的 `opt_in_migration`。
+旧 pilipala 授权可单独清理。先在配置了 `PORTAL_CONFIG` 的门户环境运行 `python -m identity.clean_media_grants`，默认只读，分别显示旧授权条数和残留旧标记的人数。追加 `--apply` 只移除 `attributes.portal` 下的 `grants.media` 和 `legacy_media`，保留角色、同步记录、账号映射及其他服务数据。清理不影响切换生效。不要重跑历史的 `opt_in_migration`。
 
 启用需要执行确认的媒体服务时，给门户挂载独立临时目录，默认容器路径为 `/run/portal-media-leases`，也可通过 `MEDIA_LEASE_DIR` 设置绝对路径。只有门户能写。账号投影进程和所有独立加载策略的进程须使用同版策略，只读挂载同一目录。以相同用户读取时目录权限 0700。跨用户时使用专用只读组，目录 2750，文件 0640。挂载目录以支持同目录原子替换，不要挂载单个文件。将临时目录排除在备份和恢复之外。
 

@@ -1,22 +1,44 @@
-"""Local Emby entitlement worker. Native LDAP creates ordinary users on first login.
-
-Existing users are never claimed by name. A newly created LDAP user can only be
-claimed after this worker reserved its previously unused username. Legacy
-administrators are excluded, and watching history is never deleted.
-"""
+"""Synchronize only portal-owned Jellyfin accounts. Never claim accounts by name."""
+from collections import defaultdict
 import json
 import logging
 import os
 from pathlib import Path
+import re
+import secrets
 import time
 import requests
 
 
+LDAP_PLUGIN = '958aad66-3784-4d2a-b89a-a7b6fab6e25c'
+LDAP = 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin'
+VIEWER = {
+    'AuthenticationProviderId': LDAP, 'PasswordResetProviderId': LDAP,
+    'IsAdministrator': False, 'IsHidden': True, 'MaxActiveSessions': 0,
+    'EnableAllFolders': False, 'EnableMediaPlayback': True, 'EnableRemoteAccess': True,
+    'EnableContentDeletion': False, 'EnableContentDeletionFromFolders': [],
+    'EnableContentDownloading': False, 'EnableMediaConversion': False,
+    'EnableAudioPlaybackTranscoding': False, 'EnableVideoPlaybackTranscoding': False,
+    'EnableSyncTranscoding': False, 'EnablePlaybackRemuxing': False, 'ForceRemoteSourceTranscoding': False,
+    'EnableRemoteControlOfOtherUsers': False, 'EnableSharedDeviceControl': False, 'EnablePublicSharing': False,
+    'EnableCollectionManagement': False, 'EnableSubtitleManagement': False, 'EnableLyricManagement': False,
+    'EnableLiveTvManagement': False, 'EnableLiveTvAccess': False,
+}
+
+
 class MediaWorker:
     def __init__(self, config):
+        folders = config.get('enabled_folders')
+        if (not isinstance(folders, list) or not folders or
+                any(not isinstance(f, str) or not re.fullmatch('[0-9a-f]{32}', f) or f == '0' * 32 for f in folders)
+                or len(set(folders)) != len(folders)):
+            raise ValueError('Configure enabled_folders with explicit Jellyfin library IDs')
+        self.viewer = {**VIEWER, 'EnabledFolders': list(folders)}
         self.config = config
         self.path = Path(config['state'])
-        self.state = json.loads(self.path.read_text()) if self.path.exists() else {'users': {}}
+        self.state = json.loads(self.path.read_text()) if self.path.exists() else {'service': 'jellyfin', 'users': {}}
+        if self.state.get('service') != 'jellyfin':
+            raise ValueError('Use a separate Jellyfin state file')
         self.http = requests.Session()
         self.http.trust_env = False
 
@@ -28,43 +50,113 @@ class MediaWorker:
         temporary.replace(self.path)
 
     def call(self, service, method, path, data=None):
-        if service == 'emby':
-            base = self.config['emby_url'].rstrip('/')
-            headers = {'X-Emby-Token': self.config['emby_key']}
+        if service == 'jellyfin':
+            base = 'http://127.0.0.1:8097'
+            headers = {'Authorization': 'MediaBrowser Token="'+self.config['jellyfin_key']+'"'}
         else:
             base = self.config['portal_url'].rstrip('/')+'/internal/media'
             headers = {'Authorization': 'Bearer '+self.config['agent_token']}
         response = self.http.request(method, base+path, headers=headers, json=data,
                                      timeout=(3, 12), allow_redirects=False)
         response.raise_for_status()
-        return response.json() if response.content else None
+        update = service == 'jellyfin' and method == 'POST' and path != '/Users/New'
+        if response.status_code != (204 if update else 200):
+            raise requests.RequestException('Unexpected synchronization response')
+        return None if update else response.json()
 
     def preflight(self):
-        settings = self.call('emby', 'GET', '/Plugins/'+self.config['ldap_plugin_id']+'/Configuration')
-        for key, value in self.config['ldap_expected'].items():
-            if settings.get(key) != value:
-                raise RuntimeError('LDAP settings need operator attention')
-        policy = settings.get('NewUserPolicy', {})
-        for key, value in self.config['viewer_policy'].items():
-            if policy.get(key) != value:
-                raise RuntimeError('New media user policy needs operator attention')
-        if policy.get('IsAdministrator') or policy.get('IsDisabled'):
-            raise RuntimeError('New LDAP users must be enabled ordinary viewers')
+        settings = self.call('jellyfin', 'GET', '/Plugins/'+LDAP_PLUGIN+'/Configuration')
+        expected = self.config['ldap_expected']
+        fields = ('LdapServer', 'LdapBaseDn', 'LdapSearchFilter', 'LdapUidAttribute',
+                  'LdapUsernameAttribute', 'LdapSearchAttributes')
+        if (not all(expected.get(key) for key in fields) or
+                any(settings.get(key) != value for key, value in expected.items()) or
+                settings.get('CreateUsersFromLdap') is not False or settings.get('AllowPassChange') is not False or
+                settings.get('LdapAdminFilter') not in ('', '_disabled_')):
+            raise RuntimeError('LDAP settings need operator attention')
+
+    def matches_viewer(self, policy):
+        folders = policy.get('EnabledFolders')
+        return (all(policy.get(k) == v for k, v in VIEWER.items())
+                and isinstance(folders, list)
+                and sorted(folders, key=str) == sorted(self.viewer['EnabledFolders']))
 
     def ordinary(self, user):
         return (user['Id'] not in self.config['excluded_ids'] and
-                not user['Policy'].get('IsAdministrator') and
-                user['Policy'].get('AuthenticationProviderId') == self.config['ldap_provider_id'])
+                user['Policy'].get('IsAdministrator') is False and
+                user['Policy'].get('AuthenticationProviderId') == LDAP)
 
-    def disable(self, entry, users):
+    def member_call(self, identity, service, method, path, data=None):
+        try:
+            return True, self.call(service, method, path, data)
+        except (requests.HTTPError, RuntimeError) as error:
+            # Only isolate explicit refusals of this member's requests. Transport errors,
+            # server failures and throttling still fail the whole round.
+            suffix = ''
+            if isinstance(error, requests.HTTPError):
+                status = error.response.status_code if error.response is not None else 0
+                if not 400 <= status < 500 or status in (408, 429):
+                    raise
+                suffix = f' ({status})'
+            logging.warning('Media member %s: %s refused update%s', identity, service, suffix)
+            return False, None
+
+    def write(self, identity, service, path, data):
+        return self.member_call(identity, service, 'POST', path, data)[0]
+
+    def provision(self, identity, entry, users):
+        # /Users/New cannot create disabled users. Give the temporary local
+        # account neither a predictable name nor a reusable password.
+        alias = 'setup-' + secrets.token_hex(16)
+        _, user = self.member_call(identity, 'jellyfin', 'POST', '/Users/New',
+                                   {'Name': alias, 'Password': secrets.token_urlsafe(32)})
+        uid = (user or {}).get('Id', '')
+        if (not isinstance(uid, str) or not re.fullmatch('[0-9a-f]{32}', uid)
+                or uid in users or uid in self.config['excluded_ids']
+                or any(uid == other.get('external_id') for other in self.state['users'].values())
+                or user.get('Name') != alias or user['Policy'].get('IsAdministrator') is not False):
+            return None
+        entry['external_id'] = uid
+        self.save()
+        path = '/Users/' + uid
+
+        def verified(name, disabled):
+            _, saved = self.member_call(identity, 'jellyfin', 'GET', path)
+            if not saved or saved.get('Id') != uid:
+                return None
+            users[uid] = saved  # Expiry must respect any intervening privilege change.
+            if (saved['Name'] == name and
+                    saved['Policy'].get('IsDisabled') is disabled and
+                    self.matches_viewer(saved['Policy'])):
+                return saved
+            return None
+
+        policy = {**user['Policy'], **self.viewer, 'IsDisabled': True}
+        if not self.write(identity, 'jellyfin', path+'/Policy', policy):
+            return None
+        user = verified(alias, True)
+        # Jellyfin also validates the nested provider IDs on a rename.
+        if not user or not self.write(identity, 'jellyfin', '/Users?userId='+uid, {**user, 'Name': entry['username']}):
+            return None
+        user = verified(entry['username'], True)
+        if not user:
+            return None
+        # A timeout can occur after activation. Expiry must see that possibility.
+        user['Policy']['IsDisabled'] = False
+        if self.write(identity, 'jellyfin', path+'/Policy', user['Policy']):
+            return verified(entry['username'], False)
+        return None
+
+    def disable(self, identity, entry, users):
         user = users.get(entry.get('external_id'))
         if not user:
-            return
+            return True
         # Never modify an account that became an administrator outside this worker.
         if not self.ordinary(user):
-            raise RuntimeError('Managed media account changed authentication or privileges')
-        if not user['Policy'].get('IsDisabled'):
-            self.call('emby', 'POST', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
+            logging.warning('Skipping media member %s: no longer a managed viewer', identity)
+            return False
+        return user['Policy'].get('IsDisabled') or self.write(
+            identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
 
     def reconcile(self, snapshot, users, now):
         # Separate hosts can differ slightly even with NTP. Bound skew without
@@ -72,61 +164,94 @@ class MediaWorker:
         if not -5 <= now-snapshot['generated_at'] <= 30 or not 0 < snapshot['lease_seconds'] <= 90:
             raise RuntimeError('Media entitlement snapshot is stale')
         desired = {u['id']: u for u in snapshot['users']}
-        by_name = {u['Name'].casefold(): u for u in users.values()}
+        by_name = defaultdict(list)
+        for user in users.values():
+            by_name[user['Name'].casefold()].append(user)
+        reservations = defaultdict(set)
+        for records in (self.state['users'], desired):
+            for identity, member in records.items():
+                reservations[member['username'].casefold()].add(identity)
+
         for identity, entry in self.state['users'].items():
             if identity not in desired:
-                self.disable(entry, users)
+                self.disable(identity, entry, users)
         for identity, wanted in desired.items():
             entry = self.state['users'].get(identity)
+            name = wanted['username'].casefold()
+            matches = by_name[name]
+            bound = entry and entry.get('external_id')
+            user = users.get(bound) if bound else next(iter(matches), None)
+            problem = None
+            if len(reservations[name]) > 1 or len(matches) > 1:
+                problem = 'ambiguous username'
+            elif wanted.get('external_id') and wanted['external_id'] != bound:
+                problem = 'mapping missing or inconsistent'
+            elif entry and (entry.get('pending') or not bound):
+                problem = 'incomplete creation needs manual review'
+            elif not entry and user:
+                problem = 'username already in use'
+            elif entry and wanted['username'] != entry['username']:
+                problem = 'directory username changed'
+            elif bound and not user:
+                problem = 'managed account disappeared'
+            elif user and user['Name'].casefold() != name:
+                problem = 'media username changed'
+            elif user and not self.ordinary(user):
+                problem = 'authentication or privileges changed'
+            if problem:
+                logging.warning('Skipping media member %s: %s', identity, problem)
+                # Never renew a suspect mapping. Revocation/expiry can still
+                # disable the original ordinary ID, never a name match.
+                if bound and user and self.ordinary(user) and (
+                        not wanted['allowed'] or entry.get('lease_until', 0) <= now):
+                    self.disable(identity, entry, users)
+                continue
+
             if entry is None:
-                if wanted.get('external_id') or wanted['username'].casefold() in by_name:
-                    # Requires explicit recovery of the worker's private state; no name merge.
-                    logging.warning('Skipping media member %s: account collision or missing mapping backup', identity)
-                    continue
                 if not wanted['allowed']:
                     continue
-                entry = {'username': wanted['username'], 'reserved_at': now}
+                # Persist before POST so a lost reply cannot create a second account.
+                entry = {'username': wanted['username'], 'pending': True}
                 self.state['users'][identity] = entry
                 self.save()
-            if wanted['username'] != entry['username']:
-                raise RuntimeError('Managed username changed; resolve mapping explicitly')
-            user = users.get(entry.get('external_id'))
-            if not user and not entry.get('external_id'):
-                candidate = by_name.get(entry['username'].casefold())
-                if candidate:
-                    if not self.ordinary(candidate):
-                        raise RuntimeError('Reserved username belongs to a different account')
-                    entry['external_id'] = candidate['Id']
-                    self.save()
-                    user = candidate
-            if entry.get('external_id') and not user:
-                raise RuntimeError('Managed media account disappeared')
-            if user and not self.ordinary(user):
-                raise RuntimeError('Managed media account changed privileges')
+                user = self.provision(identity, entry, users)
+                if not user:
+                    logging.warning('Media member %s: incomplete creation needs manual review', identity)
+                    self.disable(identity, entry, users)
+                    continue
+                # The binding is verified even if the separate lease report fails.
+                del entry['pending']
+                self.save()
+            ready = True
             if not wanted['allowed']:
-                self.disable(entry, users)
-            elif user:
-                target = {**user['Policy'], **self.config['viewer_policy'], 'IsDisabled': False}
-                if target != user['Policy']:
-                    self.call('emby', 'POST', '/Users/'+user['Id']+'/Policy', target)
-            entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'])
-            self.save()
-            self.call('portal', 'POST', '/applied', {'user_id': identity, 'revision': wanted['revision'],
-                'state': 'applied', 'external_id': entry.get('external_id')})
-            entry.update(revision=wanted['revision'], reported_id=entry.get('external_id'))
-            self.save()
+                ready = self.disable(identity, entry, users)
+            elif user and (user['Policy'].get('IsDisabled') is not False or not self.matches_viewer(user['Policy'])):
+                target = {**user['Policy'], **self.viewer, 'IsDisabled': False}
+                ready = self.write(identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', target)
+                if ready:
+                    user['Policy'] = target  # Expiry below must see a just-enabled account.
+            if ready and self.write(identity, 'portal', '/applied', {
+                    'user_id': identity, 'revision': wanted['revision'],
+                    'state': 'applied', 'external_id': entry.get('external_id')}):
+                entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'],
+                             revision=wanted['revision'], reported_id=entry.get('external_id'))
+                self.save()
+            elif wanted['allowed'] and entry.get('lease_until', 0) <= now:
+                self.disable(identity, entry, users)
 
     def tick(self):
-        users = {u['Id']: u for u in self.call('emby', 'GET', '/Users')}
+        users = {u['Id']: u for u in self.call('jellyfin', 'GET', '/Users')}
         try:
             self.preflight()
             self.reconcile(self.call('portal', 'GET', '/desired'), users, time.time())
         except Exception:
-            # On directory outage, expire only owned ordinary accounts. Legacy users
-            # and manually managed accounts are never included.
-            for entry in self.state['users'].values():
+            # On directory outage, expire only managed ordinary viewers.
+            for identity, entry in self.state['users'].items():
                 if entry.get('lease_until', 0) <= time.time():
-                    self.disable(entry, users)
+                    try:
+                        self.disable(identity, entry, users)
+                    except Exception as error:
+                        logging.warning('Cannot expire media member %s: %s', identity, type(error).__name__)
             raise
 
 

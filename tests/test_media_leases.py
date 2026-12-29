@@ -28,7 +28,6 @@ class MediaLeaseTests(unittest.TestCase):
         self.media = self.directory.apps[-1]
         self.assertEqual(self.media['id'], 'media')
         self.directory.members[3]['attributes']['portal']['portal_admin'] = True
-        self.directory.members[1]['attributes']['portal']['legacy_media'] = True
         self.revision = policy.provisioning_revision(self.directory.user(3), self.media)
         self.headers = {'Authorization': 'Bearer synthetic-agent'}
         self.data = {'user_id': 'id3', 'revision': self.revision, 'state': 'applied', 'external_id': None}
@@ -51,7 +50,7 @@ class MediaLeaseTests(unittest.TestCase):
             now = 1000 + 15*i
             with patch('time.time', return_value=now):
                 result = self.client.get('/internal/media/desired', headers=self.headers)
-                self.assertEqual(result.json['users'][0]['revision'], self.revision)
+                self.assertEqual(next(u['revision'] for u in result.json['users'] if u['id'] == 'id3'), self.revision)
                 self.assertEqual(self.post().status_code, 200)
                 self.assertTrue(self.access(now+14)['allowed'])
         self.assertEqual(len(self.patches()), 1)
