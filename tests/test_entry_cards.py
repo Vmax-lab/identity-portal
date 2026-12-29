@@ -231,9 +231,13 @@ class EntryCardTests(unittest.TestCase):
         media.update(name='Emby', url='https://watch.example:8443/web/', requires_provisioning=False)
         self.login(1)
         home = self.client.get('/').text
-        self.assertIn(('e', '/account/media', None, 'pilipala', '影音'), self.lands(home))
-        self.assertIn('href="/account/media" data-site="media"', home)
-        self.assertIn('href="/account/media"', self.client.get('/account').text.split('id="media">')[1])
+        self.assertIn(('e', media['url'], None, 'pilipala', '影音'), self.lands(home))
+        self.assertIn('data-app-id="media" target="_blank" rel="noopener"', home)
+        self.assertNotIn('/account/media', home)
+        account = self.client.get('/account').text
+        for page in (home, account):
+            self.assertIn(f'href="{media["url"]}" data-site="media" target="_blank" rel="noopener"', page)
+        self.assertRegex(account.split('id="media">')[1], r'href="/account/media"[^>]*>怎么看</a>')
         guide = self.client.get('/account/media')
         self.assertEqual(guide.status_code, 200)
         for word in ('怎么看', '浏览和找片', 'Mac', 'Jellyfin Desktop', 'mpv', 'iPhone', 'iPad', 'Apple TV',
@@ -254,6 +258,10 @@ class EntryCardTests(unittest.TestCase):
         blocked = self.client.get(path)
         self.assertEqual(blocked.status_code, 403)
         self.assertNotIn('media.example', blocked.text)
+        for source in ('/', '/account'):
+            page = self.client.get(source).text
+            self.assertNotIn(path, page)
+            self.assertNotIn('pilipala', page)
         attrs.update(portal_admin=True)
         page = self.client.get(path).text
         self.assertIn('独立管理员账号', page)
@@ -264,7 +272,10 @@ class EntryCardTests(unittest.TestCase):
             self.directory.apps[-1]['enabled'] = enabled
             response = self.client.get(path)
             self.assertEqual(response.location, '/account#media')
-            self.assertNotIn('media.example', self.client.get('/account').text)
+            for source in ('/', '/account'):
+                page = self.client.get(source).text
+                self.assertNotIn('media.example', page)
+                self.assertNotIn(path, page)
 
     def test_invalid_media_address_is_not_a_watch_link(self):
         self.directory.apps[-1].update(url='javascript:void(0)', requires_provisioning=False)
@@ -273,6 +284,7 @@ class EntryCardTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn('pilipala', response.text)
         self.assertNotIn('javascript:', response.text)
+        self.assertNotIn('javascript:', self.client.get('/').text)
 
     def test_every_page_inside_stands_under_the_same_world(self):
         self.directory.members[3]['attributes']['portal'].update(grants={'amax': {'state': 'deny', 'revision': 'g1'}}, portal_admin=True)

@@ -196,6 +196,13 @@ async function check(browser, width) {
     await get('#pal-list [role=option]').first().waitFor();
     const text = await get('#pal-list').textContent();
     assert.equal(text.includes('pilipala'), manager);
+    assert.equal(text.includes('pilipala 怎么看'), manager);
+    if (manager) {
+      const web = get('.pal-opt').filter({hasText: 'pilipala · 影音'});
+      assert.equal(await web.getAttribute('href'), 'https://example.org');
+      assert.equal(await web.getAttribute('target'), '_blank');
+      assert.equal(await get('.pal-opt').filter({hasText: 'pilipala 怎么看'}).getAttribute('href'), '/account/media');
+    }
     assert.equal(text.includes('Tail'), network);
     assert.equal(text.includes('签发接入码'), network);
     assert.equal(text.includes('全部设备'), network);

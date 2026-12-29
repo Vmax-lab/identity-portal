@@ -454,6 +454,15 @@ def create_app(config=None, directory=None):
         return [a for a in catalogue() if (a['id'] != 'network' or g.network_manager)
                 and (a['id'] != 'media' or g.manager)]
 
+    def media_server(application):
+        # Web links can include /web/ or a fragment. Players only need the origin.
+        try:
+            url = urlsplit(application.get('url') or '')
+            if url.scheme == 'https' and url.hostname and url.username is None and url.port != 0:
+                return f'{url.scheme}://{url.netloc}'
+        except ValueError:
+            return None
+
     def entry(application):
         """A visible entry can lead to service status while it is unavailable."""
         app_id, access = application['id'], decision(g.user, application)
@@ -464,7 +473,7 @@ def create_app(config=None, directory=None):
         if opens and app_id == 'network':
             href = '/network'
         elif opens and app_id == 'media':
-            href = '/account/media'
+            href = application['url'] if media_server(application) else '/account/media'
         elif opens and re.match(r'https?://', application.get('url') or '', re.I):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
@@ -612,15 +621,10 @@ def create_app(config=None, directory=None):
             abort(403)
         if entry['shut']:
             return redirect('/account#media')
-        # The web entry may include /web/ or a fragment. Players need only the server origin.
-        try:
-            url = urlsplit(entry.get('url') or '')
-            valid = url.scheme == 'https' and url.hostname and url.username is None and url.port != 0
-        except ValueError:
-            valid = False
-        if not valid:
+        server = media_server(entry)
+        if not server:
             return problem(503, '暂时无法打开 pilipala', '服务器地址有误，请联系站务管理员。', '回主站', '/')
-        return render_template('media.html', media=entry, server=f'{url.scheme}://{url.netloc}')
+        return render_template('media.html', media=entry, server=server)
 
     @app.get('/api/me')
     def me():

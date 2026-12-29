@@ -219,6 +219,9 @@
     was.moves.at(-1).finished.then(() => { was.moves.forEach(move => move.cancel()); dark = null; }, () => {});
   };
   document.addEventListener('visibilitychange', () => { if (dark && !document.hidden) { clearTimeout(dark.timer); dark.timer = setTimeout(light, 220); } });
+  document.addEventListener('click', event => {
+    if (!event.defaultPrevented && event.target.closest('a[target="_blank"]:is([data-app-id=media],[data-site=media])')) dim(event.pointerType === 'touch');
+  });
 
   // The whole window is a way in, so the press that puts the open account panel away must not also go somewhere.
   let dismissing = false;
@@ -232,7 +235,6 @@
   lands.addEventListener('click', event => {
     const link = land(event.target);
     if (dismissing && event.detail) { dismissing = false; return event.preventDefault(); }
-    if (link?.dataset.land === 'e' && !link.dataset.state) return dim(event.pointerType === 'touch');
     if (!link || !steps[link.dataset.land] || link.dataset.state || event.defaultPrevented || still.matches || !sky.classList.contains('ready')
       || !home.animate || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
