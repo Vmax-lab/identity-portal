@@ -1,27 +1,27 @@
+import json
 from copy import deepcopy
 from pathlib import Path
 import tempfile
 import requests
 import unittest
 from unittest.mock import patch
-from identity.media_worker import MediaWorker
+from identity.media_worker import LDAP, LDAP_PLUGIN, VIEWER, MediaWorker
 
 class MediaWorkerTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.worker=MediaWorker({'state':str(Path(self.temp.name)/'media.json'),
-            'excluded_ids':['legacy'], 'ldap_provider_id':'native-ldap','viewer_policy':{'IsAdministrator':False,'EnableContentDeletion':False}})
+            'excluded_ids':['legacy'], 'ldap_expected': dict(JellyfinProvisionTest.ldap)})
         self.calls=[]
         self.worker.call=lambda *args:self.calls.append(args)
         self.snapshot={'generated_at':100,'lease_seconds':90,'users':[{'id':'member','username':'newmember','allowed':True,'epoch':'one','revision':'first','external_id':None}]}
     def tearDown(self):self.temp.cleanup()
-    def user(self,identity='created',admin=False,provider='native-ldap'):
-        return {'Id':identity,'Name':'newmember','Policy':{'IsAdministrator':admin,'AuthenticationProviderId':provider,'IsDisabled':False}}
+    def user(self,identity='created',admin=False,provider=LDAP):
+        return {'Id':identity,'Name':'newmember','Policy':{**VIEWER, 'IsAdministrator':admin,'AuthenticationProviderId':provider,'IsDisabled':False}}
     def test_no_existing_account_is_claimed_by_name(self):
         self.worker.reconcile(self.snapshot,{'old':self.user('old')},100)
         self.assertEqual(self.calls,[]);self.assertEqual(self.worker.state['users'],{})
     def test_unmanaged_username_collision_does_not_stop_later_members_lease_renewal(self):
-        self.worker.reconcile(self.snapshot, {}, 100)
-        self.worker.reconcile(self.snapshot, {'created': self.user()}, 101)
+        self.link_member()
         existing = self.user('unmanaged'); existing['Name'] = 'collision'
         self.snapshot['users'].insert(0, {**self.snapshot['users'][0], 'id':'collision-member', 'username':'collision'})
         self.snapshot['generated_at'] = 180
@@ -33,34 +33,40 @@ class MediaWorkerTest(unittest.TestCase):
         self.assertEqual(self.worker.state['users']['member']['lease_until'], 270)
         self.assertTrue(any(call[0] == 'portal' and call[-1]['user_id'] == 'member' for call in self.calls))
         self.assertTrue(all(call[2] == '/Users/created/Policy' and not call[-1]['IsDisabled']
-                            for call in self.calls if call[0] == 'emby'))
-    def test_only_reserved_native_ldap_users_are_bound_without_losing_history(self):
-        self.worker.reconcile(self.snapshot,{},100)
-        self.assertIsNone(self.calls[-1][-1]['external_id'])
-        self.worker.reconcile(self.snapshot,{'created':self.user()},101)
-        self.assertEqual(self.worker.state['users']['member']['external_id'],'created')
-        self.assertFalse(any(call[1]=='DELETE' for call in self.calls))
-    def test_legacy_administrator_is_never_changed(self):
-        self.worker.reconcile(self.snapshot,{},100);self.calls.clear()
+                            for call in self.calls if call[0] == 'jellyfin'))
+    def link_member(self):
+        self.worker.state['users']['member'] = {'username': 'newmember', 'external_id': 'created'}
+        self.worker.reconcile(self.snapshot, {'created': self.user()}, 101)
+
+    def test_unknown_user_cannot_be_claimed_after_interrupted_creation(self):
+        self.worker.state['users']['member'] = {'username': 'newmember', 'pending': True}
         with self.assertLogs(level='WARNING'):
-            self.worker.reconcile(self.snapshot,{'legacy':self.user('legacy',True)},101)
-        self.assertEqual(self.calls,[])
+            self.worker.reconcile(self.snapshot, {'created': self.user()}, 101)
+        self.assertNotIn('external_id', self.worker.state['users']['member'])
+        self.assertEqual(self.calls, [])
+
+    def test_legacy_administrator_is_never_changed(self):
+        with self.assertLogs(level='WARNING'):
+            self.worker.reconcile(self.snapshot, {'legacy': self.user('legacy', True)}, 101)
+        self.assertEqual(self.calls, [])
+
     def linked_pair(self):
-        self.worker.config.update(ldap_plugin_id='mock', ldap_expected={})
         self.snapshot['users'].append(dict(self.snapshot['users'][0], id='second', username='other'))
         users = [self.user('first'), dict(self.user('second'), Name='other')]
-        self.worker.reconcile(self.snapshot, {}, 100)
+        self.worker.state['users'] = {
+            'member': {'username': 'newmember', 'external_id': 'first'},
+            'second': {'username': 'other', 'external_id': 'second'}}
         self.worker.reconcile(self.snapshot, {u['Id']: u for u in users}, 101)
-        for user in users:
-            user['Policy'].update(self.worker.config['viewer_policy'])
         self.calls.clear()
 
         def call(service, method, path, data=None):
             if method == 'GET':
                 return deepcopy({'/Users': users, '/desired': self.snapshot,
-                                 '/Plugins/mock/Configuration': {'NewUserPolicy': self.worker.config['viewer_policy']}}[path])
+                                 '/Plugins/'+LDAP_PLUGIN+'/Configuration': dict(
+                                     JellyfinProvisionTest.ldap, CreateUsersFromLdap=False,
+                                     AllowPassChange=False, LdapAdminFilter='')}[path])
             self.calls.append((service, method, path, data))
-            if service == 'emby':
+            if service == 'jellyfin':
                 user, = [u for u in users if path == '/Users/'+u['Id']+'/Policy']
                 user['Policy'] = data
         self.worker.call = call
@@ -88,8 +94,9 @@ class MediaWorkerTest(unittest.TestCase):
         wanted = self.snapshot['users'][0]
         self.snapshot['users'].extend([dict(wanted, id='duplicate', username='NewMember'),
                                        dict(wanted, id='second', username='other')])
+        self.worker.state['users']['second'] = {'username': 'other', 'external_id': 'second'}
         with self.assertLogs(level='WARNING') as logs:
-            self.worker.reconcile(self.snapshot, {}, 100)
+            self.worker.reconcile(self.snapshot, {'second': dict(self.user('second'), Name='other')}, 100)
         self.assertEqual(len(logs.output), 2)
         self.assertEqual(list(self.worker.state['users']), ['second'])
         self.assertEqual([c[-1]['user_id'] for c in self.calls], ['second'])
@@ -153,7 +160,7 @@ class MediaWorkerTest(unittest.TestCase):
     def rejected_member(self, service):
         users = self.linked_pair()
         call = self.worker.call
-        if service == 'emby':
+        if service == 'jellyfin':
             users[0]['Policy']['EnableContentDeletion'] = True
 
         def refuse(site, method, path, data=None):
@@ -178,8 +185,8 @@ class MediaWorkerTest(unittest.TestCase):
     def test_portal_refuses_one_report(self):
         self.rejected_member('portal')
 
-    def test_emby_refuses_one_policy(self):
-        self.rejected_member('emby')
+    def test_jellyfin_refuses_one_policy(self):
+        self.rejected_member('jellyfin')
 
     def test_outage_expires_later_viewers_even_if_first_disable_fails(self):
         users = self.linked_pair()
@@ -216,14 +223,15 @@ class MediaWorkerTest(unittest.TestCase):
                 user['Policy']['IsDisabled'] = False
 
     def test_revocation_disables_only_the_mapped_viewer(self):
-        self.worker.reconcile(self.snapshot,{},100)
-        self.worker.reconcile(self.snapshot,{'created':self.user()},101);self.calls.clear()
+        self.link_member()
+        self.calls.clear()
         self.snapshot['users'][0].update(allowed=False,revision='revoked')
         self.worker.reconcile(self.snapshot,{'created':self.user()},102)
-        policies=[x[-1] for x in self.calls if x[0]=='emby']
+        policies=[x[-1] for x in self.calls if x[0]=='jellyfin']
         self.assertEqual(len(policies),1);self.assertTrue(policies[0]['IsDisabled'])
     def test_small_clock_skew_still_allows_a_fresh_grant(self):
-        self.worker.reconcile(self.snapshot,{},96)
+        self.worker.state['users']['member'] = {'username': 'newmember', 'external_id': 'created'}
+        self.worker.reconcile(self.snapshot, {'created': self.user()}, 96)
         self.assertEqual(self.worker.state['users']['member']['lease_until'],186)
     def test_large_future_clock_offset_does_not_open_an_account(self):
         with self.assertRaises(RuntimeError):self.worker.reconcile(self.snapshot,{},94)
@@ -232,4 +240,189 @@ class MediaWorkerTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):self.worker.reconcile(self.snapshot,{},200)
         self.assertEqual(self.calls,[])
 
-if __name__=='__main__':unittest.main()
+
+
+class JellyfinProvisionTest(unittest.TestCase):
+    """Exercise the HTTP adapter too. No live sessions, identities or passwords."""
+
+    user_id = 'f' * 32
+    ldap = {'LdapServer': 'directory.invalid', 'LdapBaseDn': 'dc=invalid', 'LdapPort': 389,
+            'LdapSearchFilter': '(kind=viewer)', 'LdapUidAttribute': 'uid',
+            'LdapUsernameAttribute': 'uid', 'LdapSearchAttributes': 'uid'}
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.config = {'state': str(Path(temp.name) / 'synthetic.json'), 'excluded_ids': [],
+                       'portal_url': 'https://portal.invalid', 'agent_token': 'agent',
+                       'ldap_expected': dict(self.ldap), 'jellyfin_key': 'test-key'}
+        self.settings = dict(self.ldap, CreateUsersFromLdap=False, AllowPassChange=False,
+                             LdapAdminFilter='_disabled_')
+        self.people, self.events, self.reports = {}, [], []
+        self.fail = None
+        self.wanted = {'id': 'viewer', 'username': 'synthetic', 'revision': 'r1',
+                       'epoch': 'e1', 'allowed': True, 'external_id': None}
+        now = patch('identity.media_worker.time.time', return_value=123)
+        now.start()
+        self.addCleanup(now.stop)
+
+    def run_once(self):
+        worker = MediaWorker(self.config)
+        worker.http.request = self.request
+        worker.tick()
+        return worker
+
+    def request(self, method, url, headers, json, **opts):
+        from urllib.parse import urlsplit
+        uri = urlsplit(url)
+        self.assertFalse(opts['allow_redirects'])
+        self.assertIn(method, ('GET', 'POST'))
+        if uri.hostname == 'portal.invalid':
+            self.assertEqual(headers, {'Authorization': 'Bearer agent'})
+            if uri.path.endswith('/desired'):
+                return self.response({'users': [self.wanted], 'lease_seconds': 90, 'generated_at': 123})
+            self.assertEqual(uri.path, '/internal/media/applied')
+            self.events.append('report')
+            if self.fail == 'report':
+                return self.response({}, 409)
+            self.reports.append(json)
+            return self.response({'ok': True})
+        self.assertEqual(uri.netloc, '127.0.0.1:8097')
+        self.assertEqual(headers, {'Authorization': 'MediaBrowser Token="test-key"'})
+        self.assertNotIn('test-key', url)
+        if uri.path == '/Plugins/958aad66-3784-4d2a-b89a-a7b6fab6e25c/Configuration':
+            return self.response(self.settings)
+        if method == 'GET' and uri.path == '/Users':
+            return self.response(list(self.people.values()))
+        uid = self.user_id
+        if uri.path == '/Users/New':
+            self.assertEqual(set(json), {'Name', 'Password'})
+            self.assertNotEqual(json['Name'], self.wanted['username'])
+            self.assertGreaterEqual(len(json['Name']), 24)
+            self.assertGreaterEqual(len(json['Password']), 32)
+            self.assertNotIn(uid, self.people)
+            self.temp_name, self.password = json['Name'], json['Password']
+            self.events.append('create')
+            self.people[uid] = {'Id': uid, 'Name': json['Name'], 'Configuration': {'Remember': True},
+                                'Policy': {'IsAdministrator': False, 'IsDisabled': False,
+                                           'AuthenticationProviderId': 'local', 'EnableContentDownloading': True}}
+            if self.fail == 'create':
+                raise requests.Timeout()
+            return self.response(self.people[uid])
+        user = self.people[uid]
+        if uri.path == '/Users/' + uid + '/Policy':
+            event = 'disable' if json['IsDisabled'] else 'enable'
+            self.events.append(event)
+            if self.fail == 'deny' and event == 'disable':
+                return self.response({}, 403)
+            user['Policy'] = deepcopy(json)
+            if event == self.fail:
+                raise requests.Timeout()
+            return self.response(None, 204)
+        if uri.path == '/Users':
+            self.assertEqual(uri.query, 'userId=' + uid)
+            self.assertTrue(user['Policy']['IsDisabled'])
+            self.assertEqual(json['Configuration'], user['Configuration'])
+            self.events.append('rename')
+            user['Name'] = json['Name']
+            if self.fail == 'rename':
+                raise requests.Timeout()
+            return self.response(None, 204)
+        self.assertEqual((method, uri.path), ('GET', '/Users/' + uid))
+        self.events.append('read')
+        if self.fail == 'promoted' and not user['Policy']['IsDisabled']:
+            user['Policy']['IsAdministrator'] = True
+        if self.fail == 'check':
+            user['Policy']['EnableAllFolders'] = False
+        return self.response(user)
+
+    def response(self, body, status=200):
+        result = requests.Response()
+        result.status_code = status
+        result._content = json.dumps(body).encode() if body is not None else b''
+        return result
+
+    def test_disabled_first_rename_then_enable_and_report_same_id(self):
+        worker = self.run_once()
+        self.assertEqual(self.events, ['create', 'disable', 'read', 'rename', 'read', 'enable', 'read', 'report'])
+        record = worker.path.read_text()
+        self.assertNotIn(self.temp_name, record)
+        self.assertNotIn(self.password, record)
+        self.assertEqual(self.reports[0]['external_id'], self.user_id)
+        user = self.people[self.user_id]
+        self.assertEqual(user['Name'], self.wanted['username'])
+        policy = user['Policy']
+        self.assertTrue(policy['EnableAllFolders'] and policy['EnableMediaPlayback'])
+        self.assertEqual(policy['AuthenticationProviderId'], 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin')
+        self.assertEqual(policy['PasswordResetProviderId'], policy['AuthenticationProviderId'])
+        for field in ('IsDisabled', 'IsAdministrator', 'EnableContentDeletion', 'EnablePublicSharing',
+                      'EnableRemoteControlOfOtherUsers', 'EnableMediaConversion', 'EnableAudioPlaybackTranscoding',
+                      'EnableVideoPlaybackTranscoding', 'EnablePlaybackRemuxing', 'EnableContentDownloading',
+                      'EnableSubtitleManagement', 'EnableCollectionManagement'):
+            self.assertIs(policy[field], False)
+        self.assertEqual(policy['EnableContentDeletionFromFolders'], [])
+        self.wanted.update(external_id=self.user_id)
+        self.events.clear()
+        self.run_once()
+        self.assertEqual(self.events, ['report'])
+        self.wanted.update(allowed=False)
+        self.run_once()
+        self.assertTrue(user['Policy']['IsDisabled'])
+
+    def test_no_creation_without_eligibility_or_with_a_previous_mapping(self):
+        self.wanted.update(allowed=False)
+        self.run_once()
+        self.wanted.update(allowed=True, external_id='previous')
+        with self.assertLogs(level='WARNING'):
+            self.run_once()
+        self.assertFalse(self.events)
+
+    def test_preflight_fails_closed_against_plugin_drift(self):
+        for change in [{'CreateUsersFromLdap': True}, {'LdapAdminFilter': '(auto=1)'}, {'AllowPassChange': True},
+                       {'LdapSearchFilter': '(other=1)'}, {'LdapUsernameAttribute': 'wrong'}]:
+            with self.subTest(change=change), patch.dict(self.settings, change):
+                with self.assertRaisesRegex(RuntimeError, 'LDAP'):
+                    self.run_once()
+                self.assertFalse(self.events)
+
+    def test_lost_response_does_not_recreate_claim_or_renew(self):
+        for failure in ('create', 'disable', 'rename', 'enable', 'check', 'deny', 'report'):
+            with self.subTest(failure=failure):
+                self.people.clear()
+                self.events.clear()
+                self.config['state'] = str(Path(self.config['state']).with_name(failure + '.json'))
+                self.fail = failure
+                if failure in ('create', 'disable', 'rename', 'enable'):
+                    with self.assertRaises(requests.Timeout):
+                        self.run_once()
+                else:
+                    with self.assertLogs(level='WARNING'):
+                        self.run_once()
+                self.fail = None
+                with self.assertLogs(level='WARNING') as logs:
+                    worker = self.run_once()
+                self.assertNotIn(self.password, str(logs.output) + worker.path.read_text())
+                self.assertNotIn(self.temp_name, str(logs.output) + worker.path.read_text())
+                self.assertEqual(self.events.count('create'), 1)
+                self.assertFalse(self.reports)
+                self.assertNotIn('lease_until', worker.state['users']['viewer'])
+                if failure not in ('create', 'deny'):
+                    self.assertTrue(self.people[self.user_id]['Policy']['IsDisabled'])
+
+    def test_changed_privileges_on_readback_are_not_overwritten_by_cleanup(self):
+        self.fail = 'promoted'
+        with self.assertLogs(level='WARNING'):
+            self.run_once()
+        self.assertTrue(self.people[self.user_id]['Policy']['IsAdministrator'])
+        self.assertEqual(self.events.count('disable'), 1)
+        self.assertFalse(self.reports)
+
+    def test_old_state_cannot_target_an_unrelated_installation(self):
+        Path(self.config['state']).write_text(json.dumps({'users': {'old': {'external_id': self.user_id}}}))
+        with self.assertRaises(ValueError):
+            self.run_once()
+        self.assertFalse(self.events)
+
+
+if __name__ == '__main__':
+    unittest.main()

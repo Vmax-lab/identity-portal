@@ -1,11 +1,11 @@
-"""Run the real media reconciliation against the Flask API and a synthetic Emby library."""
+"""Run the real media reconciliation against the Flask API and a synthetic Jellyfin library."""
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 import unittest
 
 from identity.directory import DirectoryError
-from identity.media_worker import MediaWorker
+from identity.media_worker import LDAP_PLUGIN, VIEWER, MediaWorker
 from identity.policy import decision
 import test_network as fixtures
 
@@ -28,12 +28,14 @@ class MediaRoleTests(unittest.TestCase):
         attrs = self.directory.members[3]['attributes']['portal']
         attrs['grants']['media'] = {'state': 'allow', 'revision': 'old'}
         attrs['provisioning'] = {'media': {'state': 'applied', 'revision': 'initial:old', 'external_id': 'viewer'}}
+        self.ldap = {'LdapServer': 'directory.invalid', 'LdapBaseDn': 'dc=invalid',
+                     'LdapSearchFilter': '(kind=viewer)', 'LdapUidAttribute': 'uid',
+                     'LdapUsernameAttribute': 'uid', 'LdapSearchAttributes': 'uid'}
         self.worker = MediaWorker({'state': str(Path(self.temp.name) / 'state.json'), 'excluded_ids': ['legacy1', 'legacy2'],
-                                   'ldap_provider_id': 'ldap', 'ldap_plugin_id': 'example', 'ldap_expected': {},
-                                   'viewer_policy': {'IsAdministrator': False}})
+                                   'ldap_expected': self.ldap})
         self.worker.state['users']['id3'] = {'username': 'member3', 'external_id': 'viewer', 'revision': 'initial:old'}
-        self.users = [{'Id': uid, 'Name': f'member{pk}', 'Policy': {'IsAdministrator': pk != 3, 'IsDisabled': False,
-                       'AuthenticationProviderId': 'ldap', 'OtherSetting': True}}
+        self.users = [{'Id': uid, 'Name': f'member{pk}', 'Policy': {**VIEWER, 'IsAdministrator': pk != 3, 'IsDisabled': False,
+                       'OtherSetting': True}}
                       for pk, uid in enumerate(('legacy1', 'legacy2', 'viewer'), 1)]
         self.writes = []
         self.worker.call = self.call
@@ -49,8 +51,8 @@ class MediaRoleTests(unittest.TestCase):
         if method == 'GET':
             if path == '/Users':
                 return deepcopy(self.users)
-            self.assertEqual(path, '/Plugins/example/Configuration')
-            return {'NewUserPolicy': {'IsAdministrator': False}}
+            self.assertEqual(path, '/Plugins/'+LDAP_PLUGIN+'/Configuration')
+            return dict(self.ldap, CreateUsersFromLdap=False, AllowPassChange=False, LdapAdminFilter='')
         self.assertEqual((method, path), ('POST', '/Users/viewer/Policy'))
         self.assertEqual(data, {**self.users[2]['Policy'], 'IsDisabled': data['IsDisabled']})
         self.writes.append(data['IsDisabled'])

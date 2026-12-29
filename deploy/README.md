@@ -33,7 +33,19 @@ docker compose -f deploy/portal.compose.example.yaml up -d
 
 ## 媒体执行确认
 
-统一账号的 Emby 使用资格由所有者或站务管理员身份决定。独立管理员 `legacy_media` 不参与同步。其他已关联的普通账号在下一次同步时停用，保留原账号和观看记录。取得站务管理员身份后恢复同一账号。首次使用仍由 LDAP 创建用户。同步程序不会按同名接管已有账号。切换时保留执行器的账号映射和管理员排除列表。
+统一账号的观看资格仍由所有者或站务管理员身份、启用状态和实名决定。独立管理员 `legacy_media` 不参与同步。撤权会停用已关联的普通账号，保留账号和观看记录。恢复资格时复用同一 ID。已签发的播放直链可能存续到自身过期。
+
+### Jellyfin 并排验证
+
+1. 使用 Jellyfin 12.4 和[官方 LDAP 插件 v24](https://github.com/jellyfin/jellyfin-plugin-ldapauth/blob/v24/LDAP-Auth/LDAPAuthenticationProviderPlugin.cs#L103-L137)。关闭 `CreateUsersFromLdap` 和 `AllowPassChange`，将 `LdapAdminFilter` 设成 `_disabled_`。LDAP 搜索只允许经过同一门户授权策略的人，搜索和登录名属性须与门户用户名一致，UID 用稳定唯一值。保留独立本地管理员。
+2. 用同版门户镜像、宿主网络、非 root 和只读根运行一份 `python -m identity.media_worker`。仅独立的 `/data` 可写。环境变量 `MEDIA_CONFIG` 指向仓库外、只允许执行器读的 JSON。填 `portal_url`、`agent_token`、`jellyfin_key`、`excluded_ids`（独立管理员等排除账号的 32 位小写十六进制 ID）、`state`（新文件，如 `/data/jellyfin.json`）及 `ldap_expected`。后者逐项核实插件配置，至少给出 `LdapServer`、`LdapBaseDn`、`LdapSearchFilter`、`LdapUidAttribute`、`LdapUsernameAttribute`、`LdapSearchAttributes`。绑定口令只交给 LDAP 插件。执行器只对回环地址 `127.0.0.1:8097` 使用管理密钥，旧鉴权保持关闭。
+3. 新库从空映射启动。不得套用旧状态或按重名接管。切换前暂停媒体入口及旧执行器，保全旧映射和目录记录。若门户仍有旧库的非空外部 ID，先逐人核验并由维护者另行处理，执行器不会覆盖它。新旧执行器不能同时回报。用合成成员确认首次登录、续期、撤权和其他用户不受影响，再开放入口。回退时先停新执行器、保持入口关闭，恢复旧镜像、配置和配套映射，核对目录版本并等旧执行器重新确认。观看记录另行迁移。
+
+[建户接口](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/UserController.cs#L520-L532)只接受名字和密码。执行器先记待核状态，用随机临时名和随机强密码建本地账号，刚创建时可能短暂启用。拿到新 ID 后立即写入停用的 LDAP 观看策略，回读一致才改为正式名，再次核实仍停用后才启用。最后核对权限与 ID 并回报门户。观看策略允许所有片库和播放，最多五路，禁止管理、分享、删除、下载、转码、重封装和控制别人的设备。
+
+遇到同名、权限漂移或创建回包丢失，检查执行器警告及 `pending`。创建中断不会自动再开户。维护者暂停执行器，对照 Jellyfin 建户时间和已确认的 ID，核对并停用残留的 `setup-` 随机名账号。不能仅凭名字前缀修改账号。人工核清归属、权限和门户对应关系后再处理待核项。密钥、配置响应、随机名和密码不要写入日志。单人写入明确被拒不续期，其他人继续。目录、策略、限流或网络故障中止该轮，能访问媒体服务时按末次成功的租期逐个停用。媒体服务本身不可达时需恢复通信后复核。
+
+### 门户确认与续期
 
 门户、账号投影进程和独立读取策略的进程同步更新 `identity/policy.py`。新版本首次生效及站务管理员任免后，都要等执行器回报新版本。旧的个人授权不会改变资格或续期结果。
 
