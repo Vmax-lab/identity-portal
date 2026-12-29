@@ -1,8 +1,9 @@
 """Source-specific selection and validation. No credentials or live path defaults."""
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import fcntl
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -13,13 +14,15 @@ import time
 
 from . import compute_sets
 
-TITLES = {'identity': '身份备份', 'control': '控制面备份', 'compute': '计算备份',
+TITLES = {'identity': '身份备份', 'control': '控制面备份', 'compute': '计算备份', 'mission': '任务平台备份',
           'team': '团队站备份', 'preview': '预览站备份'}
 CORE = {'headscale.config', 'noise.key', 'Caddyfile', 'build.recipe', 'modules.txt'}
+DAILY_STAMP = re.compile(r'[0-9]{8}T[0-9]{12}Z')
+MISSION_FILES = {'bounty.sqlite3', 'secret.key'}
 
 
 def profile(name):
-    if not re.fullmatch(r'identity|control|compute|(?:team|preview)-[0-9]{2}', name):
+    if not re.fullmatch(r'identity|control|compute|mission|(?:team|preview)-[0-9]{2}', name):
         raise ValueError
     label = name + '-daily'
     return ['--host', label, '--tag', label], TITLES[name.split('-')[0]]
@@ -50,7 +53,7 @@ def inventory(root):
     return result
 
 
-def check_db(path, *, full=False):
+def check_db(path, *, full=False, required=()):
     if path.stat().st_size == 0 or any(Path(str(path)+suffix).exists()
                                       for suffix in ('-wal', '-shm', '-journal')):
         raise ValueError
@@ -58,6 +61,10 @@ def check_db(path, *, full=False):
     with closing(sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1', uri=True)) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
             raise ValueError
+        if required:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not tables.issuperset(required) or db.execute('PRAGMA foreign_key_check').fetchone():
+                raise ValueError
         check = 'PRAGMA integrity_check' if full else 'PRAGMA quick_check'
         if db.execute(check).fetchall() != [('ok',)]:
             raise ValueError
@@ -155,6 +162,71 @@ def parse_time(name, spec):
     return datetime.strptime(name+offset, spec['format']+'%z').timestamp()
 
 
+def mission_files(folder, *, historical=False):
+    """Only the two ordinary files published atomically by Mission's daily producer."""
+    if not DAILY_STAMP.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
+        raise ValueError
+    stamp = datetime.strptime(folder.name, '%Y%m%dT%H%M%S%fZ').replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    # The local producer is scheduled for 04:15 UTC plus jitter. Never affirm
+    # yesterday's set while today's backup is missing or still in progress.
+    due = now.replace(hour=4, minute=15, second=0, microsecond=0)
+    if due > now:
+        due -= timedelta(days=1)
+    if stamp > now + timedelta(minutes=1) or (not historical and stamp < due):
+        raise ValueError
+    if {p.name for p in folder.iterdir()} != MISSION_FILES:
+        raise ValueError
+    files = inventory(folder)
+    if files.keys() != MISSION_FILES or not all(v[0] for v in files.values()):
+        raise ValueError
+    if historical:
+        check_db(folder/'bounty.sqlite3', full=True, required=('users', 'tasks'))
+    return files
+
+
+def latest_mission(spec):
+    parent = location(spec['directory'])
+    if parent.name != 'backups':
+        raise ValueError
+    return max(p for p in parent.iterdir() if DAILY_STAMP.fullmatch(p.name))
+
+
+def mission(spec, root, guard):
+    """The local producer takes a nonblocking exclusive lock. Never contend with it."""
+    source = latest_mission(spec)
+    before = mission_files(source)
+    reserve = spec['reserve_mib']
+    if type(reserve) is not int or reserve < 200:
+        raise ValueError
+    if shutil.disk_usage(root).free < sum(v[0] for v in before.values()) + reserve * 1024**2:
+        raise ValueError
+    folder = root/source.name
+    folder.mkdir(mode=0o700)
+    fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for key in sorted(MISSION_FILES):
+            guard()
+            with os.fdopen(os.open(key, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd), 'rb') as src:
+                info = os.fstat(src.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                        (info.st_size, info.st_ino, info.st_mtime_ns, info.st_ctime_ns) != before[key]):
+                    raise ValueError
+                with (folder/key).open('xb') as dest:
+                    os.fchmod(dest.fileno(), 0o600)
+                    shutil.copyfileobj(src, dest)
+                    if dest.tell() != info.st_size:
+                        raise ValueError
+    finally:
+        os.close(fd)
+    check_db(folder/'bounty.sqlite3', required=('users', 'tasks'))
+    def recheck():
+        if mission_files(source) != before or latest_mission(spec) != source:
+            raise ValueError
+    recheck()
+    return folder, recheck
+
+
 def compute(folder, spec, historical=False):
     snap = parse_time(folder.name, spec)
     if snap > time.time()+60 or (not historical and time.time()-snap > 26*3600):
@@ -198,10 +270,14 @@ def prepare(name, cfg, guard):
     spec = json.loads(cfg['SOURCE_JSON'])
     if spec['confirmed'] is not True:
         raise ValueError
-    if name == 'control':
+    if name in ('control', 'mission'):
         with tempfile.TemporaryDirectory() as tmp:
-            folder = control(spec, Path(tmp), guard)
-            yield folder, inventory(folder)
+            if name == 'mission':
+                folder, recheck = mission(spec, Path(tmp), guard)
+                yield folder, inventory(folder), recheck
+            else:
+                folder = control(spec, Path(tmp), guard)
+                yield folder, inventory(folder)
         return
     parent = location(spec['directory'])
     if spec['lock'] == 'immutable':

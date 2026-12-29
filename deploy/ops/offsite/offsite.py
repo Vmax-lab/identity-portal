@@ -27,7 +27,7 @@ CONFIG = Path('/etc/portal-offsite/offsite.env')
 STATE = Path('/var/lib/portal-offsite')
 BASE = {'PATH': '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
         'GOMAXPROCS': '1', 'GOMEMLIMIT': '112MiB', 'RCLONE_CONFIG': '/dev/null'}
-STAMP = re.compile(r'[0-9]{8}T[0-9]{12}Z')
+STAMP = sources.DAILY_STAMP
 PING = re.compile(r'https://hc-ping\.com/([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})/?')
 TOPIC = re.compile(r'[A-Za-z0-9_-]{32,64}')
 
@@ -168,7 +168,7 @@ def latest(parent, historical=False):
     return selected
 
 
-def upload(cfg, state, name, folder, files=None):
+def upload(cfg, state, name, folder, files=None, recheck=None):
     filters, _ = sources.profile(name)
     restic = repository(cfg)
     raw = restic('backup', '--json', *filters, '--group-by', 'host',
@@ -183,6 +183,8 @@ def upload(cfg, state, name, folder, files=None):
         field = 'verified_manifest_at'
     else:
         sources.verify_remote(restic, sid, folder, files)
+        if recheck:
+            recheck()
         field = 'verified_inventory_at'
     alerts.save(state / (folder.name + '.json'),
                 {'stamp': folder.name, 'snapshot': sid, field: int(time.time())})
@@ -201,8 +203,8 @@ def push(cfg, parent, state, name='identity'):
                 fcntl.flock(source, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 upload(cfg, state, name, latest(parent))
         else:
-            with sources.prepare(name, cfg, guard) as (folder, files):
-                upload(cfg, state, name, folder, files)
+            with sources.prepare(name, cfg, guard) as prepared:
+                upload(cfg, state, name, *prepared)
 
 
 def daily(cfg, parent, state, name='identity'):
@@ -260,7 +262,7 @@ def manual(cfg, args, name='identity'):
         for snap in json.loads(restic('snapshots', '--json', *filters)) or []:
             path, = snap['paths']
             stamp = Path(path).name
-            if name in ('identity', 'control'):
+            if name in ('identity', 'control', 'mission'):
                 if not STAMP.fullmatch(stamp):
                     raise ValueError
             else:
@@ -284,6 +286,8 @@ def manual(cfg, args, name='identity'):
             latest(target, historical=True)
         elif name == 'control':
             sources.validate_control(folder)
+        elif name == 'mission':
+            sources.mission_files(folder, historical=True)
         else:
             sources.compute(folder, json.loads(cfg['SOURCE_JSON']), historical=True)
     elif args.mode == 'check':

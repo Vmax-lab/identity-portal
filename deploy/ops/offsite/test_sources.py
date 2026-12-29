@@ -2,7 +2,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+import fcntl
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -77,6 +79,222 @@ class Sources(unittest.TestCase):
 
     def run_source(self, name='compute', **changes):
         job.daily(dict(self.cfg, **changes), None, self.state, name)
+
+    def mission(self):
+        folder = self.home/'backups'/self.now.strftime('%Y%m%dT%H%M%S%fZ')
+        folder.mkdir(parents=True)
+        (folder/'secret.key').write_text('synthetic')
+        with closing(sqlite3.connect(folder/'bounty.sqlite3')) as db:
+            db.executescript('CREATE TABLE users(id PRIMARY KEY); CREATE TABLE tasks(id,user REFERENCES users(id));'
+                             'INSERT INTO users VALUES(1); INSERT INTO tasks VALUES(42,1);')
+        spec = dict(confirmed=True, directory=str(folder.parent), reserve_mib=200)
+        self.cfg.update(SOURCE_JSON=json.dumps(spec))
+        return folder
+
+    def test_mission_daily_restore_keeps_the_pair_and_ignores_release_materials(self):
+        folder = self.mission()
+        for name in ('mission-release-later', '.bounty-backup.tmp', 'data'):
+            extra = folder.parent/name
+            extra.mkdir()
+            (extra/'other').write_text('must not upload')
+        self.run_source('mission')
+        ((sid, (host, saved)),) = self.snapshots.items()
+        self.assertEqual(host, 'mission-daily')
+        self.assertEqual(set(sources.inventory(saved)), {'secret.key', 'bounty.sqlite3'})
+        self.assertEqual(saved.name, folder.name)
+        receipt = self.state/'mission'/(folder.name+'.json')
+        self.assertEqual(json.loads(receipt.read_text())['snapshot'], sid)
+        args = SimpleNamespace(mode='restore', snapshot=sid, target=self.home/'restored')
+        with self.assertRaises(KeyError):
+            job.manual(self.cfg, args, 'identity')
+        self.assertFalse(args.target.exists())
+        job.manual(self.cfg, args, 'mission')
+        found = args.target/folder.name
+        self.assertEqual((found/'secret.key').read_text(), 'synthetic')
+        with closing(sqlite3.connect(found/'bounty.sqlite3')) as db:
+            self.assertEqual(db.execute('SELECT * FROM tasks').fetchall(), [(42, 1)])
+        self.assertEqual(len(list(folder.iterdir())), 2)
+
+    def test_mission_bad_newest_never_falls_back(self):
+        folder = self.mission()
+        older = folder.parent/(self.now-timedelta(hours=1)).strftime('%Y%m%dT%H%M%S%fZ')
+        shutil.copytree(folder, older)
+        key = folder/'secret.key'
+        for change in ('missing','empty','link','hardlink','sqlite','wrong db','wal','extra','directory','foreign key'):
+            with self.subTest(change=change):
+                shutil.rmtree(folder)
+                shutil.copytree(older, folder)
+                if change == 'missing':
+                    key.unlink()
+                elif change == 'empty':
+                    key.write_bytes(b'')
+                elif change == 'link':
+                    key.unlink()
+                    key.symlink_to(older/'secret.key')
+                elif change == 'hardlink':
+                    key.unlink()
+                    os.link(older/'secret.key', key)
+                elif change == 'sqlite':
+                    (folder/'bounty.sqlite3').write_bytes(b'broken')
+                elif change == 'wrong db':
+                    shutil.copyfile(self.folder/'data.db', folder/'bounty.sqlite3')
+                elif change == 'wal':
+                    (folder/'bounty.sqlite3-wal').touch()
+                elif change == 'extra':
+                    (folder/'other').write_text('outside')
+                elif change == 'directory':
+                    (folder/'other').mkdir()
+                else:
+                    with closing(sqlite3.connect(folder/'bounty.sqlite3')) as db:
+                        db.execute('INSERT INTO tasks VALUES(7,999)')
+                        db.commit()
+                with self.assertRaises(RuntimeError):
+                    self.run_source('mission')
+        self.repo.assert_not_called()
+        self.assertIn(call('ntfy.sh', '/'+self.cfg['NTFY_TOPIC'], '任务平台备份 异地检查失败'), self.send.mock_calls)
+
+    def test_mission_requires_approval_space_and_a_fresh_snapshot(self):
+        folder = self.mission()
+        line = next(s for s in Path(__file__).with_name('mission.env.example').read_text().splitlines()
+                    if s.startswith('SOURCE_JSON='))
+        spec = json.loads(line.partition('=')[2])
+        self.assertIs(spec['confirmed'], False)
+        spec['directory'] = str(folder.parent)
+        with self.assertRaises(RuntimeError):
+            self.run_source('mission', SOURCE_JSON=json.dumps(spec))
+        with patch.object(sources.shutil, 'disk_usage', return_value=SimpleNamespace(free=200*1024**2)), self.assertRaises(RuntimeError):
+            self.run_source('mission')
+        for when in (self.now-timedelta(hours=27), self.now+timedelta(hours=1)):
+            renamed = folder.rename(folder.parent/when.strftime('%Y%m%dT%H%M%S%fZ'))
+            with self.assertRaises(RuntimeError):
+                self.run_source('mission')
+            renamed.rename(folder)
+        with self.assertRaises(RuntimeError):
+            self.run_source('mission', SOURCE_JSON=json.dumps(self.spec))
+        self.repo.assert_not_called()
+
+    def test_mission_never_competes_for_the_producer_lock(self):
+        folder = self.mission()
+        lock = os.open(folder.parent, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, lock)
+        # Yesterday's success cannot satisfy today's heartbeat while the producer is busy.
+        older = folder.rename(folder.parent/(self.now-timedelta(days=1)).strftime('%Y%m%dT%H%M%S%fZ'))
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with self.assertRaises(RuntimeError):
+            self.run_source('mission')
+        self.repo.assert_not_called()
+        older.rename(folder)
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        staged = []
+        def before_file(*args):
+            if not args:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        def send(action, *args, **kwargs):
+            if action == 'backup':
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                staged.append(kwargs['cwd']/args[-1])
+                self.assertNotEqual(staged[-1], folder)
+                self.assertEqual(staged[-1].stat().st_mode & 0o777, 0o700)
+                self.assertEqual((staged[-1]/'secret.key').stat().st_mode & 0o777, 0o600)
+            return self.restic(action, *args, **kwargs)
+        self.repo.return_value = send
+        with patch.object(job, 'guard', side_effect=before_file):
+            self.run_source('mission')
+        self.assertFalse(staged[0].exists())
+
+    def test_mission_new_day_needs_new_backup_but_old_snapshots_still_restore(self):
+        class Clock(datetime):
+            point = datetime(2026, 2, 1, 4, 14, 59, tzinfo=timezone.utc)
+            @classmethod
+            def now(cls, tz=None):
+                return cls.point
+
+        self.now = Clock.point - timedelta(hours=23, minutes=58)
+        folder = self.mission()
+        with patch.object(sources, 'datetime', Clock):
+            self.run_source('mission')
+            Clock.point += timedelta(seconds=1)
+            with self.assertRaises(RuntimeError):
+                self.run_source('mission')
+            self.assertEqual(len(self.snapshots), 1)
+            Clock.point += timedelta(days=35)
+            args = SimpleNamespace(mode='restore', snapshot=next(iter(self.snapshots)), target=self.home/'old')
+            job.manual(self.cfg,args,'mission')
+            self.assertTrue((args.target/folder.name/'bounty.sqlite3').exists())
+
+    def test_mission_changed_file_during_readback_never_marks_success(self):
+        folder = self.mission()
+        def changed(action,*args,**options):
+            result = self.restic(action,*args,**options)
+            if action == 'ls':
+                revised = folder/'replace'
+                revised.write_text('new value')   # 同样长度
+                revised.replace(folder/'secret.key')
+            return result
+        self.repo.return_value = changed
+        with self.assertRaises(RuntimeError):
+            self.run_source('mission')
+        self.assertFalse(list(self.state.rglob('*.json')))
+        self.assertEqual(len(self.snapshots), 1)
+
+    def test_mission_publication_during_copy_or_readback_stops_only_the_sender(self):
+        first = self.mission()
+        for index, step in enumerate(('copy', 'readback'), 1):
+            with self.subTest(step=step):
+                latest = first.parent/(self.now+timedelta(seconds=index)).strftime('%Y%m%dT%H%M%S%fZ')
+                def publish():
+                    lock = os.open(first.parent, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        shutil.copytree(first, latest)
+                    finally:
+                        os.close(lock)
+                def check(*args):
+                    if step == 'copy' and not args and not latest.exists():
+                        publish()
+                def send(action, *args, **kwargs):
+                    if step == 'readback' and action == 'ls':
+                        publish()
+                    return self.restic(action, *args, **kwargs)
+                self.repo.return_value = send
+                with patch.object(job, 'guard', side_effect=check), self.assertRaises(RuntimeError):
+                    self.run_source('mission')
+                self.assertTrue(latest.is_dir())
+                self.assertFalse(list(self.state.rglob('*.json')))
+                if step == 'copy':
+                    self.repo.assert_not_called()
+
+    def test_mission_rejects_mutation_and_incomplete_remote_copy(self):
+        folder = self.mission()
+        original = shutil.copyfileobj
+        def changed(*args, **kwargs):
+            dest = original(*args, **kwargs)
+            (folder/'secret.key').write_text('modified during copy')
+            return dest
+        with patch.object(sources.shutil,'copyfileobj',side_effect=changed), self.assertRaises(RuntimeError):
+            self.run_source('mission')
+        self.repo.assert_not_called()
+        def incomplete(action,*args,**kwargs):
+            return b'{}' if action=='ls' else self.restic(action,*args,**kwargs)
+        self.repo.return_value = incomplete
+        with self.assertRaises(RuntimeError):
+            self.run_source('mission')
+        self.assertFalse(list(self.state.rglob('*.json')))
+
+    def test_mission_restore_rechecks_database_and_key(self):
+        self.mission()
+        self.run_source('mission')
+        ((sid, (_, saved)),) = self.snapshots.items()
+        (saved/'secret.key').unlink()
+        args = SimpleNamespace(mode='restore', snapshot=sid, target=self.home/'restore')
+        with self.assertRaises(ValueError):
+            job.manual(self.cfg, args, 'mission')
+        (saved/'secret.key').write_text('synthetic')
+        (saved/'bounty.sqlite3').write_bytes(b'corrupt')
+        args.target = self.home/'retry'
+        with self.assertRaises((ValueError,sqlite3.DatabaseError)):
+            job.manual(self.cfg, args, 'mission')
 
     def test_stale_sets_and_unconfirmed_settings_never_upload(self):
         self.folder.rename(self.parent/(self.now-timedelta(hours=27)).strftime(self.format))
