@@ -5,9 +5,8 @@ import os
 import tempfile
 import time
 from flask import Blueprint, abort, current_app, jsonify, request
-from .policy import (MEDIA_LEASE_SECONDS, desired_decision, media_deadline,
-                     media_lease, provisioning_revision)
-from .projection import epoch
+from .policy import MEDIA_LEASE_SECONDS, media_deadline, media_lease, provisioning_revision
+from .projection import MEDIA_ROUND_SECONDS, media_round, published_media
 
 
 def confirm_media(attrs, applied, now):
@@ -27,6 +26,8 @@ def confirm_media(attrs, applied, now):
 
 def media_api():
     api = Blueprint('media_agent', __name__, url_prefix='/internal/media')
+    bindings = {}
+    collected = 0
 
     @api.before_request
     def authenticate():
@@ -37,23 +38,25 @@ def media_api():
 
     @api.get('/desired')
     def desired():
+        nonlocal bindings, collected
         directory = current_app.extensions['directory']
-        application = next(a for a in directory.applications() if a['id'] == 'media')
-        users = []
-        for user in directory.users():
-            attrs = user['attributes']['portal']
-            # These administrators explicitly remain outside this migration.
-            if attrs.get('legacy_media'):
-                continue
-            access = desired_decision(user, application)
-            applied = attrs.get('provisioning', {}).get('media', {})
-            if not access['allowed'] and not applied:
-                continue
-            users.append({'id': attrs['id'], 'username': user['username'],
-                          'allowed': access['allowed'], 'expires_at': access.get('expires_at'),
-                          'revision': provisioning_revision(user, application), 'epoch': epoch(user),
-                          'external_id': applied.get('external_id')})
-        return jsonify(users=users, generated_at=time.time(), lease_seconds=MEDIA_LEASE_SECONDS)
+        path = current_app.extensions['portal_config'].get('projection')
+        batch = published_media(path, directory.token)
+        with directory.lock:
+            bindings.clear()
+            if (batch and max(collected, directory.last_write) < batch[0]
+                    and 0 <= time.time() - batch[0] <= MEDIA_ROUND_SECONDS):
+                collected, users, bindings = batch
+                return jsonify(users=users, generated_at=collected, lease_seconds=MEDIA_LEASE_SECONDS)
+            started, last_write = time.time(), directory.last_write
+        # A slow fallback must not hold up revocation. Discard a raced read.
+        result = media_round(*directory.snapshot())
+        with directory.lock:
+            if result is None or last_write != directory.last_write or collected > started:
+                abort(503)
+            collected = started
+            users, bindings = result
+            return jsonify(users=users, generated_at=collected, lease_seconds=MEDIA_LEASE_SECONDS)
 
     @api.post('/applied')
     def applied():
@@ -68,6 +71,20 @@ def media_api():
         report = {'revision': data.get('revision'), 'state': data['state'],
                   'external_id': external_id or None}
         with directory.lock:
+            # One identical acknowledgement can renew an existing live lease.
+            # Never create, recover or change a grant from the handoff.
+            uid = data.get('user_id')
+            previous = bindings.pop(uid, None) if isinstance(uid, str) else None
+            now = time.time()
+            if (previous and directory.last_write < collected and 0 <= now - collected <= 5
+                    and report['state'] == 'applied' and report['revision'] == previous['revision']
+                    and report['external_id'] == previous['external_id']
+                    and media_deadline({'id': uid}, previous, now) is not None):
+                try:
+                    confirm_media({'id': uid}, previous, now)
+                except (OSError, ValueError):
+                    return jsonify(retry=True), 503
+                return jsonify(ok=True)
             user = directory.by_id(data.get('user_id'))
             if not user or user['attributes']['portal'].get('legacy_media'):
                 abort(403)

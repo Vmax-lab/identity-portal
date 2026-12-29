@@ -40,6 +40,13 @@ def recovery_forms(response):
 
 
 class DirectoryFixture:
+    token = 'synthetic'
+    last_write = 0
+    call = Directory.call
+
+    def snapshot(self):
+        return self.users(), self.applications()
+
     def __init__(self):
         self.members = {}
         self.lock = RLock()
@@ -58,7 +65,7 @@ class DirectoryFixture:
             raise DirectoryError('not found', 404)
         return deepcopy(self.members[int(pk)])
     def catalog(self): return {'pk': 'catalog', 'attributes': {'applications': self.applications(), 'invitation': {}}}
-    def call(self, method, path, *, data=None, params=None):
+    def _request(self, method, path, data, params):
         self.calls.append((method, path, deepcopy(data)))
         if path.startswith('core/users/'):
             pk = int(path.split('/')[2])

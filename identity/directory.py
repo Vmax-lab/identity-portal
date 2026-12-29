@@ -6,6 +6,7 @@ from authentik, not maintained as another effective permission database here.
 from copy import deepcopy
 import json
 from threading import RLock
+import time
 from urllib.parse import urljoin, urlparse
 import requests
 
@@ -37,8 +38,19 @@ class Directory:
         self.base = base_url.rstrip("/") + "/api/v3/"
         self.token = token
         self.lock = RLock()
+        self.last_write = 0
 
     def call(self, method, path, *, data=None, params=None):
+        if method == "GET":
+            return self._request(method, path, data, params)
+        with self.lock:
+            try:
+                return self._request(method, path, data, params)
+            finally:
+                # A timed-out write might have reached the directory.
+                self.last_write = time.time()
+
+    def _request(self, method, path, data, params):
         url = urljoin(self.base, path)
         if not url.startswith(self.base):
             raise DirectoryError(MESSAGES["config"])
@@ -69,9 +81,22 @@ class Directory:
             if page > 1000:
                 raise DirectoryError(MESSAGES["too_many"])
 
-    def users(self):
-        return [user for user in self.pages("core/users/")
+    @staticmethod
+    def _members(rows):
+        return [user for user in rows
                 if user.get("attributes", {}).get("portal", {}).get("id")]
+
+    def users(self):
+        return self._members(self.pages("core/users/"))
+
+    def snapshot(self):
+        """One live collection. Only the directory service can carry the catalog."""
+        rows = self.pages("core/users/", include_groups="true")
+        catalogs = [group for user in rows
+                    if user.get("username") == "portal-service" and user.get("type") == "service_account"
+                    for group in user.get("groups_obj") or [] if group.get("name") == "portal-catalog"]
+        apps = (catalogs[0].get("attributes") or {}).get("applications") if len(catalogs) == 1 else None
+        return self._members(rows), apps if isinstance(apps, list) else self.applications()
 
     def user(self, pk):
         return self.call("GET", f"core/users/{int(pk)}/")

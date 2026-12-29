@@ -10,19 +10,18 @@ import sqlite3
 import threading
 import time
 from .directory import Directory
-from .projection import SCHEMA, refresh
+from .projection import PUBLISH_INTERVAL, SCHEMA, refresh
 
 
 def collect(path, directory, through):
     # Requests arriving after the cutoff need a new directory read, even if
     # they arrived while an earlier read or SQLite write was blocked.
     started = time.time()
-    users = directory.users()
-    apps = directory.applications()
-    refresh(path, users, apps, collected_at=started, through=through)
+    users, apps = directory.snapshot()
+    refresh(path, users, apps, collected_at=started, through=through, media_key=directory.token)
 
 
-def serve(path, directory, stopping, *, interval=15, poll=0.2):
+def serve(path, directory, stopping, *, interval=PUBLISH_INTERVAL, poll=0.2):
     with open(str(path)+'.publisher.lock', 'a') as lock, closing(sqlite3.connect(path, timeout=1)) as db:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         os.chmod(path, 0o660)
