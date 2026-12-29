@@ -1,0 +1,91 @@
+name: portal-identity
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=75, -c, work_mem=2MB]
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${PG_PASS:?required}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U authentik -d authentik"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [identity]
+  server:
+    image: ghcr.io/goauthentik/server:2026.8.4
+    command: server
+    restart: unless-stopped
+    mem_limit: 512m
+    environment: &authentik
+      AUTHENTIK_POSTGRESQL__HOST: database
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?required}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?required}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+      AUTHENTIK_WEB__WORKERS: "1"
+      AUTHENTIK_WEB__THREADS: "2"
+      AUTHENTIK_WEB__MAX_REQUESTS: "250"
+      AUTHENTIK_WEB__MAX_REQUESTS_JITTER: "25"
+      AUTHENTIK_OUTPOSTS__DISABLE_EMBEDDED_OUTPOST: "true"
+      MALLOC_ARENA_MAX: "2"
+      AUTHENTIK_SKIP_MIGRATIONS: "true"
+      AUTHENTIK_WORKER__PROCESSES: "1"
+      AUTHENTIK_WORKER__THREADS: "2"
+      AUTHENTIK_CACHE__TIMEOUT_POLICIES: "1"
+    ports:
+      - "127.0.0.1:${AUTHENTIK_LOCAL_PORT:-8900}:9000"
+    volumes: &volumes
+      - ${IDENTITY_DATA_DIR:?required}:/data
+      - ./legacy_hashers.py:/data/legacy_hashers.py:ro
+      - ./user_settings.py:/data/user_settings.py:ro
+      - ../../identity/policy.py:/data/portal_policy.py:ro
+      - ./gunicorn.py:/lifecycle/gunicorn.conf.py:ro
+    depends_on:
+      database:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    networks: [identity]
+  migrations:
+    image: ghcr.io/goauthentik/server:2026.8.4
+    entrypoint: [dumb-init, --, python, -c]
+    command: ["from authentik.root.setup import setup; setup(); from lifecycle.migrate import run_migrations; run_migrations()"]
+    restart: "no"
+    mem_limit: 512m
+    environment:
+      <<: *authentik
+      AUTHENTIK_SKIP_MIGRATIONS: "false"
+    volumes: *volumes
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [identity]
+  worker:
+    image: ghcr.io/goauthentik/server:2026.8.4
+    command: worker
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      <<: *authentik
+      AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN:?required}
+      AUTHENTIK_BOOTSTRAP_PASSWORD_HASH: ${AUTHENTIK_BOOTSTRAP_PASSWORD_HASH:?required}
+    volumes: *volumes
+    depends_on:
+      database:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    networks: [identity]
+volumes:
+  database:
+networks:
+  identity:

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 
-AUTHENTIK_DEPLOY = Path(__file__).resolve().parents[1] / 'deploy'
+AUTHENTIK_DEPLOY = Path(__file__).resolve().parents[1] / 'deploy/authentik'
 
 
 class Query:
@@ -80,15 +80,15 @@ class RecoveryFlowTests(unittest.TestCase):
         self.stage_bindings = Table(evaluate_on_plan=False, re_evaluate_policies=True, policy_engine_mode='all')
         self.policies = Table()
         self.bindings = Table(enabled=True, failure_result=False, negate=False)
-        self.flow = self.flow_table.create(slug='example-recovery')
+        self.flow = self.flow_table.create(slug='portal-recovery')
         self.help_stage = Table()
-        self.original_stages = ['example-recovery-password', 'example-recovery-write',
-                                'example-enrollment-login', 'example-enrollment-return']
+        self.original_stages = ['portal-recovery-password', 'portal-recovery-write',
+                                'portal-enrollment-login', 'portal-enrollment-return']
         self.original_bindings = [
             self.stage_bindings.create(target=self.flow, order=order, stage=self.stages.create(name=name))
             for order, name in zip((10, 20, 100, 110), self.original_stages, strict=True)
         ]
-        policy = self.policies.create(name='example-recovery-token',
+        policy = self.policies.create(name='portal-recovery-token',
                                       expression='return request.context.get("pending_user") is not None')
         self.bindings.create(target=self.flow, policy=policy, order=0)
         modules = {
@@ -103,7 +103,7 @@ class RecoveryFlowTests(unittest.TestCase):
             'authentik.stages.deny.models': SimpleNamespace(DenyStage=SimpleNamespace(objects=self.help_stage)),
         }
         with patch.dict(sys.modules, modules):
-            self.migration = run_path(str(AUTHENTIK_DEPLOY / 'authentik-recovery.example.py'))
+            self.migration = run_path(str(AUTHENTIK_DEPLOY / 'recovery_migration.py'))
 
     def passes(self, target, context):
         return all(evaluate(row.policy.expression, context) for row in self.bindings.filter(target=target, enabled=True))
@@ -124,7 +124,7 @@ class RecoveryFlowTests(unittest.TestCase):
         plan = self.plan({'pending_user': object()})
         for context in ({}, {'pending_user': object()}):
             stages = self.execute(plan, context)
-            self.assertEqual([stage.name for stage in stages], ['example-recovery-guidance'])
+            self.assertEqual([stage.name for stage in stages], ['portal-recovery-guidance'])
             self.assertIn('联系门户所有者', stages[0].deny_message)
             self.assertIn('30 分钟内有效的一次性恢复链接', stages[0].deny_message)
 
@@ -134,7 +134,7 @@ class RecoveryFlowTests(unittest.TestCase):
         old_plan = self.plan({'pending_user': user})
         self.migration['migrate']()
         new_plan = self.plan({'pending_user': user})
-        tree = ast.parse((AUTHENTIK_DEPLOY / 'authentik-policies.example.py').read_text())
+        tree = ast.parse((AUTHENTIK_DEPLOY / 'bootstrap.py').read_text())
         password_policy = next(ast.literal_eval(node.value) for node in tree.body
                                if isinstance(node, ast.Assign) and any(
                                    isinstance(target, ast.Name) and target.id == 'RECOVERY_PASSWORD_POLICY'
@@ -171,11 +171,11 @@ class RecoveryFlowTests(unittest.TestCase):
         for stored, original in zip(self.stage_bindings.rows[:4], self.original_bindings, strict=True):
             self.assertIs(stored, original)
         self.migration['migrate']()
-        self.assertEqual([stage.name for stage in self.execute(self.plan({}), {})], ['example-recovery-guidance'])
+        self.assertEqual([stage.name for stage in self.execute(self.plan({}), {})], ['portal-recovery-guidance'])
 
     def test_unexpected_stage_leaves_the_old_flow_gate_in_place(self):
         self.stage_bindings.create(target=self.flow, order=5, stage=self.stages.create(name='unmanaged-stage'))
-        with self.assertRaisesRegex(ValueError, 'Unexpected example-recovery stages'):
+        with self.assertRaisesRegex(ValueError, 'Unexpected portal-recovery stages'):
             self.migration['migrate']()
         self.assertFalse(self.plan({}))
         self.assertEqual(self.help_stage.rows, [])

@@ -13,27 +13,27 @@ GUIDANCE = (
     '忘记密码，请联系门户所有者。只有所有者可以在门户「管理」页为你生成 '
     '30 分钟内有效的一次性恢复链接。打开链接即可设置新密码。'
 )
-GUIDANCE_STAGE = 'example-recovery-guidance'
-GUIDANCE_POLICY = 'example-recovery-no-link'
-LINK_POLICY = 'example-recovery-restored-link'
-LEGACY_POLICY = 'example-recovery-token'
+GUIDANCE_STAGE = 'portal-recovery-guidance'
+GUIDANCE_POLICY = 'portal-recovery-no-link'
+LINK_POLICY = 'portal-recovery-restored-link'
+LEGACY_POLICY = 'portal-recovery-token'
 HAS_PENDING_USER = 'request.context.get("pending_user") is not None'
 HAS_RECOVERY_LINK = HAS_PENDING_USER + ' and request.context.get("is_restored") is not None'
 RECOVERY_STAGES = (
-    (10, 'example-recovery-password'),
-    (20, 'example-recovery-write'),
-    (100, 'example-enrollment-login'),
-    (110, 'example-enrollment-return'),
+    (10, 'portal-recovery-password'),
+    (20, 'portal-recovery-write'),
+    (100, 'portal-enrollment-login'),
+    (110, 'portal-enrollment-return'),
 )
 
 
 def _read_bindings():
-    flow = Flow.objects.select_for_update().get(slug='example-recovery')
+    flow = Flow.objects.select_for_update().get(slug='portal-recovery')
     rows = list(FlowStageBinding.objects.filter(target=flow).select_related('stage'))
     bindings = {(row.order, row.stage.name): row for row in rows}
     guidance = bindings.pop((0, GUIDANCE_STAGE), None)
     if len(rows) != len(bindings) + (guidance is not None) or bindings.keys() != set(RECOVERY_STAGES):
-        raise ValueError('Unexpected example-recovery stages. No changes applied.')
+        raise ValueError('Unexpected portal-recovery stages. No changes applied.')
     return flow, tuple(bindings[key] for key in RECOVERY_STAGES), guidance
 
 

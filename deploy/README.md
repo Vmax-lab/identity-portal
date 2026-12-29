@@ -1,35 +1,14 @@
-# 部署示例
+# 门户部署
 
-## 本地镜像
-
-```sh
-docker build --tag identity-portal:local .
-```
-
-复制 `portal.config.example.json` 到自己的配置目录。替换示例域名、身份服务客户端、认证凭据和数据库配置。创建数据目录并给容器的非 root 用户写权限。配置文件与实际凭据由部署者通过受控渠道提供。
-
-```sh
-export PORTAL_IMAGE=identity-portal:local
-export PORTAL_CONFIG_FILE="$PWD/portal.local.json"
-export PORTAL_DATA_DIR="$PWD/portal-data"
-docker compose -f deploy/portal.compose.example.yaml up -d
-```
-
-示例端口只绑定本机。需要外部访问时，由部署者为正式域名设置 HTTPS、回调地址和反向代理，核对登录、退出、普通成员访问和管理员权限。
+先读[配置与挂载](CONFIGURATION.md)和[发布与回退](RELEASING.md)。本地可从仓库根目录运行 `docker build -t identity-portal:local .`。身份初始化、[备份与自检](ops/README.md)和发布分别执行，打包不会启动任何服务。
 
 ## 网页登录与分批切换
 
-主站私库 `database` 与账号投影库 `projection` 使用不同的本地 SQLite 文件。先用同版的账号投影进程 `python -m identity.worker` 读取 `PORTAL_CONFIG`，确认它已建表并成功采集，再启动门户。上面的单容器示例只启动门户。各进程都要能读写同一个投影库及其 WAL 文件。新网页登录需要提供方签发的 `sid` 和整数秒 `auth_time`，缺少声明或无法确认共享关联时拒绝登录。命令行凭据不写网页登录关联。
+门户业务库 `database` 与账号投影库 `projection` 使用不同的本地 SQLite 文件。先用同版的账号投影进程 `python -m identity.worker` 读取 `PORTAL_CONFIG`，确认它已建表并成功采集，再启动门户。各进程都要能读写同一个投影库及其 WAL 文件。新网页登录需要提供方签发的 `sid` 和整数秒 `auth_time`，缺少声明或无法确认共享关联时拒绝登录。命令行凭据不写网页登录关联。
 
 `one_sign_out` 只用于分批发布，默认关闭。先让三个站都记录关联并执行结束检查，分别验证旧会话只退本站。三个提供方绑定同一个允许匿名进入的退出流程，依次结束统一登录、跳到主站固定的 `/signed-out`。用合成账号确认仅带 `client_id` 的退出请求能回到结果页，再将三站开关设为布尔值 `true`。稳定后移除开关，保留旧会话的范围判断。
 
 只结束这一次网页登录。切换账号时结束本站之前关联的那一次登录。已结束的标识摘要自最后一次命中保留 30 天加 60 秒时差。新建网页会话时，距统一登录认证满 30 天或命中已结束记录，最多要求重新验证一次。其他设备、命令行和任务不受影响。回退先关闭开关，保留共享表、结束检查与清理。不要把旧会话快照覆盖到现役库上。
-
-## 发布和回退
-
-以通过 main 检查的完整提交构建镜像，记录提交、制品和校验结果。发布者在自己的部署环境提供配置和数据，验收健康状态、登录和受影响的功能，确认后更新发布记录。回退使用上一个成功镜像和相容配置。涉及数据变更时先确认迁移与恢复方案。
-
-`authentik-policies.example.py` 展示注册和密码恢复的通用表达式，`authentik-recovery.example.py` 使用示例流程和阶段名，`legacy-freeze.example.py` 接收操作员提供的显式输入路径。先用临时数据验证，再按环境决定是否采用这些示例。
 
 ## 媒体执行确认
 

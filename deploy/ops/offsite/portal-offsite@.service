@@ -1,0 +1,30 @@
+[Unit]
+Description=Encrypted off-site backup (%i)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=python3 -IB /opt/portal-offsite/offsite/offsite.py --source %i push
+StateDirectory=portal-offsite/%i
+StateDirectoryMode=0700
+TimeoutStartSec=75min
+KillMode=control-group
+CPUQuota=40%
+Nice=10
+IOWeight=10
+IOSchedulingClass=idle
+MemoryHigh=256M
+MemoryMax=320M
+MemorySwapMax=0
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK

@@ -1,0 +1,54 @@
+services:
+  server:
+    networks:
+      identity: {}
+      proxy:
+        aliases: [j4rv1s-auth]
+  portal:
+    image: ${PORTAL_IMAGE:?required}
+    restart: unless-stopped
+    mem_limit: 192m
+    environment:
+      PORTAL_CONFIG: /run/portal.json
+    volumes:
+      - ${PORTAL_CONFIG_FILE:?required}:/run/portal.json:ro
+      - ${PORTAL_DATA_DIR:?required}:/data
+      - ${PROJECTION_DIR:?required}:/accounts
+    read_only: true
+    tmpfs: ['/tmp:size=32m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      identity: {}
+      proxy:
+        aliases: [j4rv1s-portal]
+    healthcheck:
+      test: [CMD, python, -c, "import os,json,urllib.request;c=json.load(open(os.environ['PORTAL_CONFIG']));r=urllib.request.Request('http://127.0.0.1:8080/healthz',headers={'Host':c['origin'].split('//')[1]});urllib.request.urlopen(r,timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+  publisher:
+    image: ${PORTAL_IMAGE:?required}
+    command: [python, -m, identity.worker]
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      PORTAL_CONFIG: /run/portal.json
+    volumes:
+      - ${PORTAL_CONFIG_FILE:?required}:/run/portal.json:ro
+      - ${PROJECTION_DIR:?required}:/accounts
+    read_only: true
+    tmpfs: ['/tmp:size=16m,mode=1777']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [identity]
+  ldap-cli:
+    image: ghcr.io/goauthentik/ldap:2026.8.4
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file: ${LDAP_CLI_ENV:?required}
+    networks: [identity]
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?required}

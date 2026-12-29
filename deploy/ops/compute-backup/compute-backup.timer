@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily compute backup alongside the legacy producer
+
+[Timer]
+OnCalendar=*-*-* 19:45:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+Unit=compute-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,30 @@
+[Unit]
+Description=Encrypted off-site identity backup
+After=team-accounts-backup.service network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/portal-offsite/offsite/offsite.py push
+StateDirectory=portal-offsite
+StateDirectoryMode=0700
+TimeoutStartSec=75min
+KillMode=control-group
+CPUQuota=40%
+Nice=10
+IOWeight=10
+IOSchedulingClass=idle
+MemoryHigh=256M
+MemoryMax=320M
+MemorySwapMax=0
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
