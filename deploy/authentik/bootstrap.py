@@ -172,8 +172,6 @@ def configure(config):
                     raise ValueError('An imported username already exists; resolve before migration.')
                 portal = {'id': row['id'], 'owner': row['id'] == config['owner_id'],
                           'amax_role': row['role'], 'manages': [], 'grants': {}, 'session_version': 0}
-                if row['id'] in config.get('legacy_media', {}):
-                    portal['legacy_media'] = config['legacy_media'][row['id']]
                 user = User(username=row['username'], name=row['name'], is_active=bool(row['enabled']),
                             path='users/portal', attributes={'portal': portal})
                 encoded = 'team_pbkdf2_sha256$'+str(row['iterations'])+'$'+base64.b64encode(row['salt']).decode()+'$'+base64.b64encode(row['password_hash']).decode()

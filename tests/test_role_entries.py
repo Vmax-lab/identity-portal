@@ -108,14 +108,18 @@ class RoleEntryTests(unittest.TestCase):
         self.assertIn('href="/network"', self.client.get('/account').text)
         self.assertNotIn('href="/network"', self.client.get('/').text)
 
-    def test_legacy_media_is_never_provisioned_when_roles_change(self):
+    def test_role_changes_rotate_media_revision_despite_residual_flag(self):
         attrs = self.directory.members[3]['attributes']['portal']
         attrs['legacy_media'] = True
         self.login(1)
-        for value in ('true', 'false'):
+        revisions = set()
+        for value in ('true', 'false', 'true'):
             self.assertEqual(self.post('/manage/roles', user_pk='3', portal_admin=value).status_code, 302)
-            self.assertNotIn('id3', self.media())
-            self.assertNotIn('media', self.directory.user(3)['attributes']['portal']['grants'])
+            self.assertEqual('id3' in self.media(), value == 'true')
+            current = self.directory.user(3)['attributes']['portal']
+            revisions.add(current['media_role_revision'])
+            self.assertNotIn('media', current['grants'])
+        self.assertEqual(len(revisions), 3)
 
     def test_no_grant_required_for_ownership_and_no_expiry_on_sync(self):
         attrs = self.directory.members[3]['attributes']['portal']

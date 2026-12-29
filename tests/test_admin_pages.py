@@ -55,7 +55,9 @@ class AdminPageTests(unittest.TestCase):
             self.directory.members[3]['attributes']['portal']['legacy_media'] = legacy
             page = self.client.get('/manage/members/id3').text
             self.assertNotIn('Emby', page)
-            self.assertIn('独立 pilipala 账号' if legacy else 'pilipala 将自动启用', page)
+            self.assertIn('pilipala 将自动启用', page)
+            self.assertNotIn('独立 pilipala 账号', page)
+            self.assertNotIn('另行处理', page)
 
     def test_service_controls_are_absent_from_member_list_and_detail(self):
         self.login(1)

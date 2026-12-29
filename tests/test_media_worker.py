@@ -12,7 +12,7 @@ FOLDERS = ['a' * 32, 'b' * 32]
 class MediaWorkerTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.worker=MediaWorker({'state':str(Path(self.temp.name)/'media.json'),
-            'excluded_ids':['legacy'], 'enabled_folders': FOLDERS, 'ldap_expected': dict(JellyfinProvisionTest.ldap)})
+            'excluded_ids':['excluded'], 'enabled_folders': FOLDERS, 'ldap_expected': dict(JellyfinProvisionTest.ldap)})
         self.calls=[]
         self.worker.call=lambda *args:self.calls.append(args)
         self.snapshot={'generated_at':100,'lease_seconds':90,'users':[{'id':'member','username':'newmember','allowed':True,'epoch':'one','revision':'first','external_id':None}]}
@@ -47,9 +47,9 @@ class MediaWorkerTest(unittest.TestCase):
         self.assertNotIn('external_id', self.worker.state['users']['member'])
         self.assertEqual(self.calls, [])
 
-    def test_legacy_administrator_is_never_changed(self):
+    def test_unmanaged_jellyfin_administrator_is_never_changed(self):
         with self.assertLogs(level='WARNING'):
-            self.worker.reconcile(self.snapshot, {'legacy': self.user('legacy', True)}, 101)
+            self.worker.reconcile(self.snapshot, {'excluded': self.user('excluded', True)}, 101)
         self.assertEqual(self.calls, [])
 
     def linked_pair(self):

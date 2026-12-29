@@ -141,7 +141,7 @@ def install_administration(app, authenticated, portal_required, publish, audit):
                 revoked = attrs.get(key) is True and value is False
 
             def assign(portal):
-                if key == 'portal_admin' and (portal.get(key) is True) != value and not portal.get('legacy_media'):
+                if key == 'portal_admin' and (portal.get(key) is True) != value:
                     portal['media_role_revision'] = secrets.token_hex(12)
                 portal[key] = value
                 if revoked:

@@ -68,6 +68,7 @@ class EntryCardTests(unittest.TestCase):
 
     def test_home_draws_exactly_the_platforms_open_to_this_person(self):
         self.directory.apps[2]['integrated'] = True
+        self.directory.apps[-1]['requires_provisioning'] = False
         portal = self.directory.members[3]['attributes']['portal']
         # The browser takes the first line it understands, so it fetches one picture per layer: AVIF, or WebP where that is unknown.
         both = lambda name, one=False: ([] if one else [f'{name}-tall.avif']) + [f'{name}.avif'] + ([] if one else [f'{name}-tall.webp']) + [f'{name}.webp']
@@ -75,7 +76,7 @@ class EntryCardTests(unittest.TestCase):
         for mix in ('smte', 'smt', 'sme', 'sm', 'mt', 'st', 'te', 's', 'm', 't', 'e'):
             # Include partial catalogues for the less common layouts.
             self.directory.apps = [a for a in catalogue if LANDS[a['id']] in mix]
-            portal.update(network_admin='t' in mix, portal_admin='e' in mix, legacy_media='e' in mix)
+            portal.update(network_admin='t' in mix, portal_admin='e' in mix)
             self.login(3)
             text = self.client.get('/').text
             self.assertEqual(''.join(land[0] for land in self.lands(text)), mix)
@@ -90,7 +91,6 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual('pilipala' in text, 'e' in mix)
             self.assertEqual('target="_blank"' in text, 'e' in mix)
         self.directory.apps = []
-        portal['legacy_media'] = False
         text = self.client.get('/').text
         self.assertEqual((self.lands(text), self.pictures(text)), ([], [both('world')]))
         self.assertIn('还没有可以进入的平台', text)
@@ -277,11 +277,13 @@ class EntryCardTests(unittest.TestCase):
             self.assertNotIn(path, page)
             self.assertNotIn('pilipala', page)
         attrs.update(portal_admin=True)
+        self.assertEqual(self.client.get(path).location, '/account#media')
+        self.directory.apps[-1]['requires_provisioning'] = False
         page = self.client.get(path).text
-        self.assertIn('独立管理员账号', page)
-        self.assertNotIn('用主站账号登录', page)
+        self.assertIn('<p>用主站账号登录。</p>', page)
+        self.assertNotIn('独立管理员账号', page)
         self.assertIn('href="https://media.example"', page)
-        attrs.update(legacy_media=False)
+        self.directory.apps[-1]['requires_provisioning'] = True
         for enabled in (True, False):
             self.directory.apps[-1]['enabled'] = enabled
             response = self.client.get(path)

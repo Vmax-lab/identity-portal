@@ -15,7 +15,7 @@
   const canEnter = (app, user) => {
     if (app.id === 'network') return !!user?.network_manager;
     if (app.id === 'media' && !user?.manager) return false;
-    return app.access.allowed || app.access.state === 'legacy';
+    return app.access.allowed;
   };
   const link = (app, user) => {
     if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);

@@ -243,8 +243,7 @@ class MediaWorker:
             self.preflight()
             self.reconcile(self.call('portal', 'GET', '/desired'), users, time.time())
         except Exception:
-            # On directory outage, expire only owned ordinary accounts. Legacy users
-            # and manually managed accounts are never included.
+            # On directory outage, expire only managed ordinary viewers.
             for identity, entry in self.state['users'].items():
                 if entry.get('lease_until', 0) <= time.time():
                     try:

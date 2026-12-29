@@ -466,7 +466,7 @@ def create_app(config=None, directory=None):
     def entry(application):
         """A visible entry can lead to service status while it is unavailable."""
         app_id, access = application['id'], decision(g.user, application)
-        opens = access['allowed'] or access['state'] == 'legacy' or (app_id == 'network' and g.network_viewer)
+        opens = access['allowed'] or (app_id == 'network' and g.network_viewer)
         if not opens and access['state'] in ('denied', 'not_granted'):
             return None
         href = f'/account#{app_id}'
