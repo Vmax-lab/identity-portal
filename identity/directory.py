@@ -6,6 +6,7 @@ from authentik, not maintained as another effective permission database here.
 from copy import deepcopy
 import json
 from threading import RLock
+import time
 from urllib.parse import urljoin, urlparse
 import requests
 
@@ -37,8 +38,19 @@ class Directory:
         self.base = base_url.rstrip("/") + "/api/v3/"
         self.token = token
         self.lock = RLock()
+        self.last_write = 0
 
     def call(self, method, path, *, data=None, params=None):
+        if method == "GET":
+            return self._request(method, path, data, params)
+        with self.lock:
+            try:
+                return self._request(method, path, data, params)
+            finally:
+                # A timed-out write might have reached the directory.
+                self.last_write = time.time()
+
+    def _request(self, method, path, data, params):
         url = urljoin(self.base, path)
         if not url.startswith(self.base):
             raise DirectoryError(MESSAGES["config"])

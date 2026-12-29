@@ -27,6 +27,8 @@ def confirm_media(attrs, applied, now):
 
 def media_api():
     api = Blueprint('media_agent', __name__, url_prefix='/internal/media')
+    bindings = {}
+    collected = 0
 
     @api.before_request
     def authenticate():
@@ -37,7 +39,13 @@ def media_api():
 
     @api.get('/desired')
     def desired():
+        nonlocal bindings, collected
         directory = current_app.extensions['directory']
+        with directory.lock:
+            bindings.clear()
+            started, last_write = time.time(), directory.last_write
+        # Read live without holding up revocations. Only keep existing bindings.
+        unchanged = {}
         application = next(a for a in directory.applications() if a['id'] == 'media')
         users = []
         for user in directory.users():
@@ -49,11 +57,18 @@ def media_api():
             applied = attrs.get('provisioning', {}).get('media', {})
             if not access['allowed'] and not applied:
                 continue
+            revision = provisioning_revision(user, application)
+            if applied.get('state') == 'applied' and applied.get('revision') == revision:
+                unchanged[attrs['id']] = {k: applied.get(k) for k in ('revision', 'external_id', 'updated_at')}
             users.append({'id': attrs['id'], 'username': user['username'],
                           'allowed': access['allowed'], 'expires_at': access.get('expires_at'),
-                          'revision': provisioning_revision(user, application), 'epoch': epoch(user),
+                          'revision': revision, 'epoch': epoch(user),
                           'external_id': applied.get('external_id')})
-        return jsonify(users=users, generated_at=time.time(), lease_seconds=MEDIA_LEASE_SECONDS)
+        with directory.lock:
+            if last_write != directory.last_write or collected > started:
+                abort(503)
+            bindings, collected = unchanged, time.time()
+            return jsonify(users=users, generated_at=collected, lease_seconds=MEDIA_LEASE_SECONDS)
 
     @api.post('/applied')
     def applied():
@@ -68,6 +83,19 @@ def media_api():
         report = {'revision': data.get('revision'), 'state': data['state'],
                   'external_id': external_id or None}
         with directory.lock:
+            # Only the first matching report can renew an already live lease locally.
+            uid = data.get('user_id')
+            previous = bindings.pop(uid, None) if isinstance(uid, str) else None
+            now = time.time()
+            if (previous and directory.last_write < collected and 0 <= now - collected <= 5
+                    and report['state'] == 'applied' and report['revision'] == previous['revision']
+                    and report['external_id'] == previous['external_id']
+                    and media_deadline({'id': uid}, previous, now) is not None):
+                try:
+                    confirm_media({'id': uid}, previous, now)
+                except (OSError, ValueError):
+                    return jsonify(retry=True), 503
+                return jsonify(ok=True)
             user = directory.by_id(data.get('user_id'))
             if not user or user['attributes']['portal'].get('legacy_media'):
                 abort(403)
