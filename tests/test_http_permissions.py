@@ -40,7 +40,6 @@ def recovery_forms(response):
 
 
 class DirectoryFixture:
-    token = 'synthetic'
     last_write = 0
     call = Directory.call
 

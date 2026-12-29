@@ -4,17 +4,12 @@ The source is authentik. Consumers must reject stale snapshots and check their
 own app_id. This file is not a second registration or password authority.
 """
 from contextlib import closing
-import hmac
-import json
 import os
 from pathlib import Path
 import sqlite3
 import time
-from .policy import decision, desired_decision, provisioning_revision
+from .policy import decision
 from . import web_sessions
-
-PUBLISH_INTERVAL = 15
-MEDIA_ROUND_SECONDS = 2
 
 SCHEMA = '''
 PRAGMA journal_mode=WAL;
@@ -43,72 +38,6 @@ def epoch(user):
     # authentik exposes this date expressly for credential lifecycle handling.
     # An automatic hash algorithm upgrade does not change the date.
     return user['password_change_date'] + ':' + str(user['attributes']['portal'].get('session_version', 0))
-
-
-def media_round(users, applications):
-    """The agent's narrow view plus the existing lease bindings, never profiles."""
-    application = next((app for app in applications if app['id'] == 'media'), None)
-    if application is None:
-        return None
-    rows, bindings = [], {}
-    for user in users:
-        attrs = user['attributes']['portal']
-        if attrs.get('legacy_media'):
-            continue
-        access = desired_decision(user, application)
-        applied = attrs.get('provisioning', {}).get('media', {})
-        if not access['allowed'] and not applied:
-            continue
-        revision = provisioning_revision(user, application)
-        rows.append({'id': attrs['id'], 'username': user['username'],
-                     'allowed': access['allowed'], 'expires_at': access.get('expires_at'),
-                     'revision': revision, 'epoch': epoch(user),
-                     'external_id': applied.get('external_id')})
-        if applied.get('state') == 'applied' and applied.get('revision') == revision:
-            bindings[attrs['id']] = {k: applied.get(k) for k in ('revision', 'external_id', 'updated_at')}
-    return rows, bindings
-
-
-def _signature(token, payload):
-    # Business apps also write the session DB. They must not be able to issue
-    # media instructions. Bind the collection time as well as the rows.
-    return hmac.digest(token.encode(), b'portal-media-v1\0' + payload.encode(), 'sha256').hex()
-
-
-def _published_media(path, token):
-    if not path:
-        return None
-    try:
-        with closing(sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True, timeout=0.1)) as db:
-            row = db.execute("""SELECT value FROM account_metadata WHERE key='media_round'
-                                AND NOT EXISTS (SELECT 1 FROM projection_requests)""").fetchone()
-        if row:
-            signature, _, payload = row[0].partition(':')
-            if hmac.compare_digest(signature, _signature(token, payload)):
-                return json.loads(payload)
-    except (OSError, sqlite3.Error, TypeError, ValueError):
-        pass
-    return None
-
-
-def published_media(path, token):
-    batch = _published_media(path, token)
-    if not batch:
-        return None
-    age = time.time() - batch[0]
-    if age <= MEDIA_ROUND_SECONDS:
-        return batch
-    # When the two timers overlap, allow a scheduled read to finish before
-    # asking for another. A management refresh always needs its own cutoff.
-    if age >= PUBLISH_INTERVAL:
-        for _ in range(10 * MEDIA_ROUND_SECONDS):
-            time.sleep(0.1)
-            current = _published_media(path, token)
-            if not current or current[0] != batch[0]:
-                return current
-        return None
-    # Pull an out-of-phase publisher forward, outside the management lock.
-    return _published_media(path, token) if request_refresh(path) else None
 
 
 def request_refresh(path, *, revoke_user=None, revoke_app=None, wait=2.0):
@@ -184,13 +113,8 @@ def _clear_revoked_sessions(db, now):
                   )""")
 
 
-def refresh(path, users, applications, now=None, *, collected_at=None, through=0, media_key=None):
+def refresh(path, users, applications, now=None, *, collected_at=None, through=0):
     now = time.time() if now is None else now
-    start = now if collected_at is None else collected_at
-    batch = media_round(users, applications) if media_key else None
-    if batch is not None:
-        payload = json.dumps([start, *batch], separators=(',', ':'))
-        signed = _signature(media_key, payload) + ':' + payload
     identities = []
     for user in users:
         attrs = user.get('attributes', {}).get('portal', {})
@@ -226,10 +150,7 @@ def refresh(path, users, applications, now=None, *, collected_at=None, through=0
         if through:
             _apply_requests(db, through)
         _clear_revoked_sessions(db, now)
-        if batch is None:
-            db.execute("DELETE FROM account_metadata WHERE key='media_round'")
-        else:
-            db.execute("INSERT OR REPLACE INTO account_metadata VALUES('media_round',?)", (signed,))
+        start = now if collected_at is None else collected_at
         end = now if collected_at is None else time.time()
         if not -5 <= end-start <= 60:
             raise TimeoutError('Directory snapshot expired before publication')

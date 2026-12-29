@@ -3,15 +3,15 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
-import sqlite3
 from unittest.mock import Mock, patch
 import unittest
 
+from requests import Timeout
+
 from identity.agents import confirm_media
 from identity.app import create_app
-from identity.directory import Directory
+from identity.directory import Directory, DirectoryError
 from identity.policy import decision, provisioning_revision
-from identity.projection import request_refresh
 from identity.worker import collect
 import test_http_permissions as fixtures
 
@@ -73,7 +73,7 @@ class DirectoryLoad(unittest.TestCase):
             self.assertEqual(len(rows), 10)
             for row in rows:
                 self.assertEqual(self.report(row), 200)
-        self.assertEqual(self.counts, {('GET', 'core/users/'): 12, ('GET', 'core/groups/'): 12})
+        self.assertEqual(self.counts, {('GET', 'core/users/'): 24, ('GET', 'core/groups/'): 24})
 
     def test_six_polls_and_56_reports_including_one_expired_lease(self):
         # Before coalescing: 12 collections + 6 polls + 56 reports = 74 list
@@ -86,49 +86,40 @@ class DirectoryLoad(unittest.TestCase):
                     self.assertEqual(self.report(row), 200)
             if tick == 8:
                 collect(self.path, self.publisher, 1)  # Requested by lease recovery.
-        self.assertEqual(self.counts, {('GET', 'core/users/'): 14, ('GET', 'core/groups/'): 14,
+        self.assertEqual(self.counts, {('GET', 'core/users/'): 20, ('GET', 'core/groups/'): 20,
                                        ('GET', 'detail'): 1})
 
-    def test_overlap_uses_the_scheduled_collection_without_queueing_another(self):
+    def test_desired_reads_live_even_just_after_publication(self):
         collect(self.path, self.publisher, 0)
-        # The older collection began 1.2 s before the 15 s timer started.
-        self.clock.return_value += 17.2
         self.directory.members[1]['is_active'] = False
-
-        def finish_collection(delay):
-            # The next pair of 600 ms reads is still in progress.
-            self.clock.return_value += delay
-            if self.clock.return_value < 1017.4:
-                return
-            with sqlite3.connect(self.path) as db:
-                self.assertEqual(db.execute('SELECT count(*) FROM projection_requests').fetchone()[0], 0)
-            collect(self.path, self.publisher, 0)
-
-        with patch('time.sleep', side_effect=finish_collection):
-            self.assertFalse(self.desired()[0]['allowed'])
-        self.assertEqual(self.counts.total(), 4)
-
-    def test_catalog_always_read_directly_even_if_user_list_contains_an_old_copy(self):
-        self.directory.members[11] = {'username': 'portal-service', 'type': 'service_account',
-                                      'groups_obj': [self.directory.catalog() | {'name': 'portal-catalog'}]}
-        self.directory.apps[-1]['enabled'] = False
-        collect(self.path, self.publisher, 0)
         self.assertFalse(self.desired()[0]['allowed'])
-        self.assertEqual(self.counts, {('GET', 'core/users/'): 1, ('GET', 'core/groups/'): 1})
+        self.directory.apps[-1]['enabled'] = False
+        self.assertFalse(self.desired()[1]['allowed'])
+        self.assertEqual(self.counts, {('GET', 'core/users/'): 3, ('GET', 'core/groups/'): 3})
 
-    def test_pending_revocation_and_forged_projection_never_supply_grants(self):
-        for pending in (False, True):
-            self.directory.members[1]['is_active'] = True
-            self.clock.return_value += 15
-            collect(self.path, self.publisher, 0)
-            self.directory.members[1]['is_active'] = False
-            if pending:
-                self.assertTrue(request_refresh(self.path, revoke_user='id1', wait=0))
-            else:
-                with sqlite3.connect(self.path) as db:
-                    db.execute("UPDATE account_metadata SET value='bad'||value WHERE key='media_round'")
-            self.assertFalse(self.desired()[0]['allowed'])
-        self.assertEqual(self.counts.total(), 8)
+    def test_timed_out_write_invalidates_the_whole_round(self):
+        rows = self.desired()
+        with patch('requests.Session.request', side_effect=Timeout), self.assertRaises(DirectoryError):
+            self.web.call('PATCH', 'core/users/1/', data={'is_active': False})
+        self.directory.members[1]['is_active'] = False
+        self.assertEqual(self.report(rows[0]), 409)
+        self.counts.clear()
+        self.assertEqual(self.report(rows[1]), 200)
+        self.assertEqual(self.counts.total(), 3)
+
+    def test_new_app_instance_has_to_read_the_directory(self):
+        row = self.desired()[0]
+        other = Directory('https://directory.example', 'synthetic')
+        self.client = create_app(self.config, other).test_client()
+        self.counts.clear()
+        self.assertEqual(self.report(row), 200)
+        self.assertEqual(self.counts.total(), 3)
+
+    def test_failed_provisioning_needs_live_recovery_even_with_a_matching_marker(self):
+        self.directory.members[1]['attributes']['portal']['provisioning']['media']['state'] = 'failed'
+        row = self.desired()[0]
+        self.assertEqual(self.report(row), 200)
+        self.assertEqual(self.counts['PATCH', 'detail'], 1)
 
     def test_writes_invalidate_the_round_and_old_reports(self):
         collect(self.path, self.publisher, 0)
@@ -137,7 +128,7 @@ class DirectoryLoad(unittest.TestCase):
         self.assertEqual(self.report(old), 409)
         self.assertFalse(self.desired()[0]['allowed'])
 
-    def test_slow_fallback_does_not_block_revocation_or_publish_pre_write_data(self):
+    def test_slow_desired_does_not_block_revocation_or_publish_pre_write_data(self):
         users = self.web.users
 
         def raced_read():
@@ -157,21 +148,19 @@ class DirectoryLoad(unittest.TestCase):
         self.assertEqual(self.report(old), 409)
         self.assertFalse(self.desired()[0]['allowed'])
 
-    def test_out_of_phase_uses_new_collection_and_renews_once_for_90_seconds(self):
-        collect(self.path, self.publisher, 0)
-        self.clock.return_value += 7
-
-        def publish(_):
-            collect(self.path, self.publisher, 1)
-
-        with patch('time.sleep', side_effect=publish):
-            row = self.desired()[0]
-        self.assertEqual(self.report(row), 200)
-        self.assertEqual(self.counts.total(), 4)
-        self.assertTrue(decision(self.directory.user(1), self.directory.apps[-1], 1096)['allowed'])
-        self.assertFalse(decision(self.directory.user(1), self.directory.apps[-1], 1097)['allowed'])
-        self.directory.members[1]['is_active'] = False
-        self.assertEqual(self.report(row), 409)
+    def test_only_first_identical_report_within_five_seconds_renews_locally(self):
+        rows = self.desired()
+        self.counts.clear()
+        self.clock.return_value += 5
+        self.assertEqual(self.report(rows[0]), 200)
+        self.assertEqual(self.counts.total(), 0)
+        self.assertTrue(decision(self.directory.user(1), self.directory.apps[-1], 1094)['allowed'])
+        self.assertFalse(decision(self.directory.user(1), self.directory.apps[-1], 1095)['allowed'])
+        self.assertEqual(self.report(rows[0]), 200)
+        self.assertEqual(self.counts.total(), 3)
+        self.clock.return_value += 0.001
+        self.assertEqual(self.report(rows[1]), 200)
+        self.assertEqual(self.counts.total(), 6)
 
     def test_interactive_reads_are_live_even_during_a_media_round(self):
         collect(self.path, self.publisher, 0)
