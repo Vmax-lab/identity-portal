@@ -53,6 +53,7 @@
 .row h3{font-size:16px;line-height:1.5;font-weight:500}
 .row p,.quiet{font-size:14px;line-height:1.65;color:var(--muted);text-wrap:pretty}
 .row>:is(.button,form){flex:none}
+.media-server{color:var(--ink-2);overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .more>summary{display:flex;align-items:center;gap:10px;min-height:60px;font-size:16px;font-weight:500;list-style:none;cursor:pointer}
 .more>summary::-webkit-details-marker{display:none}
 .more>summary::after{content:'';width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}

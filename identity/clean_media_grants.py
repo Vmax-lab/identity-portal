@@ -1,4 +1,4 @@
-"""Preview obsolete Emby grants. Pass --apply to remove just those records."""
+"""Preview obsolete pilipala grants. Pass --apply to remove just those records."""
 import argparse
 import json
 import os
@@ -29,13 +29,13 @@ def clean(directory, *, apply=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='预览旧 Emby 授权记录。跳过独立管理员。')
+    parser = argparse.ArgumentParser(description='预览旧 pilipala 授权记录。跳过独立管理员。')
     parser.add_argument('--apply', action='store_true', help='移除旧授权记录。保留账号、同步状态和其他字段。')
     args = parser.parse_args()
     config = json.loads(Path(os.environ['PORTAL_CONFIG']).read_text())
     directory = Directory(config.get('directory_url') or config['identity_url'], config['directory_token'])
     count = clean(directory, apply=args.apply)
-    print(('已清理' if args.apply else '仅预览，可清理') + f' {count} 条旧 Emby 授权记录。')
+    print(('已清理' if args.apply else '仅预览，可清理') + f' {count} 条旧 pilipala 授权记录。')
 
 
 if __name__ == '__main__':

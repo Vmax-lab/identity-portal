@@ -34,11 +34,17 @@ document.querySelectorAll('[data-reveal]').forEach(button => {
 
 document.querySelectorAll('[data-copy]').forEach(button => {
   const field = document.getElementById(button.dataset.copy), idle = button.textContent;
-  button.hidden = !navigator.clipboard;
+  const input = field instanceof HTMLInputElement;
+  button.hidden = input && !navigator.clipboard;
+  let reset;
   button.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(field.value); button.textContent = '已复制'; }
-    catch { field.select(); button.textContent = '请手动复制'; }
-    setTimeout(() => { button.textContent = idle; }, 1600);
+    try { await navigator.clipboard.writeText(input ? field.value : field.textContent); button.textContent = '已复制'; }
+    catch {
+      if (input) field.select();
+      button.textContent = input ? '请手动复制' : '请手动选中地址复制';
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { button.textContent = idle; }, input ? 1600 : 2400);
   });
 });
 

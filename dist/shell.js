@@ -9,15 +9,25 @@
     amax: {title: 'STARGATE', sub: '算力与任务', also: 'gpu 服务器'},
     mission: {title: 'Mission', sub: '团队协作', also: 'yui 結 任务'},
     network: {title: 'Tail', sub: '设备管理', also: '网络 虚拟局域网'},
-    media: {title: 'Emby', sub: '影音', also: '电影 剧集'},
+    media: {title: 'pilipala', sub: '影音', also: '电影 剧集'},
   };
   // The server filters the directory by role. Only network managers may issue codes.
-  const canEnter = (app, user) => app.id === 'network' ? !!user?.network_manager : app.id === 'media' ? !!user?.manager : app.access.allowed || app.access.state === 'legacy';
+  const canEnter = (app, user) => {
+    if (app.id === 'network') return !!user?.network_manager;
+    if (app.id === 'media' && !user?.manager) return false;
+    return app.access.allowed || app.access.state === 'legacy';
+  };
   const link = (app, user) => {
     if (!canEnter(app, user)) return '/account#' + encodeURIComponent(app.id);
     // Tail means one's own devices; everyone's devices are a separate item for network managers.
     if (app.id === 'network') return '/network';
-    if (!app.access.allowed && app.access.state !== 'legacy') return '/account#' + encodeURIComponent(app.id);
+    if (app.id === 'media') {
+      try {
+        const url = new URL(app.url);
+        if (url.protocol === 'https:' && !url.username && !url.password && url.port !== '0') return app.url;
+      } catch {}
+      return '/account/media';
+    }
     return /^https?:\/\//i.test(app.url) ? app.url : '/account#' + encodeURIComponent(app.id);
   };
 
@@ -48,7 +58,9 @@
     const user = data?.user, apps = user ? data.apps : [];
     const out = apps.filter(app => canEnter(app, user)).map(app => ({
       group: '入口', label: META[app.id]?.title || app.name, desc: META[app.id]?.sub || app.description || '',
-      href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: [app.id, app.name, META[app.id]?.also].join(' ')}));
+      id: app.id, href: link(app, user), icon: META[app.id] ? app.id : 'letter', letter: Array.from(app.name || '?')[0].toUpperCase(), keys: [app.id, app.name, META[app.id]?.also].join(' ')}));
+    if (out.some(item => item.id === 'media'))
+      out.push({group: '操作', label: 'pilipala 怎么看', href: '/account/media', icon: 'media', keys: '播放器 客户端'});
     const tail = apps.find(app => app.id === 'network');
     if (tail && user.network_manager)
       out.push({group: '操作', label: '全部设备', hint: 'Tail', href: '/manage/network', icon: 'network', keys: 'tail 设备管理 归属 lab'});
@@ -99,6 +111,12 @@
       for (const {item, m} of rows) {
         const option = document.createElement('a'), text = document.createElement('span');
         Object.assign(option, {className: 'pal-opt', href: item.href, id: 'pal-o' + n, tabIndex: -1});
+        if (item.id === 'media') {
+          option.target = '_blank';
+          option.rel = 'noopener';
+          option.dataset.site = item.id;
+          option.addEventListener('click', () => dialog.close());
+        }
         option.setAttribute('role', 'option');
         option.dataset.index = n++;
         text.className = 't';
@@ -146,7 +164,7 @@
     input.addEventListener('input', render);
     input.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); select(active + (event.key === 'ArrowDown' ? 1 : -1)); }
-      else if (event.key === 'Enter' && !event.isComposing && options[active]) { event.preventDefault(); location.assign(options[active].href); }
+      else if (event.key === 'Enter' && !event.isComposing && options[active]) { event.preventDefault(); options[active].click(); }
     });
     list.addEventListener('mousemove', event => {
       const option = event.target.closest('[role=option]');
@@ -191,6 +209,7 @@
     if (document.readyState === 'complete') ready(); else addEventListener('load', ready);
     const summary = panel.querySelector('summary'), shut = () => { panel.open = false; summary.focus(); };
     panel.querySelectorAll('.place').forEach(link => link.addEventListener('click', event => {
+      if (link.target === '_blank') return shut();
       if (!link.hasAttribute('aria-current')) return walkInto(event, link);
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();

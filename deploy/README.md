@@ -28,7 +28,7 @@
 
 门户、账号投影进程和独立读取策略的进程同步更新 `identity/policy.py`。新版本首次生效及站务管理员任免后，都要等执行器回报新版本。旧的个人授权不会改变资格或续期结果。
 
-旧 Emby 授权可单独清理。先在配置了 `PORTAL_CONFIG` 的门户环境运行 `python -m identity.clean_media_grants`，默认只读并显示数量。要清理时追加 `--apply`。只移除非独立账号的 `attributes.portal.grants.media`，保留角色、同步记录、账号映射及其他服务数据。清理不影响切换生效。不要重跑历史的 `opt_in_migration`。
+旧 pilipala 授权可单独清理。先在配置了 `PORTAL_CONFIG` 的门户环境运行 `python -m identity.clean_media_grants`，默认只读并显示数量。要清理时追加 `--apply`。只移除非独立账号的 `attributes.portal.grants.media`，保留角色、同步记录、账号映射及其他服务数据。清理不影响切换生效。不要重跑历史的 `opt_in_migration`。
 
 启用需要执行确认的媒体服务时，给门户挂载独立临时目录，默认容器路径为 `/run/portal-media-leases`，也可通过 `MEDIA_LEASE_DIR` 设置绝对路径。只有门户能写。账号投影进程和所有独立加载策略的进程须使用同版策略，只读挂载同一目录。以相同用户读取时目录权限 0700。跨用户时使用专用只读组，目录 2750，文件 0640。挂载目录以支持同目录原子替换，不要挂载单个文件。将临时目录排除在备份和恢复之外。
 

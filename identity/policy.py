@@ -45,7 +45,7 @@ def media_deadline(attrs, applied, now):
 
 # Used only for historical events and the original one-off migration.
 OPT_IN = {'media', 'network'}
-SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'Emby', 'network': 'Tail'}
+SITE_NAMES = {'amax': 'STARGATE', 'mission': 'Mission', 'media': 'pilipala', 'network': 'Tail'}
 
 
 def site_name(application, fallback=None):

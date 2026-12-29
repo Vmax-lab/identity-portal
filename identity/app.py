@@ -27,7 +27,7 @@ from .network import expire_member_network, has_personal_devices, install_networ
 
 
 # The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
-# this person, s = STARGATE, m = Mission, t = Tail, e = Emby, left to right. s and t are in the sky, m and e on the ground.
+# this person, s = STARGATE, m = Mission, t = Tail, e = pilipala, left to right. s and t are in the sky, m and e on the ground.
 LANDS = {'amax': 's', 'mission': 'm', 'network': 't', 'media': 'e'}
 # What stands for each of them in the account panel, on the account page and in the palette (dist/places).
 VIEWS = {'amax': 'orbit', 'mission': 'house', 'network': 'satellites', 'media': 'screen'}
@@ -454,6 +454,15 @@ def create_app(config=None, directory=None):
         return [a for a in catalogue() if (a['id'] != 'network' or g.network_manager)
                 and (a['id'] != 'media' or g.manager)]
 
+    def media_server(application):
+        # Web links can include /web/ or a fragment. Players only need the origin.
+        try:
+            url = urlsplit(application.get('url') or '')
+            if url.scheme == 'https' and url.hostname and url.username is None and url.port != 0:
+                return f'{url.scheme}://{url.netloc}'
+        except ValueError:
+            return None
+
     def entry(application):
         """A visible entry can lead to service status while it is unavailable."""
         app_id, access = application['id'], decision(g.user, application)
@@ -463,6 +472,8 @@ def create_app(config=None, directory=None):
         href = f'/account#{app_id}'
         if opens and app_id == 'network':
             href = '/network'
+        elif opens and app_id == 'media':
+            href = application['url'] if media_server(application) else '/account/media'
         elif opens and re.match(r'https?://', application.get('url') or '', re.I):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
@@ -601,6 +612,19 @@ def create_app(config=None, directory=None):
         shortcut = g.network_viewer and not g.network_manager and has_personal_devices(app, g.user)
         return render_template('account.html', apps=visible_apps(), personal_devices=shortcut,
                                **context, **back_context(source, catalogue()))
+
+    @app.get('/account/media')
+    @authenticated
+    def media():
+        entry = ways_in().get('media')
+        if not entry:
+            abort(403)
+        if entry['shut']:
+            return redirect('/account#media')
+        server = media_server(entry)
+        if not server:
+            return problem(503, '暂时无法打开 pilipala', '服务器地址有误，请联系站务管理员。', '回主站', '/')
+        return render_template('media.html', media=entry, server=server)
 
     @app.get('/api/me')
     def me():

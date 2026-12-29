@@ -87,7 +87,7 @@ class EntryCardTests(unittest.TestCase):
             self.assertEqual(self.pictures(text), [both('world', mix == 's'), *(both(*layer) for layer in layers)])
             self.assertEqual(text.count('class="doors"'), 'm' in mix)
             self.assertEqual(text.count('class="orbit"'), 's' in mix)
-            self.assertEqual('Emby' in text, 'e' in mix)
+            self.assertEqual('pilipala' in text, 'e' in mix)
             self.assertEqual('target="_blank"' in text, 'e' in mix)
         self.directory.apps = []
         portal['legacy_media'] = False
@@ -127,7 +127,7 @@ class EntryCardTests(unittest.TestCase):
     def test_the_gate_shows_the_same_world_and_names_no_platform(self):
         text = self.client.get('/').text
         self.assertEqual(self.pictures(text), [['world-tall.avif', 'world.avif', 'world-tall.webp', 'world.webp']])
-        for name in ('STARGATE', 'Mission', 'Tail', 'Emby', 'subject', 'doors'):
+        for name in ('STARGATE', 'Mission', 'Tail', 'pilipala', 'subject', 'doors'):
             self.assertNotIn(name, text)
 
     def test_a_platform_out_of_service_says_so_and_leads_to_the_reason(self):
@@ -226,6 +226,80 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('在新标签页打开', rows['media'])
         self.assertIn('>进入</a>', rows['amax'])
 
+    def test_media_guide_uses_the_catalogue_and_keeps_the_web_entry(self):
+        media = self.directory.apps[-1]
+        media.update(name='Emby', url='https://watch.example:8443/web/', requires_provisioning=False)
+        self.login(1)
+        home = self.client.get('/').text
+        self.assertIn(('e', media['url'], None, 'pilipala', '影音'), self.lands(home))
+        self.assertIn('data-app-id="media" target="_blank" rel="noopener"', home)
+        self.assertNotIn('/account/media', home)
+        account = self.client.get('/account').text
+        for page in (home, account):
+            self.assertIn(f'href="{media["url"]}" data-site="media" target="_blank" rel="noopener"', page)
+        self.assertRegex(account.split('id="media">')[1], r'href="/account/media"[^>]*>怎么看</a>')
+        guide = self.client.get('/account/media')
+        self.assertEqual(guide.status_code, 200)
+        for word in ('怎么看', '浏览和找片', 'Mac', 'Jellyfin Desktop', 'mpv', 'iPhone', 'iPad', 'Apple TV',
+                     'Swiftfin', '服务器地址', '>https://watch.example:8443<', '用主站账号登录', 'href="https://watch.example:8443/web/"'):
+            self.assertIn(word, guide.text)
+        self.assertEqual(guide.text.count('免费'), 2)
+        self.assertNotIn('Emby', guide.text)
+        self.assertIn('no-store', guide.headers['Cache-Control'])
+        original = next(a for a in self.client.get('/api/me').json['apps'] if a['id'] == 'media')
+        self.assertEqual(original['url'], media['url'])
+
+    def test_media_guide_links_to_official_clients_and_copies_only_the_server(self):
+        self.directory.apps[-1].update(url='https://watch.example:8443/web/#/home', requires_provisioning=False)
+        self.login(1)
+        guide = self.client.get('/account/media').text.split('<main', 1)[1]
+        self.assertIn('Mac（Apple 芯片）', guide)
+        self.assertIn('选 macos-arm64.zip。第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。', guide)
+        self.assertIn('需要 iOS 18 或 tvOS 26 以上。', guide)
+        for url in ('https://watch.example:8443/web/#/home',
+                    'https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2',
+                    'https://apps.apple.com/app/swiftfin/id1604098728'):
+            self.assertIn(f'href="{url}" target="_blank" rel="noopener noreferrer"', guide)
+        self.assertIn('id="media-server">https://watch.example:8443<', guide)
+        self.assertRegex(guide, r'<button [^>]*data-copy="media-server"[^>]*>复制地址</button>')
+
+    def test_media_guide_rechecks_role_and_service_state_on_each_visit(self):
+        path = '/account/media'
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login(3)
+        attrs = self.directory.members[3]['attributes']['portal']
+        attrs.update(network_admin=True, legacy_media=True)
+        blocked = self.client.get(path)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertNotIn('media.example', blocked.text)
+        for source in ('/', '/account'):
+            page = self.client.get(source).text
+            self.assertNotIn(path, page)
+            self.assertNotIn('pilipala', page)
+        attrs.update(portal_admin=True)
+        page = self.client.get(path).text
+        self.assertIn('独立管理员账号', page)
+        self.assertNotIn('用主站账号登录', page)
+        self.assertIn('href="https://media.example"', page)
+        attrs.update(legacy_media=False)
+        for enabled in (True, False):
+            self.directory.apps[-1]['enabled'] = enabled
+            response = self.client.get(path)
+            self.assertEqual(response.location, '/account#media')
+            for source in ('/', '/account'):
+                page = self.client.get(source).text
+                self.assertNotIn('media.example', page)
+                self.assertNotIn(path, page)
+
+    def test_invalid_media_address_is_not_a_watch_link(self):
+        self.directory.apps[-1].update(url='javascript:void(0)', requires_provisioning=False)
+        self.login(1)
+        response = self.client.get('/account/media')
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('pilipala', response.text)
+        self.assertNotIn('javascript:', response.text)
+        self.assertNotIn('javascript:', self.client.get('/').text)
+
     def test_every_page_inside_stands_under_the_same_world(self):
         self.directory.members[3]['attributes']['portal'].update(grants={'amax': {'state': 'deny', 'revision': 'g1'}}, portal_admin=True)
         self.login(3)
@@ -234,7 +308,7 @@ class EntryCardTests(unittest.TestCase):
             self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
             # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
             self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
-        # A site administrator sees Emby and no Tail entry.
+        # A site administrator sees pilipala and no Tail entry.
         views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
         self.assertEqual(views, [('', 'orbit'), ('', 'house'), (' data-shut', 'screen')])
         # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
@@ -263,7 +337,7 @@ class EntryCardTests(unittest.TestCase):
         self.directory.members[3]['attributes']['portal']['portal_admin'] = True
         page = self.client.get('/account').text
         self.assertIn('id="media"', page)
-        self.assertIn('Emby 正在开通', page)
+        self.assertIn('pilipala 正在开通', page)
         self.assertNotIn('id="network"', page)
 
     def test_home_and_command_palette_still_hide_blocked_entries(self):
@@ -276,7 +350,7 @@ class EntryCardTests(unittest.TestCase):
         home = self.client.get('/').text
         self.assertIn('STARGATE', home)
         self.assertIn('compute.example', home)
-        self.assertNotIn('Emby', home)
+        self.assertNotIn('pilipala', home)
         self.assertNotIn('data-app-id="network"', home)
 
     def test_greys_used_for_words_meet_aa(self):
