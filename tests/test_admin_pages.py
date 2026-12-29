@@ -45,6 +45,18 @@ class AdminPageTests(unittest.TestCase):
     login = fixtures.HttpPermissionTests.login
     post = fixtures.HttpPermissionTests.post
 
+    def test_old_catalogue_name_is_not_shown_in_settings_or_role_confirmations(self):
+        self.directory.apps[-1]['name'] = 'Emby'
+        self.login(1)
+        settings = self.client.get('/manage/settings').text
+        self.assertIn('<summary>pilipala</summary>', settings)
+        self.assertNotIn('Emby', settings)
+        for legacy in (False, True):
+            self.directory.members[3]['attributes']['portal']['legacy_media'] = legacy
+            page = self.client.get('/manage/members/id3').text
+            self.assertNotIn('Emby', page)
+            self.assertIn('独立 pilipala 账号' if legacy else 'pilipala 将自动启用', page)
+
     def test_service_controls_are_absent_from_member_list_and_detail(self):
         self.login(1)
         for path in ('/manage', '/manage/members/id3'):
@@ -133,11 +145,11 @@ class OperationLogTests(unittest.TestCase):
             row('id1', 'invitation.rotate', 'team'),
         ], users, apps)]
         self.assertEqual(lines, [
-            'Member 1 · 开通 · Member 3 · Emby', 'Member 1 · 已关闭 · Member 3 · Emby',
+            'Member 1 · 开通 · Member 3 · pilipala', 'Member 1 · 已关闭 · Member 3 · pilipala',
             'Member 1 · 已关闭 · Member 3 · STARGATE', 'Member 1 · 默认可用 · Member 3 · STARGATE',
             'Member 1 · 开通 · Member 3 · Tail', 'Member 1 · 已关闭 · Member 3 · Tail',
             'Member 2 · 撤销设备接入 · 设备 lab-laptop',
-            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', 'Emby 同步 · Emby 账号已同步 · Member 3',
+            'Member 2 · 删除设备 · 设备 #47', 'Member 2 · 签发接入码 · 接入码 #63', 'pilipala 同步 · pilipala 账号已同步 · Member 3',
             'Member 1 · 删除账号 · Former member', 'Member 1 · 更换邀请码 · 注册邀请'])
 
     def test_paused_registration_offers_one_way_back(self):
@@ -157,7 +169,7 @@ class OperationLogTests(unittest.TestCase):
         self.app.extensions['workflow'].audit('id1', 'grant.deny', 'id3', {'app': 'amax'})
         self.app.extensions['workflow'].audit('id1', 'grant.allow', 'id3', {'app': 'media'})
         page = self.client.get('/manage/settings').text
-        self.assertIn('Member 1 · 开通 · Member 3 · Emby', page)
+        self.assertIn('Member 1 · 开通 · Member 3 · pilipala', page)
         self.assertIn('Member 1 · 已关闭 · Member 3 · STARGATE', page)
         self.assertNotIn('grant.allow', page)
         self.assertNotIn('拦下', page)

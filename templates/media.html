@@ -1,0 +1,10 @@
+{% extends 'inner.html' %}{% from 'site_nav.html' import site_name %}{% block title %}{{ site_name(media) }}{% endblock %}
+{% block content %}
+<section class="part" aria-labelledby="watch"><h2 id="watch">怎么看</h2><div class="rows">
+<div class="row"><div><h3>网页</h3><p>直接打开，适合浏览和找片。</p></div><a class="button button-dark" href="{{ media.url }}" rel="noreferrer">打开网页版</a></div>
+<div class="row"><div><h3>Mac</h3><p>官方 Jellyfin Desktop，自带 mpv，免费。</p></div></div>
+<div class="row"><div><h3>iPhone、iPad、Apple TV</h3><p>官方 Swiftfin，免费。</p></div></div>
+<div class="row"><div><h3>服务器地址</h3><p><span class="media-server">{{ server }}</span></p>
+<p>{% if media.access.state == 'legacy' %}请用原来的独立管理员账号登录。{% else %}用主站账号登录。{% endif %}</p></div></div>
+</div></section>
+{% endblock %}

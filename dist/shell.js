@@ -9,7 +9,7 @@
     amax: {title: 'STARGATE', sub: '算力与任务', also: 'gpu 服务器'},
     mission: {title: 'Mission', sub: '团队协作', also: 'yui 結 任务'},
     network: {title: 'Tail', sub: '设备管理', also: '网络 虚拟局域网'},
-    media: {title: 'Emby', sub: '影音', also: '电影 剧集'},
+    media: {title: 'pilipala', sub: '影音', also: '电影 剧集'},
   };
   // The server filters the directory by role. Only network managers may issue codes.
   const canEnter = (app, user) => app.id === 'network' ? !!user?.network_manager : app.id === 'media' ? !!user?.manager : app.access.allowed || app.access.state === 'legacy';
@@ -18,6 +18,7 @@
     // Tail means one's own devices; everyone's devices are a separate item for network managers.
     if (app.id === 'network') return '/network';
     if (!app.access.allowed && app.access.state !== 'legacy') return '/account#' + encodeURIComponent(app.id);
+    if (app.id === 'media') return '/account/media';
     return /^https?:\/\//i.test(app.url) ? app.url : '/account#' + encodeURIComponent(app.id);
   };
 

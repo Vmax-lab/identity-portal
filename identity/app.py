@@ -27,7 +27,7 @@ from .network import expire_member_network, has_personal_devices, install_networ
 
 
 # The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
-# this person, s = STARGATE, m = Mission, t = Tail, e = Emby, left to right. s and t are in the sky, m and e on the ground.
+# this person, s = STARGATE, m = Mission, t = Tail, e = pilipala, left to right. s and t are in the sky, m and e on the ground.
 LANDS = {'amax': 's', 'mission': 'm', 'network': 't', 'media': 'e'}
 # What stands for each of them in the account panel, on the account page and in the palette (dist/places).
 VIEWS = {'amax': 'orbit', 'mission': 'house', 'network': 'satellites', 'media': 'screen'}
@@ -463,6 +463,8 @@ def create_app(config=None, directory=None):
         href = f'/account#{app_id}'
         if opens and app_id == 'network':
             href = '/network'
+        elif opens and app_id == 'media':
+            href = '/account/media'
         elif opens and re.match(r'https?://', application.get('url') or '', re.I):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
@@ -601,6 +603,24 @@ def create_app(config=None, directory=None):
         shortcut = g.network_viewer and not g.network_manager and has_personal_devices(app, g.user)
         return render_template('account.html', apps=visible_apps(), personal_devices=shortcut,
                                **context, **back_context(source, catalogue()))
+
+    @app.get('/account/media')
+    @authenticated
+    def media():
+        entry = ways_in().get('media')
+        if not entry:
+            abort(403)
+        if entry['shut']:
+            return redirect('/account#media')
+        # The web entry may include /web/ or a fragment. Players need only the server origin.
+        try:
+            url = urlsplit(entry.get('url') or '')
+            valid = url.scheme == 'https' and url.hostname and url.username is None and url.port != 0
+        except ValueError:
+            valid = False
+        if not valid:
+            return problem(503, '暂时无法打开 pilipala', '服务器地址有误，请联系站务管理员。', '回主站', '/')
+        return render_template('media.html', media=entry, server=f'{url.scheme}://{url.netloc}')
 
     @app.get('/api/me')
     def me():

@@ -1,4 +1,4 @@
-// Home: which platform is being looked at, the walk into STARGATE and Mission, Emby's screen going dark, and the real-name form. Every link works without this file.
+// Home: which platform is being looked at, the walk into STARGATE and Mission, pilipala's screen going dark, and the real-name form. Every link works without this file.
 // The page asks for it before it is first painted, because coming back starts on another picture than the page itself.
 (() => {
   const home = document.getElementById('home'), lands = document.getElementById('lands'), sky = document.getElementById('dawn');
@@ -186,8 +186,8 @@
   };
   for (const type of ['pointerover', 'pointerdown', 'focusin']) lands.addEventListener(type, event => greet(land(event.target)), {passive: true});
 
-  // Emby opens in a tab of its own, so this page stays where it is: the projector goes off while someone is over there and comes
-  // on again when they are back. The dark screen is a second drawing of the same place, fetched when someone reaches for Emby.
+  // pilipala opens in a tab of its own, so this page stays where it is: the projector goes off while someone is over there and comes
+  // on again when they are back. The dark screen is a second drawing of the same place, fetched when someone reaches for pilipala.
   const lit = subject('e')?.querySelector('picture');
   let off = null, dark = null;
   const load = () => {

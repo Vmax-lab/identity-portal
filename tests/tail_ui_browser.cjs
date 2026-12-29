@@ -195,7 +195,7 @@ async function check(browser, width) {
     await key('Control+k');
     await get('#pal-list [role=option]').first().waitFor();
     const text = await get('#pal-list').textContent();
-    assert.equal(text.includes('Emby'), manager);
+    assert.equal(text.includes('pilipala'), manager);
     assert.equal(text.includes('Tail'), network);
     assert.equal(text.includes('签发接入码'), network);
     assert.equal(text.includes('全部设备'), network);

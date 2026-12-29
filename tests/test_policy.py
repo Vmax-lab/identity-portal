@@ -133,7 +133,7 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(role_label(self.user, owner_only=True), 'STARGATE 管理员')
         self.assertEqual(site_name({'id': 'amax', 'name': 'Compute'}), 'STARGATE')
         self.assertEqual(site_name({'id': 'mission', 'name': 'YUI'}), 'Mission')
-        self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'Emby')
+        self.assertEqual(site_name({'id': 'media', 'name': 'Media'}), 'pilipala')
         self.assertEqual(site_name({'id': 'network', 'name': 'Network'}), 'Tail')
         self.assertEqual(site_name({'id': 'custom', 'name': 'Lab'}), 'Lab')
 
