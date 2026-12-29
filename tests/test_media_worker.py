@@ -7,16 +7,18 @@ import unittest
 from unittest.mock import patch
 from identity.media_worker import LDAP, LDAP_PLUGIN, VIEWER, MediaWorker
 
+FOLDERS = ['a' * 32, 'b' * 32]
+
 class MediaWorkerTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.worker=MediaWorker({'state':str(Path(self.temp.name)/'media.json'),
-            'excluded_ids':['legacy'], 'ldap_expected': dict(JellyfinProvisionTest.ldap)})
+            'excluded_ids':['legacy'], 'enabled_folders': FOLDERS, 'ldap_expected': dict(JellyfinProvisionTest.ldap)})
         self.calls=[]
         self.worker.call=lambda *args:self.calls.append(args)
         self.snapshot={'generated_at':100,'lease_seconds':90,'users':[{'id':'member','username':'newmember','allowed':True,'epoch':'one','revision':'first','external_id':None}]}
     def tearDown(self):self.temp.cleanup()
     def user(self,identity='created',admin=False,provider=LDAP):
-        return {'Id':identity,'Name':'newmember','Policy':{**VIEWER, 'IsAdministrator':admin,'AuthenticationProviderId':provider,'IsDisabled':False}}
+        return {'Id':identity,'Name':'newmember','Policy':{**VIEWER, 'EnabledFolders':list(FOLDERS), 'IsAdministrator':admin,'AuthenticationProviderId':provider,'IsDisabled':False}}
     def test_no_existing_account_is_claimed_by_name(self):
         self.worker.reconcile(self.snapshot,{'old':self.user('old')},100)
         self.assertEqual(self.calls,[]);self.assertEqual(self.worker.state['users'],{})
@@ -253,7 +255,7 @@ class JellyfinProvisionTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.config = {'state': str(Path(temp.name) / 'synthetic.json'), 'excluded_ids': [],
+        self.config = {'state': str(Path(temp.name) / 'synthetic.json'), 'excluded_ids': [], 'enabled_folders': FOLDERS,
                        'portal_url': 'https://portal.invalid', 'agent_token': 'agent',
                        'ldap_expected': dict(self.ldap), 'jellyfin_key': 'test-key'}
         self.settings = dict(self.ldap, CreateUsersFromLdap=False, AllowPassChange=False,
@@ -335,7 +337,9 @@ class JellyfinProvisionTest(unittest.TestCase):
         if self.fault == 'promoted' and not user['Policy']['IsDisabled']:
             user['Policy']['IsAdministrator'] = True
         if self.fault == 'check':
-            user['Policy']['EnableAllFolders'] = False
+            user['Policy']['EnableAllFolders'] = True
+        if self.fault == 'folders':
+            user['Policy']['EnabledFolders'] = FOLDERS + ['e'*32]
         return self.response(user)
 
     def response(self, body, status=200):
@@ -354,7 +358,9 @@ class JellyfinProvisionTest(unittest.TestCase):
         user = self.people[self.user_id]
         self.assertEqual(user['Name'], self.wanted['username'])
         policy = user['Policy']
-        self.assertTrue(policy['EnableAllFolders'] and policy['EnableMediaPlayback'])
+        self.assertFalse(policy['EnableAllFolders'])
+        self.assertEqual(policy['EnabledFolders'], FOLDERS)
+        self.assertTrue(policy['EnableMediaPlayback'])
         self.assertEqual(policy['MaxActiveSessions'], 0)
         self.assertEqual(policy['AuthenticationProviderId'], 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin')
         self.assertEqual(policy['PasswordResetProviderId'], policy['AuthenticationProviderId'])
@@ -380,6 +386,32 @@ class JellyfinProvisionTest(unittest.TestCase):
             self.run_once()
         self.assertFalse(self.events)
 
+    def test_missing_or_invalid_folder_scope_stops_before_network(self):
+        config = {k: v for k, v in self.config.items() if k != 'enabled_folders'}
+        with self.assertRaises(ValueError):
+            MediaWorker(config)
+        for folders in (None, [], 'a'*32, [None], [1], [''], ['0'*32], ['not-an-id'], FOLDERS * 2):
+            with self.subTest(folders=folders), self.assertRaises(ValueError):
+                MediaWorker(dict(config, enabled_folders=folders))
+
+    def test_existing_viewer_loses_all_folders_and_unlisted_library(self):
+        self.run_once()
+        self.wanted.update(external_id=self.user_id)
+        policy = self.people[self.user_id]['Policy']
+        policy.update(EnableAllFolders=True, EnabledFolders=FOLDERS + ['e'*32])
+        self.events.clear()
+        self.run_once()
+        policy = self.people[self.user_id]['Policy']
+        self.assertIs(policy['EnableAllFolders'], False)
+        self.assertEqual(policy['EnabledFolders'], FOLDERS)
+        policy['EnabledFolders'].reverse()
+        self.events.clear()
+        self.run_once()
+        self.assertEqual(self.events, ['report'])
+        self.config['enabled_folders'] = FOLDERS[:1]
+        self.run_once()
+        self.assertEqual(self.people[self.user_id]['Policy']['EnabledFolders'], FOLDERS[:1])
+
     def test_preflight_fails_closed_against_plugin_drift(self):
         for change in [{'CreateUsersFromLdap': True}, {'LdapAdminFilter': '(auto=1)'}, {'AllowPassChange': True},
                        {'LdapSearchFilter': '(other=1)'}, {'LdapUsernameAttribute': 'wrong'}]:
@@ -389,7 +421,7 @@ class JellyfinProvisionTest(unittest.TestCase):
                 self.assertFalse(self.events)
 
     def test_lost_response_does_not_recreate_claim_or_renew(self):
-        for failure in ('create', 'disable', 'rename', 'enable', 'check', 'deny'):
+        for failure in ('create', 'disable', 'rename', 'enable', 'check', 'folders', 'deny'):
             with self.subTest(failure=failure):
                 self.people.clear()
                 self.events.clear()

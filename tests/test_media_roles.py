@@ -32,9 +32,9 @@ class MediaRoleTests(unittest.TestCase):
                      'LdapSearchFilter': '(kind=viewer)', 'LdapUidAttribute': 'uid',
                      'LdapUsernameAttribute': 'uid', 'LdapSearchAttributes': 'uid'}
         self.worker = MediaWorker({'state': str(Path(self.temp.name) / 'state.json'), 'excluded_ids': ['legacy1', 'legacy2'],
-                                   'ldap_expected': self.ldap})
+                                   'enabled_folders': ['a' * 32], 'ldap_expected': self.ldap})
         self.worker.state['users']['id3'] = {'username': 'member3', 'external_id': 'viewer', 'revision': 'initial:old'}
-        self.users = [{'Id': uid, 'Name': f'member{pk}', 'Policy': {**VIEWER, 'IsAdministrator': pk != 3, 'IsDisabled': False,
+        self.users = [{'Id': uid, 'Name': f'member{pk}', 'Policy': {**VIEWER, 'EnabledFolders': ['a' * 32], 'IsAdministrator': pk != 3, 'IsDisabled': False,
                        'OtherSetting': True}}
                       for pk, uid in enumerate(('legacy1', 'legacy2', 'viewer'), 1)]
         self.writes = []

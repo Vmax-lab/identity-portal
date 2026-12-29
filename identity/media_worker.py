@@ -15,7 +15,7 @@ LDAP = 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin'
 VIEWER = {
     'AuthenticationProviderId': LDAP, 'PasswordResetProviderId': LDAP,
     'IsAdministrator': False, 'IsHidden': True, 'MaxActiveSessions': 0,
-    'EnableAllFolders': True, 'EnableMediaPlayback': True, 'EnableRemoteAccess': True,
+    'EnableAllFolders': False, 'EnableMediaPlayback': True, 'EnableRemoteAccess': True,
     'EnableContentDeletion': False, 'EnableContentDeletionFromFolders': [],
     'EnableContentDownloading': False, 'EnableMediaConversion': False,
     'EnableAudioPlaybackTranscoding': False, 'EnableVideoPlaybackTranscoding': False,
@@ -28,6 +28,12 @@ VIEWER = {
 
 class MediaWorker:
     def __init__(self, config):
+        folders = config.get('enabled_folders')
+        if (not isinstance(folders, list) or not folders or
+                any(not isinstance(f, str) or not re.fullmatch('[0-9a-f]{32}', f) or f == '0' * 32 for f in folders)
+                or len(set(folders)) != len(folders)):
+            raise ValueError('Configure enabled_folders with explicit Jellyfin library IDs')
+        self.viewer = {**VIEWER, 'EnabledFolders': list(folders)}
         self.config = config
         self.path = Path(config['state'])
         self.state = json.loads(self.path.read_text()) if self.path.exists() else {'service': 'jellyfin', 'users': {}}
@@ -68,6 +74,12 @@ class MediaWorker:
                 settings.get('CreateUsersFromLdap') is not False or settings.get('AllowPassChange') is not False or
                 settings.get('LdapAdminFilter') not in ('', '_disabled_')):
             raise RuntimeError('LDAP settings need operator attention')
+
+    def matches_viewer(self, policy):
+        folders = policy.get('EnabledFolders')
+        return (all(policy.get(k) == v for k, v in VIEWER.items())
+                and isinstance(folders, list)
+                and sorted(folders, key=str) == sorted(self.viewer['EnabledFolders']))
 
     def ordinary(self, user):
         return (user['Id'] not in self.config['excluded_ids'] and
@@ -113,11 +125,11 @@ class MediaWorker:
             users[uid] = saved  # Expiry must respect any intervening privilege change.
             if (saved['Name'] == name and
                     saved['Policy'].get('IsDisabled') is disabled and
-                    all(saved['Policy'].get(k) == v for k, v in VIEWER.items())):
+                    self.matches_viewer(saved['Policy'])):
                 return saved
             return None
 
-        policy = {**user['Policy'], **VIEWER, 'IsDisabled': True}
+        policy = {**user['Policy'], **self.viewer, 'IsDisabled': True}
         if not self.write(identity, 'jellyfin', path+'/Policy', policy):
             return None
         user = verified(alias, True)
@@ -211,12 +223,11 @@ class MediaWorker:
             ready = True
             if not wanted['allowed']:
                 ready = self.disable(identity, entry, users)
-            elif user:
-                target = {**user['Policy'], **VIEWER, 'IsDisabled': False}
-                if target != user['Policy']:
-                    ready = self.write(identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', target)
-                    if ready:
-                        user['Policy'] = target  # Expiry below must see a just-enabled account.
+            elif user and (user['Policy'].get('IsDisabled') is not False or not self.matches_viewer(user['Policy'])):
+                target = {**user['Policy'], **self.viewer, 'IsDisabled': False}
+                ready = self.write(identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', target)
+                if ready:
+                    user['Policy'] = target  # Expiry below must see a just-enabled account.
             if ready and self.write(identity, 'portal', '/applied', {
                     'user_id': identity, 'revision': wanted['revision'],
                     'state': 'applied', 'external_id': entry.get('external_id')}):
