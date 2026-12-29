@@ -21,7 +21,7 @@ services:
     image: ghcr.io/goauthentik/server:2026.8.4
     command: server
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 1024m
     environment: &authentik
       AUTHENTIK_POSTGRESQL__HOST: database
       AUTHENTIK_POSTGRESQL__NAME: authentik
@@ -31,10 +31,11 @@ services:
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
       AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
-      AUTHENTIK_WEB__WORKERS: "1"
+      # Two processes, recycled at different times, keep sign-in open during a restart.
+      AUTHENTIK_WEB__WORKERS: "2"
       AUTHENTIK_WEB__THREADS: "2"
-      AUTHENTIK_WEB__MAX_REQUESTS: "250"
-      AUTHENTIK_WEB__MAX_REQUESTS_JITTER: "25"
+      AUTHENTIK_WEB__MAX_REQUESTS: "500"
+      AUTHENTIK_WEB__MAX_REQUESTS_JITTER: "250"
       AUTHENTIK_OUTPOSTS__DISABLE_EMBEDDED_OUTPOST: "true"
       MALLOC_ARENA_MAX: "2"
       AUTHENTIK_SKIP_MIGRATIONS: "true"
