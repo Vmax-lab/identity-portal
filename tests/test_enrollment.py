@@ -12,7 +12,7 @@ from identity.policy import desired_decision
 
 class EnrollmentTests(unittest.TestCase):
     def enroll(self, code, **fields):
-        bootstrap = ast.parse((Path(__file__).resolve().parents[1]/'deploy/authentik-policies.example.py').read_text())
+        bootstrap = ast.parse((Path(__file__).resolve().parents[1]/'deploy/authentik/bootstrap.py').read_text())
         expression = next(n.value.value for n in bootstrap.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'ENROLLMENT_POLICY' for t in n.targets))
         catalog = SimpleNamespace(attributes={'invitation': {'enabled': True, 'digest': hashlib.sha256(b'synthetic-invite').hexdigest()}})
         group = SimpleNamespace(objects=SimpleNamespace(get=lambda **kw: catalog))

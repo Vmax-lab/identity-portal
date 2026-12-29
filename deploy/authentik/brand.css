@@ -1,0 +1,105 @@
+/* J4RV1S 统一登录 — paste into Authentik: System > Brands > (the brand) > Custom CSS. Written against 2026.8.
+   Authentik adopts this sheet in the page and in every component, so plain selectors reach inside too. Colours first,
+   shapes second; no flow, wording or script is changed. Nothing here hides a field, an error or a link. */
+/* One set of colours, the site's own (dist/dawn.css): the same morning whatever the system's theme is. */
+:root,html[data-theme=dark],html[data-theme=light]{
+  --jv-ink:#F4EFE8;--jv-ink-2:#D8D3CE;--jv-face:#10131D;--jv-well:#161A26;--jv-raised:#26292D;--jv-line:#6E7488;--jv-line-2:#2A2E3D;
+  --jv-on-ink:#0A0C14;--jv-bad:#F3ADA5;--jv-shade:rgb(0 0 0 / .7);
+  --jv-font:"Instrument Sans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+  color-scheme:dark;
+}
+:root,html[data-theme=dark],html[data-theme=light],:host{
+  --pf-global--FontFamily--sans-serif:var(--jv-font);
+  --pf-global--FontFamily--heading--sans-serif:var(--jv-font);
+  --pf-global--FontFamily--redhat-updated--heading--sans-serif:var(--jv-font);
+  --pf-global--BorderRadius--sm:8px;
+  --pf-global--Color--100:var(--jv-ink);--pf-global--Color--200:var(--jv-ink-2);
+  --pf-global--link--Color:var(--jv-ink);--pf-global--link--Color--hover:var(--jv-ink);
+  --pf-global--primary-color--100:var(--jv-ink);--pf-global--primary-color--200:var(--jv-ink);
+  --pf-global--danger-color--100:var(--jv-bad);
+  --ak-c-login--MaxWidth:27rem;
+  --ak-c-login__main--brand-PaddingIdeal:2.5rem;
+  /* The picture is quiet enough to read on; the outline Authentik adds for photographs is not needed. */
+  --ak-global--BackgroundContrastFilter:none;
+}
+.pf-c-login{
+  --ak-c-login__main--BackgroundColor:var(--jv-face);--ak-c-login__main--Color:var(--jv-ink);
+  --ak-c-login__main--BoxShadow:0 30px 60px -24px var(--jv-shade),0 2px 6px -1px var(--jv-shade);
+  --ak-c-login__main-header-PaddingBlock:1.25rem;
+}
+.pf-c-login__main{border-radius:14px;color:var(--jv-ink)}
+.pf-c-login__main-header.pf-c-brand{justify-content:flex-start;padding-inline:var(--ak-c-login--spacer);padding-block-end:0}
+.pf-c-login__main-header.pf-c-brand .branding-logo{max-width:none;width:auto;height:44px}
+
+/* The one thing this page asks for, said large and left, as on the gate */
+.pf-c-login__main-header .pf-c-title{font-size:1.75rem;line-height:1.3;font-weight:500;text-align:start;letter-spacing:0;color:var(--jv-ink)}
+.pf-c-login__main-body{color:var(--jv-ink)}
+.links a{color:var(--jv-ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+
+/* Language, top left in the sky */
+[part=locale-select]{--ak-c-flow-executor__locale-select--Color:var(--jv-ink-2)!important;--pf-global--Color--100:var(--jv-ink-2)!important}
+
+/* Fields */
+.pf-c-form{--pf-c-form--GridGap:1.125rem}
+.pf-c-form__label{font-size:.8125rem}
+.pf-c-form__label-text{font-weight:400;color:var(--jv-ink-2)}
+.pf-c-form-control{
+  min-height:3rem;padding-inline:.875rem;font-size:1rem;color:var(--jv-ink);background-color:var(--jv-well);
+  border:1px solid var(--jv-line);border-radius:8px;
+}
+.pf-c-form-control:focus,.pf-c-form-control:focus-within{border-color:var(--jv-ink);outline:2px solid var(--jv-ink);outline-offset:0;box-shadow:none}
+.pf-c-form-control[aria-invalid=true]{border-color:var(--jv-bad);padding-inline-end:2.75rem}
+.pf-c-input-group{background:none}
+.pf-c-input-group .pf-c-button{min-width:3rem;border:1px solid var(--jv-line);border-inline-start:0;border-radius:0 8px 8px 0;color:var(--jv-ink-2);background:var(--jv-well)}
+
+/* Buttons: the same solid key as 登录 on the gate */
+.pf-c-button{border-radius:8px;min-height:2.75rem}
+.pf-c-button::after{border-radius:8px}
+.pf-c-button.pf-m-primary{min-height:3.25rem;font-weight:500;color:var(--jv-on-ink);background:var(--jv-ink);transition:opacity .2s ease}
+.pf-c-button.pf-m-primary:is(:hover,:focus,:active){color:var(--jv-on-ink);background:var(--jv-ink);opacity:.86}
+/* A link drawn as a button (返回, and the two on the signed-out page) centres its words like a real one. */
+a.pf-c-button{display:inline-flex;align-items:center;justify-content:center}
+a.pf-c-button.pf-m-block{display:flex}
+.pf-c-button.pf-m-secondary{--pf-c-button--after--BorderColor:var(--jv-line);color:var(--jv-ink)}
+.pf-c-button.pf-m-secondary::after{border-color:var(--jv-line)}
+.pf-c-button.pf-m-secondary:is(:hover,:focus,:active){color:var(--jv-ink)}
+.pf-c-button.pf-m-secondary:is(:hover,:focus,:active)::after{border-color:var(--jv-ink)}
+.pf-c-button:focus-visible,a:focus-visible{outline:2px solid var(--jv-ink);outline-offset:3px}
+.pf-c-button:disabled{opacity:.5}
+
+/* Links under the form, side by side and at least 44px tall */
+.pf-c-login__main-footer{align-items:flex-start;padding-inline:var(--ak-c-login--spacer);margin-block-start:.5rem}
+.pf-c-login__main-footer-band{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:0 1.75rem;padding:0;border:0;background:none;text-align:start}
+.pf-c-login__main-footer-band-item{padding:0;margin:0}
+.pf-c-login__main-footer-band-item a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--jv-ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+
+/* 「不是您？」 under the account name: seen as a link, 44px to touch, and no taller a line than before */
+[slot=link] a{display:inline-flex;align-items:center;min-height:2.75rem;margin-block:-.375rem;color:var(--jv-ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+
+/* The foot stands on the dark ground. The way back is at the card's left edge, the credit at its right. */
+.pf-c-login__footer,ak-brand-links,ak-brand-links :is(li,a){color:var(--jv-ink)}
+ak-brand-links{width:100%;max-width:21rem}
+ak-brand-links .pf-c-list.pf-m-inline{display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;gap:0 1rem;max-width:none;margin:0;font-size:.875rem}
+ak-brand-links .pf-c-list.pf-m-inline li{flex:none;width:auto;margin:0;white-space:nowrap}
+ak-brand-links .pf-c-list a{display:inline-flex;align-items:center;min-height:2.75rem;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+
+/* Messages: the same dark ground whatever the system's theme is. Errors keep their icon and words. */
+.pf-c-alert{--pf-global--Color--100:var(--jv-ink);--pf-global--Color--200:var(--jv-ink-2);color:var(--jv-ink);background-color:var(--jv-raised)}
+.pf-c-alert .pf-c-alert__title{color:var(--jv-ink)}
+.pf-c-alert.pf-m-danger{border-top-color:var(--jv-bad)}
+.pf-c-alert.pf-m-danger :is(.pf-c-alert__title,.pf-c-alert__icon){color:var(--jv-bad)}
+.pf-c-alert.pf-m-inline{border-radius:8px}
+
+@media (max-width:35rem){
+  /* Authentik fills a phone with the card itself. Its top is a strip of the same picture, 9rem high: the sky behind the
+     language menu, the skyline at 6.25rem, and the dark ground running into the card's colour before the first word. */
+  .pf-c-login__main{border-radius:0;background:none;box-shadow:none}
+  .pf-c-login::before{
+    background-image:linear-gradient(rgb(16 19 29 / .3),rgb(16 19 29 / 0) 2.5rem 6.25rem,var(--jv-face) 9rem),var(--ak-global--background-image,none);
+    background-size:100% 100%,40rem 25rem;background-position:0 0,calc(50% + 6rem) -8.65rem;background-repeat:no-repeat;
+  }
+  .pf-c-login{grid-template-rows:[header] 7.5rem [main] auto [footer] auto!important}
+  .pf-c-login__main-header.pf-c-brand{padding-block-start:.5rem}
+  .pf-c-login__footer{padding-inline:var(--ak-c-login--spacer)}
+}
+@media (prefers-reduced-motion:reduce){.pf-c-button.pf-m-primary{transition:none}}

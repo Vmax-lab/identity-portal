@@ -10,10 +10,11 @@ J4RV1S 主站（Identity Portal）是团队的统一身份门户，为成员提�
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s deploy/ops -v
 .venv/bin/python -m compileall -q identity deploy tests
 ```
 
-`tests/runtime-config.json` 是容器启动检查用的测试配置。需要连接自己的身份服务时，按[部署示例](deploy/README.md)准备独立配置。
+`tests/runtime-config.json` 是容器启动检查用的测试配置。需要连接自己的身份服务时，按[配置说明](deploy/CONFIGURATION.md)准备独立配置。
 
 ## 目录
 
@@ -27,6 +28,6 @@ python3.12 -m venv .venv
 - 右上角头像的面板（`templates/pass_menu.html`）每页都一样：上面是每个站的一扇窗，下面是账号；首页、菜单、快捷搜索和账号页的服务列表都按身份显示。窗里的小图在 `dist/places/`，账号页和 ⌘K 用的是同一组。
 - 已实名、启用的成员可见 STARGATE 和 Mission。所有者和站务管理员可用 Emby。所有者和网络管理员可见 Tail 入口并签发接入码。成员可直接访问 `/network` 查看个人和共用设备。详见[设备页和入口](docs/tail-labels-contract.md)及[媒体同步](deploy/README.md#媒体执行确认)。
 - `tests/` 使用合成数据覆盖身份、权限、网络与恢复行为。
-- `deploy/` 提供可按环境填写的部署示例。
+- `deploy/` 包含[部署入口](deploy/README.md)、身份服务、[运维工具](deploy/ops/README.md)与[发布步骤](deploy/RELEASING.md)。镜像、策略与部署文件取自同一个通过检查的提交。
 
 项目许可证见 [LICENSE](LICENSE)。自带字体的许可文本在 `dist/fonts/`。

@@ -1,0 +1,20 @@
+[Unit]
+Description=Portal host checks and heartbeat
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+EnvironmentFile=/etc/portal-alerts/alerts.env
+StateDirectory=portal-alerts
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/portal-alerts/alerts.py
+TimeoutStartSec=150
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0

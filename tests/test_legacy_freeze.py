@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 
-spec=importlib.util.spec_from_file_location('freeze',Path(__file__).resolve().parents[1]/'deploy/legacy-freeze.example.py')
+spec=importlib.util.spec_from_file_location('freeze',Path(__file__).resolve().parents[1]/'deploy/freeze_legacy.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 class MigrationFreezeTests(unittest.TestCase):

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily off-site copy after the local identity backup
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+Unit=portal-offsite.service
+
+[Install]
+WantedBy=timers.target
