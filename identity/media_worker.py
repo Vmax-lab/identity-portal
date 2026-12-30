@@ -1,5 +1,5 @@
 """Synchronize only portal-owned Jellyfin accounts. Never claim accounts by name."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import logging
 import os
@@ -10,6 +10,9 @@ import time
 import requests
 
 
+# Disabling a Jellyfin viewer signs out every device. Ride out overnight
+# connectivity loss without extending the portal's short lease for new logins.
+OFFLINE_GRACE = 24 * 60 * 60
 LDAP_PLUGIN = '958aad66-3784-4d2a-b89a-a7b6fab6e25c'
 LDAP = 'Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin'
 VIEWER = {
@@ -41,6 +44,7 @@ class MediaWorker:
             raise ValueError('Use a separate Jellyfin state file')
         self.http = requests.Session()
         self.http.trust_env = False
+        self.clock = time.time(), time.monotonic()
 
     def save(self):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -148,6 +152,12 @@ class MediaWorker:
         return None
 
     def disable(self, identity, entry, users):
+        if entry.get('allowed_at', True) is not None:
+            entry['allowed_at'] = None
+            try:
+                self.save()
+            except OSError:
+                logging.warning('Could not persist revocation for media member %s', identity)
         user = users.get(entry.get('external_id'))
         if not user:
             return True
@@ -158,7 +168,7 @@ class MediaWorker:
         return user['Policy'].get('IsDisabled') or self.write(
             identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', {**user['Policy'], 'IsDisabled': True})
 
-    def reconcile(self, snapshot, users, now):
+    def sync_viewers(self, snapshot, users, now):
         # Separate hosts can differ slightly even with NTP. Bound skew without
         # accepting old snapshots or extending the local revocation lease.
         if not -5 <= now-snapshot['generated_at'] <= 30 or not 0 < snapshot['lease_seconds'] <= 90:
@@ -172,6 +182,7 @@ class MediaWorker:
             for identity, member in records.items():
                 reservations[member['username'].casefold()].add(identity)
 
+        reports = []
         for identity, entry in self.state['users'].items():
             if identity not in desired:
                 self.disable(identity, entry, users)
@@ -200,10 +211,8 @@ class MediaWorker:
                 problem = 'authentication or privileges changed'
             if problem:
                 logging.warning('Skipping media member %s: %s', identity, problem)
-                # Never renew a suspect mapping. Revocation/expiry can still
-                # disable the original ordinary ID, never a name match.
-                if bound and user and self.ordinary(user) and (
-                        not wanted['allowed'] or entry.get('lease_until', 0) <= now):
+                # Only disable the original ordinary ID, never a name match.
+                if bound:
                     self.disable(identity, entry, users)
                 continue
 
@@ -230,28 +239,73 @@ class MediaWorker:
                 ready = self.write(identity, 'jellyfin', '/Users/'+user['Id']+'/Policy', target)
                 if ready:
                     user['Policy'] = target  # Expiry below must see a just-enabled account.
-            if ready and self.write(identity, 'portal', '/applied', {
+            if ready:
+                if wanted['allowed']:
+                    entry['allowed_at'] = now
+                reports.append((identity, wanted, entry))
+            elif wanted['allowed'] and entry.get('lease_until', 0) <= now:
+                self.disable(identity, entry, users)
+        return reports
+
+    def reconcile(self, snapshot, users, now):
+        # Apply the whole list before a failed report can interrupt revocations.
+        try:
+            reports = self.sync_viewers(snapshot, users, now)
+        except Exception:
+            self.expire(users, now)
+            raise
+        self.clock = now, time.monotonic()
+        self.save()
+        for identity, wanted, entry in reports:
+            if self.write(identity, 'portal', '/applied', {
                     'user_id': identity, 'revision': wanted['revision'],
                     'state': 'applied', 'external_id': entry.get('external_id')}):
                 entry.update(lease_until=now+snapshot['lease_seconds'], epoch=wanted['epoch'],
                              revision=wanted['revision'], reported_id=entry.get('external_id'))
                 self.save()
-            elif wanted['allowed'] and entry.get('lease_until', 0) <= now:
+            elif wanted['allowed'] and not entry.get('reported_id'):
                 self.disable(identity, entry, users)
+
+    def expire(self, users, now, offline=False):
+        # A backward clock must not turn an old observation into a new grant.
+        wall, start = self.clock
+        elapsed = time.monotonic() - start
+        names = Counter(user['Name'].casefold() for user in users.values())
+        for identity, entry in self.state['users'].items():
+            user = users.get(entry.get('external_id'))
+            try:
+                if offline:
+                    # Previous versions persisted the end of the 90-second lease.
+                    stamp = entry.get('allowed_at', entry.get('lease_until', 0) - 90)
+                    if (stamp is not None and 0 <= now - stamp < OFFLINE_GRACE
+                            and wall - stamp + elapsed < OFFLINE_GRACE
+                            and user and not entry.get('pending') and entry.get('reported_id') == user['Id']
+                            and names[user['Name'].casefold()] == 1
+                            and user['Name'].casefold() == entry['username'].casefold()
+                            and self.matches_viewer(user['Policy'])):
+                        continue
+                elif entry.get('lease_until', 0) > now:
+                    continue
+                self.disable(identity, entry, users)
+            except Exception as error:
+                logging.warning('Cannot expire media member %s: %s', identity, type(error).__name__)
 
     def tick(self):
         users = {u['Id']: u for u in self.call('jellyfin', 'GET', '/Users')}
         try:
             self.preflight()
-            self.reconcile(self.call('portal', 'GET', '/desired'), users, time.time())
         except Exception:
-            # On directory outage, expire only managed ordinary viewers.
-            for identity, entry in self.state['users'].items():
-                if entry.get('lease_until', 0) <= time.time():
-                    try:
-                        self.disable(identity, entry, users)
-                    except Exception as error:
-                        logging.warning('Cannot expire media member %s: %s', identity, type(error).__name__)
+            self.expire(users, time.time())
+            raise
+        try:
+            snapshot = self.call('portal', 'GET', '/desired')
+        except Exception:
+            self.expire(users, time.time(), offline=True)
+            raise
+        try:
+            self.reconcile(snapshot, users, time.time())
+        except requests.RequestException:
+            self.expire(users, time.time(), offline=True)
             raise
 
 
