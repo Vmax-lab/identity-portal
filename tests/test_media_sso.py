@@ -66,6 +66,25 @@ class PortalSSO(unittest.TestCase):
         self.redeem = dict(transaction=self.tx, verifier=self.verifier,
                            ticket=re.search('name="ticket" value="([^"]+)"', issued.text)[1])
 
+    def test_authorize_only_loads_local_css_and_preserves_both_post_targets(self):
+        self.start()
+        first = self.client.get(self.url)
+        issued = self.client.post('/account/media/authorize', data=dict(transaction=self.tx, csrf='synthetic-csrf'),
+                                  headers={'Origin': 'http://localhost'})
+        for page, target in [(first, 'http://localhost'), (issued, 'https://media.example')]:
+            self.assertEqual(page.status_code, 200)
+            nonce = re.search(r'<script nonce="([^"]+)">document.forms\[0\].requestSubmit\(\)</script>', page.text)[1]
+            self.assertEqual(page.headers['Content-Security-Policy'],
+                             f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self'; base-uri 'none'; "
+                             f"frame-ancestors 'none'; form-action {target}")
+            self.assertNotRegex(page.text, r'<style\b|\sstyle=|<script\b[^>]*\bsrc=')
+            self.assertRegex(page.text, r'(?s)<noscript>.*<button type="submit">继续</button>.*</noscript>')
+            self.assertIn('role="status">正在登录', page.text)
+            for path in ('/dawn.css', '/media.css'):
+                self.assertIn(f'rel="stylesheet" href="{path}"', page.text)
+                with self.client.get(path) as css:
+                    self.assertEqual(css.mimetype, 'text/css')
+
     def test_pair_ticket_one_winner_and_end_on_local_logout(self):
         self.begin['purpose'] = 'pair'
         self.issue()
@@ -140,7 +159,7 @@ class PortalSSO(unittest.TestCase):
         self.attrs['owner'] = False
         self.assertFalse(self.api('status', ref).json['active'])
         self.start()
-        self.assertIn('当前账号没有观看资格', self.client.get(self.url).text)
+        self.assertIn('role="alert">当前账号没有观看资格', self.client.get(self.url).text)
 
     def test_shared_logout_and_expired_lease(self):
         self.app.extensions['publish']()
@@ -155,7 +174,7 @@ class PortalSSO(unittest.TestCase):
         self.login(1)
         self.start()
         with patch('time.time', return_value=time.time()+91):
-            self.assertIn('正在同步', self.client.get(self.url).text)
+            self.assertIn('role="alert">正在同步', self.client.get(self.url).text)
 
     def test_version_change_blocks_exchange_without_signing_out_active_browser(self):
         self.issue()
