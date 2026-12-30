@@ -94,6 +94,21 @@ class PortalSSO(unittest.TestCase):
         self.assertIn(self.tx, page.location)
         self.assertNotIn('other.invalid', page.location)
 
+    def test_login_callback_returns_to_bound_request_or_password_page(self):
+        self.start()
+        self.app.extensions['publish']()
+        oidc = self.app.extensions['authlib.integrations.flask_client'].identity
+        for success in (False, True):
+            browser = self.app.test_client()
+            with patch.object(oidc, 'authorize_redirect', return_value='login'):
+                browser.get(self.url, follow_redirects=True)
+            claims = dict(portal_pk=1, team_id='id1', sid='browser', auth_time=int(time.time()))
+            result = dict(userinfo=claims, id_token='fixture') if success else {}
+            with patch.object(oidc, 'authorize_access_token', return_value=result):
+                response = browser.get('/auth/callback')
+            self.assertEqual(response.location, self.url if success else
+                             'https://media.example/web/?password=1&reason=failed')
+
     def test_proof_expiry_origin_csrf_and_single_issue(self):
         self.issue()
         for bad in [dict(ticket='a'*43), dict(verifier='b'*43), dict(transaction='c'*43)]:
@@ -141,3 +156,15 @@ class PortalSSO(unittest.TestCase):
         self.start()
         with patch('time.time', return_value=time.time()+91):
             self.assertIn('正在同步', self.client.get(self.url).text)
+
+    def test_version_change_blocks_exchange_without_signing_out_active_browser(self):
+        self.issue()
+        data = self.api('redeem', self.redeem).json
+        self.issue()
+        self.media['revision'] = 'changed'
+        self.assertEqual(self.api('redeem', self.redeem).status_code, 403)
+        status = self.api('status', dict(login_ref=data['login_ref'])).json
+        self.assertTrue(status['active'])
+        self.assertIsNone(status['lease_until'])
+        self.binding['external_id'] = 'b'*32
+        self.assertFalse(self.api('status', dict(login_ref=data['login_ref'])).json['active'])

@@ -311,6 +311,13 @@ class MediaWorker:
 
 def main():
     worker = MediaWorker(json.loads(Path(os.environ['MEDIA_CONFIG']).read_text()))
+    if worker.config.get('media_origin'):
+        try:
+            from . import media_sso
+            media_sso.start(worker)
+        except (Exception, SystemExit) as error:
+            # The loopback server can exit on bind failure. Keep renewing and revoking accounts.
+            logging.error('Browser sign-in unavailable: %s', type(error).__name__)
     while True:
         try:
             worker.tick()

@@ -268,6 +268,18 @@ def create_app(config=None, directory=None):
 
     @app.after_request
     def headers(response):
+        if request.endpoint in ('login', 'callback') and response.status_code >= 400:
+            # Return only to the server registered by the agent, never a browser-supplied URL.
+            target = re.fullmatch(r'/account/media/authorize\?transaction=([\w-]{43})', session.get('after_login', ''))
+            if target:
+                try:
+                    pending = store.media_pending(target[1])
+                except SessionUnavailable:
+                    pending = None
+                if pending:
+                    server = pending['callback'].removesuffix('/sso/callback')
+                    response = redirect(server+'/web/?password=1&reason=failed', 303)
+                    session.pop('after_login')
         response.headers['X-Robots-Tag'] = 'noindex'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'

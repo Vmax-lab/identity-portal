@@ -1,18 +1,19 @@
 """Narrow machine API: media provisioning has no account-management privilege."""
+from base64 import urlsafe_b64encode
+from hashlib import sha256
 import hmac
 import json
 import os
+import re
 import tempfile
 import time
+from urllib.parse import urlsplit
+
 from flask import Blueprint, abort, current_app, jsonify, request
+from .directory import DirectoryError
 from .policy import (MEDIA_LEASE_SECONDS, desired_decision, media_deadline,
                      media_lease, provisioning_revision)
 from .projection import epoch
-from .directory import DirectoryError
-from base64 import urlsafe_b64encode
-from hashlib import sha256
-from urllib.parse import urlsplit
-import re
 
 
 def media_server(application):
@@ -182,7 +183,7 @@ def media_api():
             abort(400)
         return jsonify(transaction=current_app.extensions['workflow'].media_begin(**data))
 
-    def live(ref):
+    def live(ref, *, issuing=False):
         record = current_app.extensions['workflow'].media_session(ref)
         if not record:
             return None
@@ -195,8 +196,11 @@ def media_api():
         application = media_application()
         server = media_server(application)
         binding, deadline = media_binding(user, application)
+        # A catalogue update can pause new logins while the same viewer remains entitled.
+        previous = json.loads(record['binding'])
         if (not server or record['callback'] != server+'/sso/callback' or not binding
-                or binding != json.loads(record['binding'])
+                or any(binding[k] != previous[k] for k in ('team_id', 'external_id', 'epoch'))
+                or (issuing and binding['revision'] != previous['revision'])
                 or binding['epoch'] != json.loads(record['token']).get('identity_epoch')):
             return None
         return dict(**binding, purpose=record['purpose'], login_expires=record['expires'], lease_until=deadline)
@@ -206,7 +210,7 @@ def media_api():
         data = fields('transaction', 'ticket', 'verifier')
         challenge = urlsafe_b64encode(sha256(data['verifier'].encode()).digest()).decode().rstrip('=')
         ref = current_app.extensions['workflow'].media_redeem(data['transaction'], data['ticket'], challenge)
-        result = live(ref) if ref else None
+        result = live(ref, issuing=True) if ref else None
         if not result or not result['lease_until']:
             abort(403)
         return jsonify(**result, login_ref=ref)
