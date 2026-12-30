@@ -104,6 +104,119 @@ class MediaWorkerTest(unittest.TestCase):
         self.assertEqual(self.worker.state['users']['member']['external_id'], 'first')
         self.assertEqual(self.worker.state['users']['member']['lease_until'], 296)
 
+    def offline(self, now, restart=False):
+        with patch('time.time', return_value=now):
+            call = self.worker.call
+            if restart:
+                self.worker = MediaWorker(self.worker.config)
+                self.worker.call = call
+
+            def offline(site, *args):
+                if site == 'portal':
+                    raise requests.ConnectionError()
+                return call(site, *args)
+            with patch.object(self.worker, 'call', offline), self.assertRaises(requests.ConnectionError):
+                self.worker.tick()
+
+    def test_six_hour_outage_and_recovery_preserve_sessions(self):
+        users = self.linked_pair()
+        for elapsed in (90, 3600, 21600):
+            self.offline(101 + elapsed, restart=elapsed == 3600)
+        self.snapshot['generated_at'] = 21702
+        with patch('time.time', return_value=21702):
+            self.worker.tick()
+        self.assertEqual([c[0] for c in self.calls], ['portal', 'portal'])
+        self.assertFalse(any(u['Policy']['IsDisabled'] for u in users))
+
+    def test_first_fresh_list_revokes_denied_and_removed_viewers(self):
+        users = self.linked_pair()
+        self.offline(21701)
+        self.assertFalse(self.calls)
+        self.snapshot['generated_at'] = 21702
+        self.snapshot['users'].pop()
+        self.snapshot['users'][0]['allowed'] = False
+        with patch('time.time', return_value=21702):
+            self.worker.tick()
+        self.assertTrue(all(u['Policy']['IsDisabled'] for u in users))
+
+    def test_day_is_a_hard_boundary_across_restarts_and_upgrade(self):
+        users = self.linked_pair()
+        # Existing deployments only persisted the end of a 90-second lease.
+        self.worker.state['users']['second'].pop('allowed_at', None)
+        self.worker.save()
+        self.offline(101 + 86400 - 1, restart=True)
+        self.assertFalse(self.calls)
+        self.offline(101 + 86400, restart=True)
+        self.assertTrue(all(u['Policy']['IsDisabled'] for u in users))
+
+    def test_offline_ambiguous_or_changed_binding_gets_no_grace(self):
+        users = self.linked_pair()
+        users.append(self.user('replacement'))
+        users[1]['Name'] = 'different'
+        self.offline(115)
+        self.assertEqual([u['Policy']['IsDisabled'] for u in users], [True, True, False])
+
+    def test_failed_save_does_not_prevent_expired_account_disable(self):
+        users = self.linked_pair()
+        with patch.object(self.worker, 'save', side_effect=OSError()), self.assertLogs(level='WARNING'):
+            self.offline(101 + 86400)
+        self.assertTrue(all(u['Policy']['IsDisabled'] for u in users))
+
+    def test_clock_rollback_or_jump_cannot_extend_the_day(self):
+        users = self.linked_pair()
+        for now in (100, 101 + 10 * 86400):
+            for u in users:
+                u['Policy']['IsDisabled'] = False
+            self.offline(now, restart=True)
+            self.assertTrue(all(u['Policy']['IsDisabled'] for u in users))
+
+    def test_stalled_clock_still_expires_on_elapsed_time(self):
+        with patch('time.monotonic', return_value=1200):
+            users = self.linked_pair()
+        with patch('time.monotonic', return_value=1200 + 86400):
+            self.offline(102)
+        self.assertTrue(all(u['Policy']['IsDisabled'] for u in users))
+
+    def test_recovery_with_failed_report_protects_every_allowed_viewer(self):
+        users = self.linked_pair()
+        call = self.worker.call
+        for status in (409, 503, None):
+            def report(site, method, path, data=None):
+                if path == '/applied':
+                    if status is None:
+                        raise requests.Timeout()
+                    response = requests.Response()
+                    response.status_code = status
+                    response.raise_for_status()
+                return call(site, method, path, data)
+            self.worker.call = report
+            now = self.snapshot['generated_at'] + 90000
+            self.snapshot['generated_at'] = now
+            with self.subTest(status=status), patch('time.time', return_value=now):
+                if status == 409:
+                    with self.assertLogs(level='WARNING'):
+                        self.worker.tick()
+                else:
+                    with self.assertRaises(requests.HTTPError if status else requests.Timeout):
+                        self.worker.tick()
+                self.offline(now + 3600, restart=True)
+                self.assertFalse(self.calls)
+                self.assertFalse(any(u['Policy']['IsDisabled'] for u in users))
+                self.assertEqual([x['lease_until'] for x in self.worker.state['users'].values()], [191, 191])
+
+    def test_failed_first_report_must_not_hide_a_later_revocation(self):
+        users = self.linked_pair()
+        self.snapshot['users'][1]['allowed'] = False
+        call = self.worker.call
+        def offline(site, method, path, data=None):
+            if path == '/applied':
+                raise requests.Timeout()
+            return call(site, method, path, data)
+        self.worker.call = offline
+        with patch('time.time', return_value=110), self.assertRaises(requests.Timeout):
+            self.worker.tick()
+        self.assertEqual([u['Policy']['IsDisabled'] for u in users], [False, True])
+
     def test_two_members_cannot_reserve_the_same_name(self):
         wanted = self.snapshot['users'][0]
         self.snapshot['users'].extend([dict(wanted, id='duplicate', username='NewMember'),
@@ -141,8 +254,10 @@ class MediaWorkerTest(unittest.TestCase):
                     wanted['external_id'] = 'another'
                 with patch('time.time', return_value=115), self.assertLogs(level='WARNING'):
                     self.worker.tick()
-                self.assertEqual(self.worker.state['users']['member'], stored)
-                self.assertEqual([c[-1]['user_id'] for c in self.calls], ['second'])
+                self.assertEqual(self.worker.state['users']['member'], dict(stored, allowed_at=None))
+                self.assertEqual([c[-1]['user_id'] for c in self.calls if c[0]=='portal'], ['second'])
+                self.assertEqual([u['Id'] for u in users if u['Policy']['IsDisabled']],
+                                 ['first'] if conflict in ('renamed','directory','duplicate','mismatch') else [])
 
     def test_conflicting_name_still_expires_only_the_original_ordinary_id(self):
         users = self.linked_pair()
@@ -152,7 +267,7 @@ class MediaWorkerTest(unittest.TestCase):
             self.snapshot['generated_at'] = now
             with patch('time.time', return_value=now), self.assertLogs(level='WARNING'):
                 self.worker.tick()
-            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [now == 191, False, False])
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [True, False, False])
 
     def test_privilege_drift_does_not_block_removal_or_outage_expiry(self):
         users = self.linked_pair()
@@ -192,7 +307,7 @@ class MediaWorkerTest(unittest.TestCase):
                 self.worker.tick()
             status = 409 if service == 'portal' else 403
             self.assertIn(f'{service} refused update ({status})', logs.output[0])
-            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [now >= 191, False])
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [service == 'jellyfin' and now >= 191, False])
         saved = MediaWorker(self.worker.config).state['users']
         self.assertEqual([saved[k]['lease_until'] for k in ('member', 'second')], [191, 295])
         self.assertEqual([c[-1]['user_id'] for c in self.calls if c[0] == 'portal'], ['second'] * 4)
@@ -233,7 +348,7 @@ class MediaWorkerTest(unittest.TestCase):
             self.snapshot['generated_at'] = 191
             with patch('time.time', return_value=191), self.assertRaises(failure):
                 self.worker.tick()
-            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [True, True])
+            self.assertEqual([u['Policy']['IsDisabled'] for u in users], [False, False])
             for user in users:
                 user['Policy']['IsDisabled'] = False
 

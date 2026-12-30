@@ -119,15 +119,17 @@ class MediaRoleTests(unittest.TestCase):
             self.assertEqual(response.status_code, 409)
             self.assertFalse(decision(self.directory.user(3), self.app_media)['allowed'])
 
-    def test_directory_outage_uses_last_confirmed_lease(self):
+    def test_directory_outage_preserves_playback_but_ldap_lease_still_expires(self):
         self.assertEqual(self.post('/manage/roles', user_pk='3', portal_admin='true').status_code, 302)
         self.worker.tick()
         end = self.worker.state['users']['id3']['lease_until']
         with patch.object(self.directory, 'users', side_effect=DirectoryError('offline')):
-            for now, expected in ((end - 1, []), (end, [True])):
+            for now, expected in ((end - 1, []), (end + 1, []), (end - 90 + 86400, [True])):
                 with patch('time.time', return_value=now), self.assertRaisesRegex(RuntimeError, 'directory unavailable'):
                     self.worker.tick()
                 self.assertEqual(self.writes, expected)
+                if now >= end:
+                    self.assertFalse(decision(self.directory.user(3), self.app_media, now)['allowed'])
         self.worker.tick()
         self.assertEqual(self.writes, [True, False])
         self.assertEqual(self.network.calls, [])

@@ -254,8 +254,10 @@ class EntryCardTests(unittest.TestCase):
         self.login(1)
         guide = self.client.get('/account/media').text.split('<main', 1)[1]
         self.assertIn('Mac（Apple 芯片）', guide)
-        self.assertIn('选 macos-arm64.zip。第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。', guide)
-        self.assertIn('需要 iOS 18 或 tvOS 26 以上。', guide)
+        self.assertIn('选以 macos-arm64.zip 结尾的文件，解压即用。'
+                      '第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。', guide)
+        self.assertIn('需要 iOS 或 iPadOS 18 以上，Apple TV 需要 tvOS 26 以上', guide)
+        self.assertIn('播放器选 MPV，关闭强制转码和烧录字幕。', guide)
         for url in ('https://watch.example:8443/web/#/home',
                     'https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2',
                     'https://apps.apple.com/app/swiftfin/id1604098728'):
