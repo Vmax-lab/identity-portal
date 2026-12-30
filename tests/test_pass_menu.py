@@ -116,7 +116,7 @@ class PassMenuTests(unittest.TestCase):
         self.directory.members[2]['attributes']['portal'].update(portal_admin=True)
         self.assertEqual(self.windows(self.page(2, '/')), basic + [media])
         self.directory.apps[-1]['requires_provisioning'] = False
-        self.assertEqual(self.windows(self.page(2, '/')), basic + [('media', 'https://media.example', 'screen', False)])
+        self.assertEqual(self.windows(self.page(2, '/')), basic + [('media', 'https://media.example/sso/login', 'screen', False)])
 
     def test_a_platform_out_of_service_keeps_its_window_and_leads_to_the_reason(self):
         self.directory.apps[0]['enabled'] = False

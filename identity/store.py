@@ -58,6 +58,10 @@ class Store:
               CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY, user_pk INTEGER NOT NULL, token TEXT NOT NULL,
                 expires REAL NOT NULL, created REAL NOT NULL);
+              CREATE TABLE IF NOT EXISTS media_sso (
+                tx TEXT PRIMARY KEY, state TEXT NOT NULL, challenge TEXT NOT NULL,
+                callback TEXT NOT NULL, purpose TEXT NOT NULL, started REAL NOT NULL,
+                ticket TEXT, issued REAL, session_id TEXT, joint INTEGER, binding TEXT, ref TEXT UNIQUE);
               CREATE TABLE IF NOT EXISTS login_attempts (identity TEXT NOT NULL, at REAL NOT NULL);
               CREATE INDEX IF NOT EXISTS login_attempt_identity ON login_attempts(identity,at);
             ''')
@@ -170,6 +174,59 @@ class Store:
     def has_session(self, sid):
         """Check both stores for fixed UI assets without loading token data."""
         return self._read(sid, details=False) is not None
+
+    @session_io
+    def media_begin(self, state, challenge, callback, purpose):
+        tx = secrets.token_urlsafe(32)
+        with self.connect(write=True) as db:
+            now = time.time()
+            db.execute('''DELETE FROM media_sso WHERE (ref IS NULL AND started<=?)
+                          OR (session_id IS NOT NULL AND NOT EXISTS (
+                              SELECT 1 FROM sessions WHERE id=session_id AND expires>?))''', (now-300, now))
+            db.execute('INSERT INTO media_sso(tx,state,challenge,callback,purpose,started) VALUES(?,?,?,?,?,?)',
+                       (tx, state, challenge, callback, purpose, now))
+        return tx
+
+    @session_io
+    def media_pending(self, tx):
+        with self.connect() as db:
+            now = time.time()
+            return db.execute('''SELECT * FROM media_sso WHERE tx=? AND issued IS NULL
+                                 AND started<=? AND started>?''', (tx, now, now-300)).fetchone()
+
+    @session_io
+    def media_issue(self, tx, sid, binding):
+        ticket = secrets.token_urlsafe(32)
+        with self.connect(write=True) as db:
+            now = time.time()
+            changed = db.execute('''UPDATE media_sso SET ticket=?,issued=?,session_id=?,joint=?,binding=?
+                                    WHERE tx=? AND issued IS NULL AND started<=? AND started>?''',
+                                 (web.digest(ticket), now, session_key(sid), linked(sid),
+                                  json.dumps(binding), tx, now, now-300))
+            return ticket if changed.rowcount else None
+
+    @session_io
+    def media_redeem(self, transaction, ticket, challenge):
+        # Spend once under the write lock. Live directory checks never hold that lock.
+        ref = secrets.token_urlsafe(32)
+        with self.connect(write=True) as db:
+            now = time.time()
+            changed = db.execute('''UPDATE media_sso SET ticket=NULL,ref=? WHERE tx=? AND ticket=?
+                                    AND challenge=? AND started>? AND issued<=? AND issued>?''',
+                                 (web.digest(ref), transaction, web.digest(ticket), challenge, now-300, now, now-30))
+            return ref if changed.rowcount else None
+
+    @session_io
+    def media_session(self, ref):
+        with self.connect() as db:
+            row = db.execute('''SELECT m.*,s.user_pk,s.expires,s.token FROM media_sso m
+                                JOIN sessions s ON s.id=m.session_id WHERE ref=? AND s.expires>?''',
+                             (web.digest(ref), time.time())).fetchone()
+        if row and row['joint']:
+            with web.connection(self.projection) as db:
+                if not web.portal_login(db, row['session_id'], web.now_ms()):
+                    return None
+        return row
 
     def remove_session(self, sid):
         with self.connect(write=True) as db:
