@@ -44,7 +44,7 @@ MEMBER_ASSETS = frozenset({
     *(f'/dawn/{name}.{kind}' for key in LANDS.values() for name in (key, f'{key}-tall') for kind in ('avif', 'webp')),
     *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 'e-off', 'e-off-tall', 'e-off-near', 't-near', 't-near-tall', 'west', 'sats') for kind in ('avif', 'webp')),
     *(f'/places/{view}.webp' for view in ('home', *VIEWS.values())),
-    '/home.css', '/doors.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
+    '/home.css', '/doors.css', '/media.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
     '/fonts/jetbrains-mono-latin-500-normal.woff2',
 })
 
@@ -289,7 +289,7 @@ def create_app(config=None, directory=None):
             # no-referrer makes the Origin on a cross-origin form POST null.
             response.headers['Referrer-Policy'] = 'origin' if g.media_target != origin else 'same-origin'
             response.headers['Content-Security-Policy'] = (
-                f"default-src 'none'; script-src 'nonce-{g.media_nonce}'; base-uri 'none'; "
+                f"default-src 'none'; script-src 'nonce-{g.media_nonce}'; style-src 'self'; base-uri 'none'; "
                 f"frame-ancestors 'none'; form-action {g.media_target}")
         if g.get('asset') == 'member':
             response.vary.add('Cookie')

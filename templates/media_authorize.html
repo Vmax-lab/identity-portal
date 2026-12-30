@@ -1,8 +1,31 @@
-<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><title>{{ message }}</title>
-<form method="post" action="{{ action }}">
-{% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-<p>{{ message }}</p><noscript><button>继续</button></noscript>
-</form>
-<script nonce="{{ g.media_nonce }}">document.forms[0].requestSubmit()</script>
+{% from 'dawn.html' import mark %}<!doctype html>
+<html lang="zh-CN" class="dawn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#06070C">
+  <title>{{ message }} · pilipala</title>
+  <link rel="stylesheet" href="/dawn.css">
+  <link rel="stylesheet" href="/media.css">
+</head>
+<body>
+  <header class="bar">{{ mark() }}</header>
+  <main>
+    <div class="cinema" aria-hidden="true"><i></i></div>
+    <form method="post" action="{{ action }}">
+      {% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <h1>pilipala</h1>
+      {% if fields.error %}
+      <p role="alert">{{ message }}</p>
+      {% else %}
+      <p role="status">{{ message }}</p>
+      {% endif %}
+      <noscript>
+        {% if not fields.error %}<p>{{ '返回影音站' if fields.ticket else '用主站账号登录' }}</p>{% endif %}
+        <button type="submit">继续</button>
+      </noscript>
+    </form>
+  </main>
+  <script nonce="{{ g.media_nonce }}">document.forms[0].requestSubmit()</script>
+</body>
 </html>
