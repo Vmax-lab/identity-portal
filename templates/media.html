@@ -2,7 +2,9 @@
 {% block content %}
 <section class="part" aria-labelledby="watch"><h2 id="watch">怎么看</h2><div class="rows">
 <div class="row"><div><h3>网页</h3><p>直接打开，适合浏览和找片。</p></div>
-<a class="button button-dark" href="{{ media.url }}" target="_blank" rel="noopener noreferrer">打开网页版</a></div>
+<a class="button button-dark" href="{{ server }}/sso/login" target="_blank" rel="noopener noreferrer">打开网页版</a></div>
+<div class="row"><div><h3>快速连接</h3><p>在播放器选择快速连接。只输入眼前设备显示的六位码。</p></div>
+<a class="button" href="{{ server }}/sso/pair" target="_blank" rel="noopener noreferrer">连接设备</a></div>
 <div class="row"><div><h3>Mac（Apple 芯片）</h3><p>官方 Jellyfin Desktop，自带 mpv，免费。</p>
 <p>选以 macos-arm64.zip 结尾的文件，解压即用。第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。</p></div>
 <a class="button" href="https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2" target="_blank" rel="noopener noreferrer">下载 Jellyfin Desktop</a></div>
@@ -10,7 +12,7 @@
 <p>需要 iOS 或 iPadOS 18 以上，Apple TV 需要 tvOS 26 以上，播放器选 MPV，关闭强制转码和烧录字幕。</p></div>
 <a class="button" href="https://apps.apple.com/app/swiftfin/id1604098728" target="_blank" rel="noopener noreferrer">下载 Swiftfin</a></div>
 <div class="row"><div><h3>服务器地址</h3><p><span class="media-server" id="media-server">{{ server }}</span></p>
-<p>用主站账号登录。</p></div>
+<p>用主站账号登录。</p><p>用密码登录时，用户名填主站中文姓名。</p></div>
 <button class="button" type="button" data-copy="media-server" aria-live="polite" hidden>复制地址</button></div>
 </div></section>
 {% endblock %}

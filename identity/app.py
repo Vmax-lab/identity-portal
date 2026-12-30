@@ -20,7 +20,7 @@ from .policy import (can_manage, can_manage_network, decision,
 from .projection import epoch, request_refresh, status
 from . import web_sessions as web
 from .store import SessionUnavailable, Store, linked
-from .agents import media_api
+from .agents import media_api, media_application, media_binding, media_server
 from .administration import can_generate_recovery, install_administration
 from .client_login import client_api
 from .network import expire_member_network, has_personal_devices, install_network, member_network_summary
@@ -250,7 +250,7 @@ def create_app(config=None, directory=None):
         g.network_viewer = bool(g.user and real_name(g.user))
         g.network_manager = can_manage_network(g.user, owner_only=owner_only)
         g.logout_together = bool(g.user and joint_logout_enabled() and linked(session.get('sid')))
-        if request.endpoint == 'signed_out':
+        if request.endpoint in ('signed_out', 'media_authorize'):
             return
         if g.user and not real_name(g.user) and request.method == 'GET' and request.path.startswith(('/account', '/manage', '/network')):
             return redirect('/')
@@ -268,11 +268,29 @@ def create_app(config=None, directory=None):
 
     @app.after_request
     def headers(response):
+        if request.endpoint in ('login', 'callback') and response.status_code >= 400:
+            # Return only to the server registered by the agent, never a browser-supplied URL.
+            target = re.fullmatch(r'/account/media/authorize\?transaction=([\w-]{43})', session.get('after_login', ''))
+            if target:
+                try:
+                    pending = store.media_pending(target[1])
+                except SessionUnavailable:
+                    pending = None
+                if pending:
+                    server = pending['callback'].removesuffix('/sso/callback')
+                    response = redirect(server+'/web/?password=1&reason=failed', 303)
+                    session.pop('after_login')
         response.headers['X-Robots-Tag'] = 'noindex'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         # Logout posts here and then redirects to the identity provider's end-session page.
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' "+identity_url
+        if g.get('media_nonce'):
+            # no-referrer makes the Origin on a cross-origin form POST null.
+            response.headers['Referrer-Policy'] = 'origin' if g.media_target != origin else 'same-origin'
+            response.headers['Content-Security-Policy'] = (
+                f"default-src 'none'; script-src 'nonce-{g.media_nonce}'; base-uri 'none'; "
+                f"frame-ancestors 'none'; form-action {g.media_target}")
         if g.get('asset') == 'member':
             response.vary.add('Cookie')
             response.headers['Cache-Control'] = 'private, no-cache' if response.status_code < 400 else 'private, no-store'
@@ -454,15 +472,6 @@ def create_app(config=None, directory=None):
         return [a for a in catalogue() if (a['id'] != 'network' or g.network_manager)
                 and (a['id'] != 'media' or g.manager)]
 
-    def media_server(application):
-        # Web links can include /web/ or a fragment. Players only need the origin.
-        try:
-            url = urlsplit(application.get('url') or '')
-            if url.scheme == 'https' and url.hostname and url.username is None and url.port != 0:
-                return f'{url.scheme}://{url.netloc}'
-        except ValueError:
-            return None
-
     def entry(application):
         """A visible entry can lead to service status while it is unavailable."""
         app_id, access = application['id'], decision(g.user, application)
@@ -473,7 +482,8 @@ def create_app(config=None, directory=None):
         if opens and app_id == 'network':
             href = '/network'
         elif opens and app_id == 'media':
-            href = application['url'] if media_server(application) else '/account/media'
+            server = media_server(application)
+            href = server+'/sso/login' if server else '/account/media'
         elif opens and re.match(r'https?://', application.get('url') or '', re.I):
             href = application['url']
         return {**application, 'access': access, 'shut': not opens, 'href': href, 'outside': opens and app_id == 'media'}
@@ -625,6 +635,41 @@ def create_app(config=None, directory=None):
         if not server:
             return problem(503, '暂时无法打开 pilipala', '服务器地址有误，请联系站务管理员。', '回主站', '/')
         return render_template('media.html', media=entry, server=server)
+
+    @app.route('/account/media/authorize', methods=['GET', 'POST'])
+    def media_authorize():
+        tx = (request.form if request.method == 'POST' else request.args).get('transaction', '')
+        pending = store.media_pending(tx)
+        if not pending:
+            abort(403)
+        if not g.user:
+            if request.method != 'GET':
+                abort(403)
+            return redirect(url_for('login', next=url_for('media_authorize', transaction=tx)))
+        if request.method == 'POST' and request.headers.get('Origin') != origin:
+            abort(403)
+        application = media_application()
+        server = media_server(application)
+        if not server or pending['callback'] != server+'/sso/callback':
+            abort(403)
+        binding, deadline = media_binding(g.user, application)
+        g.media_nonce = secrets.token_urlsafe(24)
+        g.media_target = server
+        action = pending['callback']
+        fields = dict(state=pending['state'])
+        message = '正在登录'
+        if not binding or not deadline:
+            fields['error'] = 'denied' if not binding else 'pending'
+            message = '当前账号没有观看资格' if not binding else '正在同步，请稍后重试'
+        elif request.method == 'GET':
+            g.media_target = origin
+            action = url_for('media_authorize')
+            fields = dict(transaction=tx, csrf=session['csrf'])
+        else:
+            fields['ticket'] = store.media_issue(tx, session['sid'], binding)
+            if not fields['ticket']:
+                abort(403)
+        return render_template('media_authorize.html', action=action, fields=fields, message=message)
 
     @app.get('/api/me')
     def me():

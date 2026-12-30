@@ -1,13 +1,47 @@
 """Narrow machine API: media provisioning has no account-management privilege."""
+from base64 import urlsafe_b64encode
+from hashlib import sha256
 import hmac
 import json
 import os
+import re
 import tempfile
 import time
+from urllib.parse import urlsplit
+
 from flask import Blueprint, abort, current_app, jsonify, request
+from .directory import DirectoryError
 from .policy import (MEDIA_LEASE_SECONDS, desired_decision, media_deadline,
                      media_lease, provisioning_revision)
 from .projection import epoch
+
+
+def media_server(application):
+    # Only the configured HTTPS origin can receive the login form.
+    try:
+        url = urlsplit(application.get('url') or '')
+        if url.scheme == 'https' and url.port != 0 and re.fullmatch(r'[a-zA-Z0-9.-]+(?::\d+)?', url.netloc):
+            return 'https://' + url.netloc
+    except ValueError:
+        pass
+
+
+def media_application():
+    return next((a for a in current_app.extensions['directory'].applications() if a['id'] == 'media'), {})
+
+
+def media_binding(user, application):
+    if not desired_decision(user, application)['allowed']:
+        return None, None
+    attrs = user['attributes']['portal']
+    applied = attrs.get('provisioning', {}).get('media', {})
+    revision = provisioning_revision(user, application)
+    binding = dict(team_id=attrs['id'], external_id=applied.get('external_id'), epoch=epoch(user), revision=revision)
+    deadline = None
+    if (applied.get('state') == 'applied' and applied.get('revision') == revision
+            and re.fullmatch('[0-9a-f]{32}', applied.get('external_id') or '')):
+        deadline = media_deadline(attrs, applied, time.time())
+    return binding, deadline
 
 
 def confirm_media(attrs, applied, now):
@@ -132,5 +166,58 @@ def media_api():
             if changed or recovered:
                 current_app.extensions['publish'](wait=0)
         return jsonify(ok=True)
+
+    def fields(*keys):
+        data = request.get_json()
+        if (not isinstance(data, dict) or set(data) != set(keys) or
+                any(not isinstance(v, str) or (k not in ('purpose', 'callback')
+                    and not re.fullmatch('[A-Za-z0-9_-]{43}', v)) for k, v in data.items())):
+            abort(400)
+        return data
+
+    @api.post('/sso/begin')
+    def begin():
+        data = fields('state', 'challenge', 'purpose', 'callback')
+        server = media_server(media_application())
+        if not server or data['callback'] != server+'/sso/callback' or data['purpose'] not in ('home', 'pair'):
+            abort(400)
+        return jsonify(transaction=current_app.extensions['workflow'].media_begin(**data))
+
+    def live(ref, *, issuing=False):
+        record = current_app.extensions['workflow'].media_session(ref)
+        if not record:
+            return None
+        try:
+            user = current_app.extensions['directory'].user(record['user_pk'])
+        except DirectoryError as error:
+            if error.status_code != 404:
+                raise
+            return None
+        application = media_application()
+        server = media_server(application)
+        binding, deadline = media_binding(user, application)
+        # A catalogue update can pause new logins while the same viewer remains entitled.
+        previous = json.loads(record['binding'])
+        if (not server or record['callback'] != server+'/sso/callback' or not binding
+                or any(binding[k] != previous[k] for k in ('team_id', 'external_id', 'epoch'))
+                or (issuing and binding['revision'] != previous['revision'])
+                or binding['epoch'] != json.loads(record['token']).get('identity_epoch')):
+            return None
+        return dict(**binding, purpose=record['purpose'], login_expires=record['expires'], lease_until=deadline)
+
+    @api.post('/sso/redeem')
+    def redeem():
+        data = fields('transaction', 'ticket', 'verifier')
+        challenge = urlsafe_b64encode(sha256(data['verifier'].encode()).digest()).decode().rstrip('=')
+        ref = current_app.extensions['workflow'].media_redeem(data['transaction'], data['ticket'], challenge)
+        result = live(ref, issuing=True) if ref else None
+        if not result or not result['lease_until']:
+            abort(403)
+        return jsonify(**result, login_ref=ref)
+
+    @api.post('/sso/status')
+    def status():
+        result = live(fields('login_ref')['login_ref'])
+        return jsonify(active=bool(result), **(result or {}))
 
     return api

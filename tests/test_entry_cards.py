@@ -231,17 +231,18 @@ class EntryCardTests(unittest.TestCase):
         media.update(name='Emby', url='https://watch.example:8443/web/', requires_provisioning=False)
         self.login(1)
         home = self.client.get('/').text
-        self.assertIn(('e', media['url'], None, 'pilipala', '影音'), self.lands(home))
+        self.assertIn(('e', 'https://watch.example:8443/sso/login', None, 'pilipala', '影音'), self.lands(home))
         self.assertIn('data-app-id="media" target="_blank" rel="noopener"', home)
         self.assertNotIn('/account/media', home)
         account = self.client.get('/account').text
         for page in (home, account):
-            self.assertIn(f'href="{media["url"]}" data-site="media" target="_blank" rel="noopener"', page)
+            self.assertIn('href="https://watch.example:8443/sso/login" data-site="media" target="_blank" rel="noopener"', page)
         self.assertRegex(account.split('id="media">')[1], r'href="/account/media"[^>]*>怎么看</a>')
         guide = self.client.get('/account/media')
         self.assertEqual(guide.status_code, 200)
         for word in ('怎么看', '浏览和找片', 'Mac', 'Jellyfin Desktop', 'mpv', 'iPhone', 'iPad', 'Apple TV',
-                     'Swiftfin', '服务器地址', '>https://watch.example:8443<', '用主站账号登录', 'href="https://watch.example:8443/web/"'):
+                     'Swiftfin', '服务器地址', '>https://watch.example:8443<', '用主站账号登录', '连接设备',
+                     'href="https://watch.example:8443/sso/login"', 'href="https://watch.example:8443/sso/pair"'):
             self.assertIn(word, guide.text)
         self.assertEqual(guide.text.count('免费'), 2)
         self.assertNotIn('Emby', guide.text)
@@ -258,7 +259,7 @@ class EntryCardTests(unittest.TestCase):
                       '第一次打开若被拦，到系统设置的隐私与安全性里点仍要打开。', guide)
         self.assertIn('需要 iOS 或 iPadOS 18 以上，Apple TV 需要 tvOS 26 以上', guide)
         self.assertIn('播放器选 MPV，关闭强制转码和烧录字幕。', guide)
-        for url in ('https://watch.example:8443/web/#/home',
+        for url in ('https://watch.example:8443/sso/login', 'https://watch.example:8443/sso/pair',
                     'https://github.com/jellyfin/jellyfin-desktop/releases/tag/v2.1.0-pre2',
                     'https://apps.apple.com/app/swiftfin/id1604098728'):
             self.assertIn(f'href="{url}" target="_blank" rel="noopener noreferrer"', guide)
@@ -284,7 +285,7 @@ class EntryCardTests(unittest.TestCase):
         page = self.client.get(path).text
         self.assertIn('<p>用主站账号登录。</p>', page)
         self.assertNotIn('独立管理员账号', page)
-        self.assertIn('href="https://media.example"', page)
+        self.assertIn('href="https://media.example/sso/login"', page)
         self.directory.apps[-1]['requires_provisioning'] = True
         for enabled in (True, False):
             self.directory.apps[-1]['enabled'] = enabled

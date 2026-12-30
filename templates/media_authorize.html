@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>{{ message }}</title>
+<form method="post" action="{{ action }}">
+{% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+<p>{{ message }}</p><noscript><button>继续</button></noscript>
+</form>
+<script nonce="{{ g.media_nonce }}">document.forms[0].requestSubmit()</script>
+</html>
