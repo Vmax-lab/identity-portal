@@ -1,170 +1,27 @@
-/* The authorization response permits local stylesheets only. Use the gate's palette and mark with system type. */
-body {
-  position: relative;
-  margin: 0;
-  color: var(--ink);
-  font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-  /* The open-air screen from the home page. No image or font requests. */
-  --horizon: 59%;
-  --screen: min(22vw, 38vh, 430px);
-  --light: 72%;
-  background: #06070c;
-  isolation: isolate;
-
-  &::before, &::after, & .cinema {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-  }
-  &::before {
-    inset: 0 0 auto;
-    height: var(--horizon);
-    background:
-      radial-gradient(1.5px 1.5px at 65% 23%, #fff8, transparent),
-      radial-gradient(1px 1px at 74% 43%, #ffe4bd99, transparent),
-      radial-gradient(1px 1px at 47% 38%, #fff6, transparent),
-      radial-gradient(1px 1px at 95% 32%, #fff7, transparent),
-      radial-gradient(1px 1px at 42% 27%, #fff9, transparent),
-      radial-gradient(1px 1px at 72% 15%, #fff9, transparent),
-      radial-gradient(1px 1px at 59% 35%, #fff8, transparent),
-      radial-gradient(1px 1px at 81% 41%, #fff7, transparent),
-      radial-gradient(1px 1px at 88% 21%, #fff9, transparent),
-      linear-gradient(90deg, #06070c 4%, #06070cf7 var(--shade-stop, 29%), transparent 64%),
-      radial-gradient(ellipse 36% 1% at 74% 90%, #ffe1ca1c, transparent),
-      radial-gradient(ellipse 26% 1.4% at 58% 86%, #ffe1ca14, transparent),
-      radial-gradient(ellipse 48% 2% at 82% 79%, #ffe1ca12, transparent),
-      radial-gradient(ellipse 64% 72% at var(--light) 100%,
-        #fff6d6 1%, #ffbc87 16%, #b57974 32%, #564b63 52%, #222b47 75%, transparent),
-      linear-gradient(#06070c 1%, #14192a 40%, #384465 75%, #a9b8de);
-  }
-  &::after {
-    inset: calc(var(--horizon) - 10px) 0 auto;
-    height: min(20%, 150px);
-    clip-path: polygon(0 10px, 42% 10px, 47% 7px, 51% 10px, 56% 6px, 57% 7px, 60% 4px, 64% 8px, 67% 7px, 69% 9px, 75% 10px, 87% 8px, 91% 4px, 95% 6px, 100% 1px, 100% 100%, 0 100%);
-    background:
-      linear-gradient(90deg, #06070c 4%, #06070cf7 var(--shade-stop, 29%), transparent 64%),
-      radial-gradient(ellipse 46% 6% at 75% 15%, #ffb49422, transparent),
-      radial-gradient(ellipse 58% 10% at 66% 29%, #ffbb9b12, transparent),
-      radial-gradient(ellipse 54% 48% at var(--light) 0, #d2957f73, transparent),
-      linear-gradient(#564451, #27202c 13px, #12101b 28%, #06070c 96%);
-  }
-  & .cinema {
-    display: block;
-    z-index: 0;
-    top: var(--horizon);
-    left: calc(var(--light) + 6%);
-    width: var(--screen);
-    aspect-ratio: 1.34;
-    transform: translate(-50%, -62%) skewY(-2deg);
-    background:
-      linear-gradient(#19151b, #0c0b10) left / 1% 100%,
-      linear-gradient(#19151b, #0c0b10) right / 1% 100%,
-      linear-gradient(#18141b, #18141b) 0 5% / 100% 1.6%,
-      repeating-linear-gradient(90deg, #19151b 0 .5%, transparent .5% 9%) 0 6% / 100% 8%;
-    background-repeat: no-repeat;
-  }
-  & .cinema::before, & .cinema::after {
-    content: "";
-    position: absolute;
-  }
-  & .cinema::before {
-    inset: 11% 3% 15%;
-    background: radial-gradient(ellipse at 38% 52%, #fff8e6, #e1d8d3 57%, #adaabc);
-    border: calc(var(--screen) * .024) solid #201f29;
-    box-shadow: 0 0 calc(var(--screen) * .25) #ffdca249;
-  }
-  & .cinema i {
-    position: absolute;
-    top: 62%;
-    right: 180%;
-    width: 15%;
-    height: 40%;
-    background:
-      radial-gradient(circle at 28% 16%, #282331 7%, #100f19 9% 13%, transparent 14%),
-      radial-gradient(circle at 70% 16%, #282331 7%, #100f19 9% 13%, transparent 14%),
-      linear-gradient(#16131e, #221b24) 45% 36% / 74% 23% no-repeat,
-      linear-gradient(#17131b, #090912) right 36% / 21% 10% no-repeat,
-      linear-gradient(#080811, #16141c) 50% 51% / 100% 3% no-repeat,
-      linear-gradient(104deg, transparent 46%, #26212a 47% 50%, transparent 51%) 20% bottom / 50% 50% no-repeat,
-      linear-gradient(76deg, transparent 48%, #26212a 49% 52%, transparent 53%) 80% bottom / 50% 50% no-repeat;
-  }
-  & .cinema i::after {
-    content: "";
-    position: absolute;
-    right: -3%;
-    top: 33%;
-    width: 7%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: #fff3d9;
-    box-shadow: 0 0 7px 2px #ffda9c;
-  }
-  & .cinema::after {
-    inset: 14% 95% 18% -80%;
-    background: linear-gradient(100deg, #fff3d982, #fff7d91f);
-    clip-path: polygon(0 90%, 100% 0, 100% 100%, 0 93%);
-  }
+/* The step between this site and pilipala. The answer allows local stylesheets and nothing else, so there is no picture and no
+   font: a film leader drawn in the page, its hand going round while the sign-in runs. The colours are site.css's. */
+:root{--ink:#F2F3F5;--ink-2:#C2C4C9;--line:#4A4A51;--danger-ink:#FFA79E;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:#000}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100svh;margin:0;color:var(--ink);font:16px/1.6 "PingFang SC","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.bar{display:flex;align-items:center;min-height:76px;padding:0 clamp(20px,4.45vw,96px)}
+.mark{display:flex;align-items:center;gap:12px;min-height:44px;font-size:18px;font-weight:600;letter-spacing:.06em;color:inherit;text-decoration:none}
+.mark .glyph{width:26px;height:26px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;padding:0 20px 12vh;text-align:center}
+.leader{position:relative;width:min(300px,62vw,42vh);aspect-ratio:1}
+.leader svg{display:block;width:100%;height:100%}
+.hand{position:absolute;inset:2.5%;border-radius:50%;background:conic-gradient(rgb(242 243 245 / 0) 62%,rgb(242 243 245 / .26))}
+.hand::after{content:'';position:absolute;left:calc(50% - .75px);top:0;width:1.5px;height:50%;background:var(--ink)}
+h1{margin:0;font-size:clamp(30px,3vw,44px);line-height:1.2;font-weight:500}
+p{margin:8px 0 0;font-size:16px;color:var(--ink-2)}
+[role=alert]{color:var(--danger-ink)}
+button{min-width:200px;min-height:44px;margin-top:24px;border:1px solid var(--ink);border-radius:2px;background:var(--ink);color:#000;font:inherit;font-weight:500;cursor:pointer}
+form:has(button) [role=status]{display:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+  .hand{animation:round 1.6s linear infinite}
+  .leader{animation:come .5s cubic-bezier(.16,1,.3,1) backwards}
 }
-.mark { color: inherit; text-decoration: none; }
-main {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  min-height: calc(100vh - 80px);
-  min-height: calc(100svh - 80px);
-  padding: 32px 10vw max(80px, 16vh);
-}
-form { position: relative; }
-h1 {
-  margin: 0;
-  font-size: clamp(40px, 4vw, 68px);
-  line-height: 1.15;
-  letter-spacing: -.04em;
-  font-weight: 500;
-}
-p { margin: 20px 0 0; color: var(--ink-2); font-size: 18px; }
-[role="alert"] { color: #ffd1ad; }
-[role="status"]::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 12px;
-  vertical-align: middle;
-  background: #ffcf9e;
-  border-radius: 50%;
-  box-shadow: 0 0 12px #ffc49899;
-}
-@media (prefers-reduced-motion:no-preference) {
-  [role="status"]::after { animation: pulse 1.8s ease-in-out infinite alternate; }
-  @keyframes pulse { to { opacity: .38; transform: scale(.82); } }
-}
-form:has(button) [role="status"] { display: none; }
-button {
-  display: block;
-  width: min(264px, 80vw);
-  min-height: 54px;
-  margin-top: 26px;
-  border: none;
-  border-radius: 8px;
-  font: 500 17px system-ui, sans-serif;
-  background: var(--ink);
-  color: var(--on-ink);
-  cursor: pointer;
-}
-button:hover { background: white; }
-button:active { opacity: .88; }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
-
-@media (max-width: 760px) {
-  .bar { min-height: 64px; }
-  body { --horizon: 50%; --screen: min(36vw, 30vh); --light: 55%; --shade-stop: 0%; }
-  main { align-items: flex-end; padding: 0 var(--g) max(32px, 12vh); min-height: max(440px, calc(100svh - 64px)); }
-  p { margin-top: 12px; font-size: 16px; }
-  button { width: 100%; }
-  form { width: min(100%, 420px); }
-}
-@media (max-width: 760px) and (max-height: 650px) {
-  body { --horizon: 40%; }
-}
+@keyframes round{to{transform:rotate(1turn)}}
+@keyframes come{from{opacity:0;transform:scale(.94)}}
+@media (max-width:640px){.bar{min-height:64px}}

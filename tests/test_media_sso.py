@@ -80,10 +80,11 @@ class PortalSSO(unittest.TestCase):
             self.assertNotRegex(page.text, r'<style\b|\sstyle=|<script\b[^>]*\bsrc=')
             self.assertRegex(page.text, r'(?s)<noscript>.*<button type="submit">继续</button>.*</noscript>')
             self.assertIn('role="status">正在登录', page.text)
-            for path in ('/dawn.css', '/media.css'):
-                self.assertIn(f'rel="stylesheet" href="{path}"', page.text)
-                with self.client.get(path) as css:
-                    self.assertEqual(css.mimetype, 'text/css')
+            self.assertEqual(re.findall(r'<link [^>]*href="([^"]+)"', page.text), ['/media.css'])
+            self.assertNotRegex(page.text, r'<img|<source|url\(')
+            with self.client.get('/media.css') as css:
+                self.assertEqual(css.mimetype, 'text/css')
+                self.assertNotIn(b'url(', css.data)    # the policy above would refuse pictures and fonts
 
     def test_pair_ticket_one_winner_and_end_on_local_logout(self):
         self.begin['purpose'] = 'pair'

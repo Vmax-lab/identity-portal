@@ -1,17 +1,19 @@
-{% from 'dawn.html' import mark %}<!doctype html>
-<html lang="zh-CN" class="dawn">
+{% from 'shell.html' import mark %}<!doctype html>
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#06070C">
+  <meta name="theme-color" content="#000000">
   <title>{{ message }} · pilipala</title>
-  <link rel="stylesheet" href="/dawn.css">
   <link rel="stylesheet" href="/media.css">
 </head>
 <body>
   <header class="bar">{{ mark() }}</header>
   <main>
-    <div class="cinema" aria-hidden="true"><i></i></div>
+    <div class="leader" aria-hidden="true">
+      <svg viewBox="0 0 200 200" fill="none" stroke="#F2F3F5" stroke-width="1"><path d="M0 100h200M100 0v200" stroke="#4A4A51"/><circle cx="100" cy="100" r="95"/><circle cx="100" cy="100" r="80"/></svg>
+      {% if not fields.error %}<i class="hand"></i>{% endif %}
+    </div>
     <form method="post" action="{{ action }}">
       {% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
       <h1>pilipala</h1>
