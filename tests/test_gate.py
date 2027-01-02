@@ -46,7 +46,7 @@ class GateTests(unittest.TestCase):
 
     def reason(self, path='/'):
         response = self.client.get(path)
-        self.assertIn('class="gate"', response.text, path)
+        self.assertIn('id="gate"', response.text, path)
         found = REASON.findall(response.text)
         return found[0] if found else None
 

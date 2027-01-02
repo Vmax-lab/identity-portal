@@ -1,4 +1,4 @@
-"""J4RV1S 身份服务样式：登录、注册、改密码页和主站「同一个清晨」是一套；页脚放「回主站」；顺带补齐退出后的回跳地址。可重复执行。
+"""J4RV1S 身份服务样式：登录、注册、改密码页和主站的登录页是一套（同一张地球照片）；页脚放「回主站」；顺带补齐退出后的回跳地址。可重复执行。
 
 docker cp deploy/authentik/brand.css <authentik-server>:/tmp/brand.css
 docker cp deploy/authentik/brand <authentik-server>:/tmp/brand
@@ -18,13 +18,13 @@ from authentik.tenants.models import Tenant
 css = Path('/tmp/brand.css').read_text()
 # Logo 和背景存进身份服务自己的文件目录。系统是深色还是浅色都用同一套。
 files = get_file_manager(FileUsage.MEDIA)
-for name in ('dawn-logo.svg', 'dawn-bg.webp'):
+for name in ('logo.svg', 'earth-bg.webp'):
     files.save_file('j4rv1s/' + name, Path('/tmp/brand', name).read_bytes())
 for brand in Brand.objects.filter(default=True):
     brand.branding_custom_css = css
     brand.branding_title = 'J4RV1S 统一登录'
-    brand.branding_logo = 'j4rv1s/dawn-logo.svg'
-    brand.branding_default_flow_background = 'j4rv1s/dawn-bg.webp'
+    brand.branding_logo = 'j4rv1s/logo.svg'
+    brand.branding_default_flow_background = 'j4rv1s/earth-bg.webp'
     brand.branding_favicon = 'https://www.j4rv1s.xyz/favicon.svg'
     brand.attributes.setdefault('settings', {})['locale'] = 'zh-Hans'
     brand.save()

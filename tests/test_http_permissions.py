@@ -354,18 +354,17 @@ class HttpPermissionTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/me').json, {'user': None, 'apps': []})
         response = self.client.get('/robots.txt')
         self.assertEqual(response.text, 'User-agent: *\nDisallow: /\n')
-        for path in ['/robots.txt', '/healthz', '/styles.css']:
+        for path in ['/robots.txt', '/healthz', '/site.css']:
             with self.client.get(path) as response:
                 self.assertEqual(response.headers['X-Robots-Tag'], 'noindex')
         self.assertTrue(self.client.get('/register').location.startswith('https://identity.example/if/flow/portal-enrollment/'))
 
     def test_gate_static_files_are_the_only_anonymous_extras(self):
         self.assertIn(b'<meta name="robots" content="noindex">', self.client.get('/').data)
-        for path in ['/gate.css', '/inner.css', '/dawn.js', '/dawn/strip.avif', '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
-                     '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2']:
+        for path in ['/site.css', '/gate.css', '/page.js', '/photo/earth.avif', '/photo/earth-s.webp', '/fonts/gantry-regular.woff2', '/fonts/gantry-bold.woff2']:
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code, 200, path)
-        for path in ['/home.css', '/dawn/sats.avif', '/places/house.webp', '/shell.js', '/app.js', '/account.js', '/fonts/jetbrains-mono-latin-500-normal.woff2', '/fonts/OFL-InstrumentSans.txt']:
+        for path in ['/home.css', '/inner.css', '/dawn/world.avif', '/places/house.webp', '/shell.js', '/app.js', '/account.js', '/fonts/jetbrains-mono-latin-500-normal.woff2', '/fonts/OFL-InstrumentSans.txt']:
             with self.client.get(path) as response:
                 self.assertEqual(response.status_code, 401, path)
                 self.assertIn(b'/gate.css', response.data)

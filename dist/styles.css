@@ -1,4 +1,4 @@
-/* Shared shell: fonts, buttons, account menu and the ⌘K palette. The colours are in dawn.css. */
+/* The home page's shell: fonts, account menu and the ⌘K palette. The colours are in dawn.css. Every other page has site.css. */
 @font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/instrument-sans-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Instrument Sans';font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/instrument-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'Instrument Sans';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/instrument-sans-latin-600-normal.woff2) format('woff2')}
@@ -154,17 +154,6 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 .pal-opt[aria-selected=true] .k{display:inline}
 .pal-empty{margin:0;padding:20px;color:var(--muted-2);font-size:14px}
 .pal-foot{display:flex;gap:18px;padding:12px 20px;border-top:1px solid var(--line-2);font-family:var(--mono);font-size:12px;color:var(--muted-2);flex:none}
-/* Confirmation dialog (shell.js), the same structure on Tail: question, what happens, 取消 and the named action. */
-.confirm{width:min(440px,calc(100% - 32px));padding:0;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--ink);box-shadow:0 48px 96px -36px var(--shade)}
-.confirm[open]{animation:pop .32s var(--out) both}
-.confirm::backdrop{background:rgb(var(--bg-rgb) / .72);animation:dim .2s ease both}
-.confirm form{margin:0;padding:24px;display:flex;flex-direction:column;gap:12px}
-.confirm h2{margin:0;font-size:20px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
-.confirm p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
-.confirm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}
-.confirm-actions button{min-height:44px;padding:0 18px;border-radius:3px;border:1px solid var(--line-3);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
-.confirm-actions .confirm-ok{border-color:var(--danger);background:var(--danger);color:var(--on-ink)}
-.confirm-actions .confirm-ok[data-tone=primary]{border-color:var(--ink);background:var(--ink)}
 .ico{flex:none;width:32px;height:32px;display:grid;place-items:center;color:inherit;font-size:13px;font-weight:600}
 .ico svg{display:block}
 /* A platform's sign is a small round window, the same picture as in the account panel. */
@@ -183,12 +172,6 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
   .menu-panel{position:fixed;left:8px;right:8px;top:62px;width:auto;max-height:calc(100vh - 74px);max-height:calc(100dvh - 74px);overflow-y:auto}
   .place{height:104px}.place:first-child,.places[data-count="5"] .place:first-child{height:124px}.places[data-count="2"] .place{height:150px}
 }
-.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:3px;border:1px solid var(--line-3);background:none;color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap}
-.button:hover{border-color:var(--ink)}
-.button:active{transform:translateY(1px)}
-.button-dark{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
-.button.danger{color:var(--danger);border-color:var(--danger-line)}
-
 @media (max-width:640px){
   .search-pill{flex:none;width:44px;justify-content:center}
   .menu>summary{width:44px;justify-content:flex-end}.menu>summary .who{display:none}
@@ -198,13 +181,5 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1
 }
 @media (max-width:360px){.search-pill{margin-right:-6px}}
 @media (prefers-reduced-motion:reduce){
-  .menu-panel,.palette[open],.palette::backdrop,.confirm[open],.confirm::backdrop{animation:none}
+  .menu-panel,.palette[open],.palette::backdrop{animation:none}
 }
-/* Why an entry can't be entered yet, one mark per state (home cards and the account page); the words sit next to it. */
-.state-mark{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok);vertical-align:1px}
-.state-mark[data-state=provisioning]{background:var(--warn)}
-.state-mark[data-state=unavailable]{border-radius:2px;background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 3px);box-shadow:inset 0 0 0 1px currentColor}
-.state-mark[data-state=planned]{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
-.state-mark[data-state=maintenance]{background:currentColor;opacity:.75}
-.state-mark[data-state=needs_profile]{background:none;box-shadow:inset 0 0 0 1.5px var(--warn)}
-.state-mark:is([data-state=denied],[data-state=not_granted],[data-state=disabled]){background:none;box-shadow:inset 0 0 0 1.5px var(--danger)}

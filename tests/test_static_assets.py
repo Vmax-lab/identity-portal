@@ -12,7 +12,7 @@ import test_http_permissions as fixtures
 
 class FoldTests(unittest.TestCase):
     def test_every_fold_has_one_box_with_one_child(self):
-        """dawn.js moves the box one way and its only child the other way; anything else would be left standing."""
+        """page.js moves the box one way and its only child the other way; anything else would be left standing."""
         class Parser(HTMLParser):
             void, path, folds = {'input', 'br', 'img', 'path', 'circle', 'rect', 'link', 'meta'}, [], []
             def handle_starttag(self, tag, attrs):

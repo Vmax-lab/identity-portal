@@ -1,43 +1,20 @@
-/* The gate: the same morning a little earlier, close to the first line of light. 登录 steps
-   back and brings the light: the sign-in page stands further back in the same place, and the home page is all of it. */
-.gate{position:relative;isolation:isolate;overflow:hidden;min-height:100vh;min-height:max(100svh,320px);display:flex;flex-direction:column}
-.gate>.before{position:absolute;inset:0;z-index:0;pointer-events:none;transition:opacity 1s var(--ease);
-  background:linear-gradient(180deg,rgb(var(--dark) / 0) calc(var(--hz) * 100%),rgb(var(--dark) / .30) calc(var(--hz) * 100% + 8%),rgb(var(--dark) / .5))}
-.gate:has(#enter:is(:hover,:focus-visible))>.before{opacity:.55}
-.gate.open>.before{opacity:0!important}
-.gate .stage{transform-origin:63% 60%;transform:scale(1.62)}
-.gate .stage,.js .gate .ready .stage{transition:opacity .9s ease-out,transform 1.5s var(--walk)}
-.gate.open .stage{transform:scale(1.12)}
-.gate-text{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:0 var(--g) clamp(28px,5vh,60px)}
-.gate-text>*{margin:0}
-.gate h1{margin-bottom:22px;font-size:clamp(31px,3.35vw,64px);line-height:1.15;font-weight:500;letter-spacing:-.018em;text-wrap:balance}
-.gate-btn{display:flex;align-items:center;justify-content:center;width:min(264px,100%);min-height:54px;border-radius:8px;background:var(--ink);color:var(--on-ink);font-size:17px;font-weight:500;transition:transform .5s var(--ease)}
-.gate-btn:active{transform:scale(.975)}
-.gate-reason{margin-bottom:18px!important;max-width:30em;font-size:16px;line-height:1.6;color:var(--ink)}
-.gate-next{margin-top:12px!important;font-size:15px;color:var(--ink-2)}
-.gate-more{display:grid;grid-template-columns:auto minmax(0,19em);gap:0 28px;margin-top:14px!important}
-.gate-more :is(a,summary){display:inline-flex;align-items:center;min-height:44px;font-size:16px;white-space:nowrap;color:var(--ink);text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:1px;cursor:pointer}
-.gate-more summary{list-style:none}
-.gate-more summary::-webkit-details-marker{display:none}
-.gate-more p{margin:0;padding:2px 0 8px}
+/* The gate. Pressing 登录 lets the words go and moves the Earth to where the sign-in page has it (deploy/authentik/brand.css,
+   earth-bg.webp: the same photograph, its left edge 54.2% into a wide window). */
+.gate .earth{--far:calc(54.2vw - 47vw)}
+.gate-go{display:flex;flex-wrap:wrap;gap:10px;padding-top:30px}
+.gate-go #enter{min-width:200px}
+.stand-words .gate-reason{padding:0 0 18px;color:var(--ink)}
+.stand-words .gate-next{padding-top:14px;font-size:15px}
+.gate-more{padding-top:22px}
+.gate-more p{padding:0;font-size:15px}
+.gate-more summary{display:inline-flex;align-items:center;min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .folding>.fold{overflow:hidden}
-.gate-more p,.gate-hint{font-size:15px;line-height:1.6;color:var(--ink-2)}
+.gate :is(.stand-words,.earth.ready){transition:opacity .35s ease-out,transform .9s var(--ease)}
+.js .gate.open .earth{transform:translateX(var(--far)) scale(.893)}
+.gate.open .stand-words{opacity:0;transform:translateX(-24px)}
 @media (max-aspect-ratio:1/1){
-  .gate{--hz:.6}
-  .gate .stage{transform-origin:64% 73.5%;transform:scale(1.34)}
-  .gate.open .stage{transform:scale(1.22)}
-  .gate-text{padding-bottom:max(20px,env(safe-area-inset-bottom))}
-  .gate h1{margin-bottom:18px;font-size:clamp(30px,8.2vw,52px)}
-  .gate-btn{width:100%;max-width:420px}
+  .gate-go{align-self:stretch;padding-top:24px}
+  .gate-go #enter{min-width:0;flex-grow:3}
+  .gate-more{padding-top:14px}
+  .js .gate.open .earth{transform:translateY(-40px) scale(.94)}
 }
-@media (max-height:480px) and (min-aspect-ratio:1/1){
-  .bar{min-height:60px}
-  .gate-text{padding-bottom:10px}
-  .gate h1{margin-bottom:12px;font-size:27px}
-  .gate-btn{min-height:46px}
-  .gate-reason{margin-bottom:10px!important;font-size:15px}
-  .gate-more{margin-top:4px!important}
-}
-/* A low phone with a sentence more to say: the skyline goes up, so the words keep the dark ground under them. */
-@media (max-aspect-ratio:1/1) and (max-height:720px){.gate{--hz:.5;--close:1.5}.gate:has(.gate-reason){--hz:.42;--close:1.75}}
-@media (prefers-reduced-motion:reduce){.gate *{transition:none!important}.gate.open .stage{transform:scale(1.62)}}

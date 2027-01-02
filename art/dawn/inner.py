@@ -1,30 +1,17 @@
-# What the inner pages use: one strip of the world for all of them, the satellites over Tail's page, and the windows in the account panel.
-import sys
+# The windows in the home page's account panel.
 import numpy as np
 from pathlib import Path
 from PIL import Image
 from publish import world
 from layers import Layer, plume, tail, mission, emby
 import layers
-from where import WORK, PLACES, DAWN as OUT
+from where import WORK, PLACES
 W = world('wide'); w, h = W.size                       # 2560 x 1600, the skyline at .6
 
 
 def save(im, stem, q, o):
     if q: im.save(f'{stem}.avif', quality=q, speed=2, subsampling='4:2:0', max_threads=2)
     im.save(f'{stem}.webp', quality=o, method=6); print(Path(stem).name, im.size, [Path(f'{stem}.{x}').stat().st_size // 1000 for x in (('avif', 'webp') if q else ('webp',))])
-
-
-def strip(): save(W.crop((0, int(.10 * h), w, int(.92 * h))).resize((2240, round(2240 * .82 * h / w)), Image.LANCZOS), OUT / 'strip', 60, 68)
-
-
-def sats():
-    """Three of them in a row, 320 x 200 each."""
-    s = Image.new('RGBA', (960, 200))
-    for i, k in enumerate('abd'):
-        a = np.asarray(Image.open(WORK / f'sat-{k}.png').convert('RGBA')).astype(float); on = np.argwhere(a[..., 3] > 8); (t, l), (b, r) = on.min(0), on.max(0) + 1
-        c = Image.fromarray(a[t:b, l:r].astype(np.uint8), 'RGBA'); z = min(304 / c.width, 188 / c.height); c = c.resize((round(c.width * z), round(c.height * z)), Image.LANCZOS); s.paste(c, (320 * i + 160 - c.width // 2, 100 - c.height // 2)); print(k, c.size)
-    save(s, OUT / 'sats', 62, 74)
 
 
 def window(name, box, size, parts=()):
@@ -57,4 +44,4 @@ def knot(L, x, m, drop):
 
 
 if __name__ == '__main__':
-    for n in sys.argv[1:] or ('strip', 'sats', 'places'): globals()[n]()
+    places()

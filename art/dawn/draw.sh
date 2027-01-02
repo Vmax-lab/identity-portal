@@ -18,4 +18,4 @@ fi
 "$PYTHON" layers.py && "$PYTHON" publish.py                     # one layer for every platform -> dist/dawn
 "$PYTHON" west.py                                               # the night the camera passes on its way to STARGATE
 [ -z "$PLAYWRIGHT" ] || node knot.mjs
-"$PYTHON" inner.py && "$PYTHON" scene.py                        # inner pages, the account panel's windows, the grain
+"$PYTHON" inner.py && "$PYTHON" scene.py                        # the account panel's windows, the grain

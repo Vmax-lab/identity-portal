@@ -90,12 +90,12 @@ class PassMenuTests(unittest.TestCase):
             text = self.page(pk, path)
             menu = text[text.index('data-pass-menu'):text.index('</details>', text.index('data-pass-menu'))]
             self.assertEqual(f'<a href="{own}">我的设备' in menu, pk == 4, pk)
-            self.assertEqual('>设备管理</a>' in menu, pk == 4, pk)
+            self.assertEqual('>全部设备</a>' in menu, pk == 4, pk)
             self.assertEqual('>成员管理</a>' in menu, pk == 3, pk)
 
     def windows(self, text):
         panel = text[text.index('data-pass-menu'):text.index('</nav>', text.index('data-pass-menu'))]
-        return [(re.search(r'data-site="(\w+)"', tag).group(1), re.search(r'href="([^"]*)"', tag).group(1), re.search(r'/places/([\w-]+)\.webp', tag).group(1), 'aria-current="page"' in tag)
+        return [(re.search(r'data-site="(\w+)"', tag).group(1), re.search(r'href="([^"]*)"', tag).group(1), (re.search(r'/places/([\w-]+)\.webp', tag) or [None, None])[1], 'aria-current="page"' in tag)
                 for tag in re.findall(r'<a class="place".*?</a>', panel)]
 
     def test_the_panel_has_a_window_for_each_site_this_person_can_enter(self):
@@ -105,8 +105,11 @@ class PassMenuTests(unittest.TestCase):
         tail = ('network', '/network', 'satellites', False)
         self.assertEqual(self.windows(self.page(3, '/')), basic + [media])
         self.assertEqual(self.windows(self.page(4, '/')), basic + [tail])
-        for path in ('/', '/account'):
-            self.assertEqual(self.windows(self.page(2, path)), basic)
+        self.assertEqual(self.windows(self.page(2, '/')), basic)
+        # The same sites on an inner page, each with its own mark instead of a picture.
+        inner = self.page(2, '/account')
+        self.assertEqual(self.windows(inner), [(site, href, None, here) for site, href, _, here in basic])
+        self.assertEqual(len(re.findall(r'<a class="place"[^>]*><svg class="glyph"', inner)), 3)
         self.assertEqual([(site, here) for site, _, _, here in self.windows(self.page(4, '/network'))],
                          [('portal', False), ('amax', False), ('mission', False), ('network', True)])
         self.directory.members[3]['attributes']['portal']['grants'] = {'amax': {'state': 'deny'}, 'mission': {'state': 'deny'}}

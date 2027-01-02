@@ -7,7 +7,7 @@
 {% endif %}{% endcall %}
 <header class="bar">{{ mark() }}
 {{ search() }}
-{{ pass_menu(user, csrf) }}
+{{ pass_menu(user, csrf, pictures=true) }}
 </header>
 <main id="main">
 <div class="hello"><h1>{{ greeting }}，<span>{{ user.name }}。</span></h1>

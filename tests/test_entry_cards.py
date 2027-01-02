@@ -45,7 +45,7 @@ class EntryCardTests(unittest.TestCase):
     tearDown = fixtures.HttpPermissionTests.tearDown
     login = fixtures.HttpPermissionTests.login
 
-    shell, shared = (DIST / 'shell.js').read_text(), (DIST / 'styles.css').read_text()
+    shell, shared = (DIST / 'shell.js').read_text(), (DIST / 'site.css').read_text()
 
     def test_each_state_has_its_own_mark(self):
         marks = rules(self.shared)
@@ -54,7 +54,7 @@ class EntryCardTests(unittest.TestCase):
             rule = next(body for selector, body in marks.items() if f'[data-state={state}]' in selector)
             seen.setdefault(rule, state)
         self.assertEqual(len(seen), 6, 'two states share one mark')
-        self.assertIn('repeating-linear-gradient', marks['.state-mark[data-state=unavailable]'])  # the shared 「unknown」 hatch
+        self.assertIn('dashed', marks['.state-mark[data-state=unavailable]'])  # what is not known is dashed, as on STARGATE
         self.assertIn('var(--warn)', marks['.state-mark[data-state=provisioning]'])
 
     def lands(self, text):
@@ -124,9 +124,10 @@ class EntryCardTests(unittest.TestCase):
         self.directory.members[2]['attributes']['portal']['network_admin'] = True
         self.assertRegex(self.client.get('/').text, r'<a [^>]*href="/network"[^>]*data-land="t"|<a [^>]*data-land="t"[^>]*href="/network"')
 
-    def test_the_gate_shows_the_same_world_and_names_no_platform(self):
+    def test_the_gate_shows_the_earth_and_names_no_platform(self):
         text = self.client.get('/').text
-        self.assertEqual(self.pictures(text), [['world-tall.avif', 'world.avif', 'world-tall.webp', 'world.webp']])
+        self.assertEqual(re.findall(r'(?:srcset|src)="/photo/([\w.-]+)"', text), ['earth-s.avif', 'earth.avif', 'earth-s.webp', 'earth.webp'])
+        self.assertNotIn('/dawn', text)
         for name in ('STARGATE', 'Mission', 'Tail', 'pilipala', 'subject', 'doors'):
             self.assertNotIn(name, text)
 
@@ -151,10 +152,11 @@ class EntryCardTests(unittest.TestCase):
 
     def test_every_layer_is_there_and_light_enough_for_a_first_view(self):
         files = {f'/dawn/{file.name}' for file in (DIST / 'dawn').iterdir()}
-        public = {path for path in PUBLIC_ASSETS if path.startswith('/dawn/')}
-        self.assertEqual(public | {path for path in MEMBER_ASSETS if path.startswith('/dawn/')}, files)
-        # What names a platform is for members only.
-        self.assertEqual(public, {'/dawn/grain.png', *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')), '/dawn/strip.avif', '/dawn/strip.webp'})
+        self.assertEqual({path for path in MEMBER_ASSETS if path.startswith('/dawn/')}, files)
+        self.assertEqual({path for path in PUBLIC_ASSETS if path.startswith('/photo/')}, {f'/photo/{file.name}' for file in (DIST / 'photo').iterdir()})
+        # Everything a signed-out page can load: styles, script, one size of the photograph and both weights of the font.
+        size = lambda *names: sum((DIST / name).stat().st_size for name in names)
+        self.assertLess(size('site.css', 'gate.css', 'page.js', 'photo/earth.avif', 'fonts/gantry-regular.woff2', 'fonts/gantry-bold.woff2'), 110_000)
         weigh = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
         for kind in ('avif', 'webp'):
             for shape, limit in (('', 260_000), ('-tall', 200_000)):
@@ -183,10 +185,11 @@ class EntryCardTests(unittest.TestCase):
 
     def test_every_page_reads_its_styles_before_the_first_paint(self):
         # Without it Chrome drops the transition between two pages nearly every time.
-        self.assertIn('@view-transition{navigation:auto}', (DIST / 'styles.css').read_text())
-        self.assertIn('getComputedStyle(document.documentElement)', (DIST / 'dawn.js').read_text())
-        for page in ('home.html', 'inner.html', 'gate.html'):
-            self.assertIn('<script src="/dawn.js" defer blocking="render">', (DIST.parent / 'templates' / page).read_text())
+        for sheet, script, pages in (('styles.css', 'dawn.js', ('home.html',)), ('site.css', 'page.js', ('inner.html', 'gate.html'))):
+            self.assertIn('@view-transition{navigation:auto}', (DIST / sheet).read_text())
+            self.assertIn('getComputedStyle(document.documentElement)', (DIST / script).read_text())
+            for page in pages:
+                self.assertIn(f'<script src="/{script}" defer blocking="render">', (DIST.parent / 'templates' / page).read_text())
 
     def test_the_line_of_light_stands_exactly_where_stargate_has_its_beam(self):
         # STARGATE's splash.css: 1px wide in the middle, 200px high, its foot 140px under the middle, .9 light when it opens.
@@ -207,14 +210,16 @@ class EntryCardTests(unittest.TestCase):
             self.assertNotIn('e-off', (DIST.parent / 'templates' / page).read_text())
 
     def test_the_picture_moves_by_transform_and_opacity_only(self):
-        for name in ('dawn.css', 'home.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
+        for name in ('dawn.css', 'home.css', 'site.css', 'gate.css', 'inner.css', 'tail.css', 'manage.css'):
             css = (DIST / name).read_text()
             for value in re.findall(r'(?<![\w-])transition:([^;}]+)', css):
                 for part in re.sub(r'\([^()]*\)', '', value).split(','):
                     self.assertIn(part.split()[0].removesuffix('!important'), ('transform', 'opacity', 'none'), (name, value))
             for frames in re.findall(r'@keyframes \w+\{((?:[^{}]*\{[^{}]*\})*)\}', css):
                 self.assertLessEqual(set(re.findall(r'([\w-]+):', frames)), {'transform', 'opacity'}, name)
-            self.assertIn('prefers-reduced-motion:reduce', css)
+        for name in ('dawn.css', 'home.css', 'site.css'):      # site.css stops everything at once, for every sheet loaded with it
+            self.assertIn('prefers-reduced-motion:reduce', (DIST / name).read_text())
+        self.assertIn('*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}', (DIST / 'site.css').read_text())
 
     def test_a_service_that_cannot_be_entered_has_no_way_in(self):
         self.directory.members[3]['attributes']['portal'].update(portal_admin=True, grants={'media': {'state': 'allow', 'revision': 'g1'}})
@@ -305,21 +310,14 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('javascript:', response.text)
         self.assertNotIn('javascript:', self.client.get('/').text)
 
-    def test_every_page_inside_stands_under_the_same_world(self):
+    def test_no_page_inside_loads_a_painted_picture(self):
         self.directory.members[3]['attributes']['portal'].update(grants={'amax': {'state': 'deny', 'revision': 'g1'}}, portal_admin=True)
         self.login(3)
         for path in ('/account', '/manage', '/manage/settings', '/manage/members/id2', '/no-such-page'):
             page = self.client.get(path).text
-            self.assertIn('srcset="/dawn/strip.avif"><img src="/dawn/strip.webp"', page, path)
-            # One picture for everyone, whatever they may enter; the platforms themselves stand on the home page alone.
-            self.assertEqual(set(re.findall(r'/dawn/([\w.-]+)', page)), {'strip.avif', 'strip.webp'}, path)
-        # A site administrator sees pilipala and no Tail entry.
-        views = re.findall(r'<span class="view"( data-shut)? aria-hidden="true">(?:<img src="/places/(\w+)\.webp")?', self.client.get('/account').text)
-        self.assertEqual(views, [('', 'orbit'), ('', 'house'), (' data-shut', 'screen')])
-        # An inner page is at most 40 KB of pictures: the strip, and on Tail the satellites.
-        size = lambda *names: sum((DIST / 'dawn' / name).stat().st_size for name in names)
-        self.assertLess(size('strip.avif', 'sats.avif'), 40_000)
-        self.assertLess(size('strip.webp'), 40_000)
+            self.assertNotRegex(page, r'/dawn|/places/|/styles\.css', path)
+            # The photograph is for the pages with one thing to say.
+            self.assertEqual('/photo/earth.avif' in page, path == '/no-such-page', path)
 
     def test_change_password_goes_straight_to_the_identity_service_and_back(self):
         self.login(2)
@@ -359,13 +357,13 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('data-app-id="network"', home)
 
     def test_greys_used_for_words_meet_aa(self):
-        base = tokens((DIST / 'dawn.css').read_text())
-        for words, ground in (('ink', 'bg'), ('ink-2', 'bg'), ('muted', 'bg'), ('muted-2', 'bg'), ('muted', 'surface'), ('muted-2', 'surface'), ('on-ink', 'ink'),
-                              ('danger', 'surface'), ('danger-ink', 'bg'), ('ok-ink', 'bg'), ('ok', 'surface'),
-                              ('warn', 'bg'), ('on-ink', 'danger')):
+        base = tokens((DIST / 'site.css').read_text())
+        for words, ground in (('ink', 'bg'), ('ink-2', 'bg'), ('muted', 'bg'), ('muted', 'surface'), ('muted', 'chip'), ('on-ink', 'ink'),
+                              ('danger', 'surface'), ('danger-ink', 'bg'), ('ok-ink', 'bg'), ('ok', 'surface'), ('warn', 'bg'), ('on-ink', 'danger')):
             self.assertGreaterEqual(contrast(base[words], base[ground]), 4.5, (words, ground))
+        self.assertGreaterEqual(contrast(base['edge'], base['bg']), 3, 'the edge of a field or a button can be seen')
         # --faint stays for lines and dots only: no rule on the portal pages writes words in it.
-        for name in ('styles.css', 'dawn.css', 'home.css', 'gate.css', 'inner.css', 'manage.css', 'tail.css'):
+        for name in ('styles.css', 'dawn.css', 'home.css', 'site.css', 'gate.css', 'inner.css', 'manage.css', 'tail.css'):
             for selector, body in rules((DIST / name).read_text()).items():
                 if 'color:var(--faint)' in body.replace(' ', ''):
                     self.fail(f'{name}: {selector} writes text in --faint')

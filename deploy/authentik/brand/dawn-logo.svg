@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="236" height="44" viewBox="0 0 236 44" role="img" aria-label="J4RV1S 统一登录">
-<style>text{fill:#F4EFE8;font:600 18px "Instrument Sans","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;letter-spacing:.035em}tspan{font-weight:400;letter-spacing:0}</style>
-<defs><linearGradient id="limb"><stop stop-color="#7FA6F0" stop-opacity="0"/><stop offset=".2" stop-color="#9BBAF5" stop-opacity=".85"/><stop offset=".5" stop-color="#FFF3E0"/><stop offset=".8" stop-color="#F8BE90" stop-opacity=".85"/><stop offset="1" stop-color="#F0A070" stop-opacity="0"/></linearGradient></defs>
-<g transform="translate(0 6) scale(1.066)" fill="none" stroke-linecap="round"><path d="M1.5 21h27" stroke="#F4EFE8" stroke-width="1.7"/><path d="M2.6 17.6A16.8 16.8 0 0 1 27.4 17.6" stroke="url(#limb)" stroke-width="1.6"/></g><text x="44" y="29">J4RV1S <tspan>统一登录</tspan></text></svg>

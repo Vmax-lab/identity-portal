@@ -193,7 +193,7 @@ class PackageTests(unittest.TestCase):
 
     def test_only_sign_in_page_images_and_template_placeholders_are_exported(self):
         files = {name: (ROOT / name).read_bytes() for name in (
-            'deploy/authentik/brand/dawn-logo.svg', 'deploy/authentik/brand/dawn-bg.webp')}
+            'deploy/authentik/brand/logo.svg', 'deploy/authentik/brand/earth-bg.webp')}
         files['deploy/backup.env.example'] = b'SMB_PASSWORD=<DEDICATED_SMB_PASSWORD>\n'
         files['deploy/config.yaml'] = b'environment:\n  PASSWORD: "${PASSWORD:?required}"\n'
         sha = self.commit(files)

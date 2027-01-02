@@ -120,7 +120,7 @@ class ErrorPageTests(unittest.TestCase):
         # Signed out, any address other than the public files shows only the sign-in gate (unchanged; see
         # test_http_permissions): after signing in an unknown address gets the 404 card above.
         for path in ('/no-such-page', '/account', '/network'):
-            self.assertIn('class="gate"', self.client.get(path).text, path)
+            self.assertIn('id="gate"', self.client.get(path).text, path)
 
 
 class TailErrorTests(unittest.TestCase):
@@ -139,7 +139,7 @@ class TailErrorTests(unittest.TestCase):
         self.assertIn('<title>网络服务暂时不可用 · Tail · J4RV1S 主站</title>', page.text)
         page = self.post('/network/node', id='1', action='expire')
         self.assertEqual((page.status_code,) + card(page), (503, '设备操作结果未确认', '回到设备列表核对', '/network'))
-        self.assertIn('<section class="head" role="alert"', page.text)
+        self.assertIn('<section role="alert" aria-labelledby="error-title">', page.text)
         # Revoking a member's devices from the management pages: the portal frame, back to where it was done.
         self.login(1)
         del self.network.call  # back to the fake's own method
@@ -151,7 +151,7 @@ class TailErrorTests(unittest.TestCase):
         page = self.client.post('/manage/account', data={'csrf': 'synthetic-csrf', 'user_pk': '2', 'enabled': 'false'},
                                 headers={'Origin': 'http://localhost', 'Referer': 'http://localhost/manage?user=2'})
         self.assertEqual((page.status_code,) + card(page), (503, '设备撤销结果未确认', '回去核对', '/manage?user=2'))
-        self.assertIn('<section class="head" role="alert"', page.text)
+        self.assertIn('<section role="alert" aria-labelledby="error-title">', page.text)
         self.assertNotIn('/tail.css', page.text)
 
 

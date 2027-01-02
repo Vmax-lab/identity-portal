@@ -43,7 +43,7 @@
   };
   document.querySelectorAll('[data-ident]').forEach(node => ident(node, node.dataset.ident));
 
-  // ⌘K palette. The platforms are shown by what stands for them in the world, everything else by a line drawing.
+  // ⌘K palette. A platform has its own mark, the one in the account panel (on the home page its picture), everything else a line drawing.
   const VIEW = {amax: 'orbit', mission: 'house', network: 'satellites', media: 'screen'};
   const SVG = {
     lock: '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="6" width="8" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5 6V4.5a2 2 0 0 1 4 0V6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
@@ -86,7 +86,9 @@
     const node = document.createElement('span');
     node.className = 'ico ico-' + item.icon;
     node.setAttribute('aria-hidden', 'true');
+    const mark = document.querySelector(`.place[data-site="${item.icon}"] .glyph`);
     if (SVG[item.icon]) node.innerHTML = SVG[item.icon];
+    else if (mark) node.append(mark.cloneNode(true));
     else if (VIEW[item.icon]) node.append(Object.assign(document.createElement('img'), {src: `/places/${VIEW[item.icon]}.webp`, alt: '', decoding: 'async'}));
     else node.textContent = item.letter;
     return node;
@@ -154,9 +156,9 @@
     dialog.className = 'palette';
     dialog.setAttribute('aria-label', '快捷面板');
     dialog.innerHTML = '<div class="pal-search"><svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
-      + '<label class="sr-only" for="pal-q">搜索服务或操作</label><input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="去哪里？"><kbd>esc</kbd></div>'
+      + '<label class="sr-only" for="pal-q">搜索服务或操作</label><input id="pal-q" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="去哪里？"><kbd>Esc</kbd></div>'
       + '<div class="pal-list" id="pal-list" role="listbox" aria-label="结果"></div><p class="pal-empty" role="status" hidden></p>'
-      + '<div class="pal-foot" aria-hidden="true"><span>↑↓ 选择</span><span>↵ 打开</span><span>esc 关闭</span></div>';
+      + '<div class="pal-foot" aria-hidden="true"><span>↑↓ 选择</span><span>↵ 打开</span><span>Esc 关闭</span></div>';
     document.body.append(dialog);
     input = dialog.querySelector('input');
     list = dialog.querySelector('.pal-list');
@@ -241,11 +243,11 @@
       to?.focus();
     });
   }
-  // Going to another site walks into its picture, into the dark every one of them opens from. A slow answer says so after a moment; a press or Esc stays here.
+  // From the home page, going to another site walks into its picture, into the dark every one of them opens from. A slow answer says so after a moment; a press or Esc stays here.
   function walkInto(event, link) {
     const picture = link.querySelector('img');
     if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.hasAttribute('data-shut')
-        || matchMedia('(prefers-reduced-motion: reduce)').matches || !picture.naturalWidth) return;
+        || matchMedia('(prefers-reduced-motion: reduce)').matches || !picture?.naturalWidth) return;
     event.preventDefault();
     const from = picture.getBoundingClientRect(), walk = document.createElement('div'), says = document.createElement('p');
     walk.className = 'walk';

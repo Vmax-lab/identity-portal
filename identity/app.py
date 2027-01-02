@@ -29,23 +29,24 @@ from .network import expire_member_network, has_personal_devices, install_networ
 # The home page's picture (art/dawn): one world for everyone and one transparent layer for every platform that is open to
 # this person, s = STARGATE, m = Mission, t = Tail, e = pilipala, left to right. s and t are in the sky, m and e on the ground.
 LANDS = {'amax': 's', 'mission': 'm', 'network': 't', 'media': 'e'}
-# What stands for each of them in the account panel, on the account page and in the palette (dist/places).
+# What stands for each of them in the home page's account panel and palette (dist/places).
 VIEWS = {'amax': 'orbit', 'mission': 'house', 'network': 'satellites', 'media': 'screen'}
 # Only fixed, non-personalized files may skip the live directory. Adding an
 # asset never makes it anonymous or eligible by extension alone.
 PUBLIC_ASSETS = frozenset({
-    '/styles.css', '/favicon.svg', '/icon-180.png', '/gate.css', '/dawn.css', '/dawn.js', '/inner.css', '/dawn/grain.png',
-    '/dawn/strip.avif', '/dawn/strip.webp',
-    *(f'/dawn/world{shape}.{kind}' for shape in ('', '-tall') for kind in ('avif', 'webp')),
-    '/fonts/instrument-sans-latin-400-normal.woff2', '/fonts/instrument-sans-latin-500-normal.woff2',
-    '/fonts/instrument-sans-latin-600-normal.woff2', '/fonts/jetbrains-mono-latin-400-normal.woff2',
+    '/favicon.svg', '/icon-180.png', '/site.css', '/page.js', '/gate.css',
+    *(f'/photo/{name}.{kind}' for name in ('earth', 'earth-s') for kind in ('avif', 'webp')),
+    '/fonts/gantry-regular.woff2', '/fonts/gantry-bold.woff2',
 })
 MEMBER_ASSETS = frozenset({
-    *(f'/dawn/{name}.{kind}' for key in LANDS.values() for name in (key, f'{key}-tall') for kind in ('avif', 'webp')),
-    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 'e-off', 'e-off-tall', 'e-off-near', 't-near', 't-near-tall', 'west', 'sats') for kind in ('avif', 'webp')),
+    '/inner.css', '/manage.css', '/tail.css', '/media.css', '/shell.js', '/account.js', '/tail.js',
+    '/fonts/jetbrains-mono-latin-400-normal.woff2',
+    # The home page alone.
+    '/styles.css', '/dawn.css', '/home.css', '/doors.css', '/dawn.js', '/app.js', '/dawn/grain.png',
+    *(f'/dawn/{name}{shape}.{kind}' for name in ('world', *LANDS.values()) for shape in ('', '-tall') for kind in ('avif', 'webp')),
+    *(f'/dawn/{name}.{kind}' for name in ('m-near', 'e-near', 'e-off', 'e-off-tall', 'e-off-near', 't-near', 't-near-tall', 'west') for kind in ('avif', 'webp')),
     *(f'/places/{view}.webp' for view in ('home', *VIEWS.values())),
-    '/home.css', '/doors.css', '/media.css', '/manage.css', '/app.js', '/shell.js', '/account.js', '/tail.css', '/tail.js',
-    '/fonts/jetbrains-mono-latin-500-normal.woff2',
+    *(f'/fonts/{name}-normal.woff2' for name in ('instrument-sans-latin-400', 'instrument-sans-latin-500', 'instrument-sans-latin-600', 'jetbrains-mono-latin-500')),
 })
 
 
