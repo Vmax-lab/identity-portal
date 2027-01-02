@@ -1,5 +1,5 @@
 /* The pages inside the site: a large title, and under it everything as lines on the black. Loaded after site.css. */
-.inner{max-width:calc(1240px + 2 * var(--g));margin:0 auto;padding:clamp(28px,6vh,72px) var(--g) 112px}
+.inner{max-width:calc(1760px + 2 * var(--g));padding:clamp(28px,6vh,72px) var(--g) 112px}
 .inner :is(h1,h2,h3,p,dl,dd,form){margin:0}
 .inner :where(p,li) a:not(.button){text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
 .head{display:flex;flex-direction:column;align-items:flex-start;padding-bottom:clamp(32px,5vh,56px)}

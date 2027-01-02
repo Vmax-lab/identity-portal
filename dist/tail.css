@@ -183,6 +183,7 @@
 .hint{font-size:16px;line-height:1.65;overflow-wrap:anywhere}
 .hint b{font:400 15px var(--mono)}
 
+@media (max-width:1080px){.tools:has(.by-owner) .picks{flex-basis:100%}.tools:has(.by-owner) .seek{flex:1 1 300px}}
 @media (max-width:760px){
   .fall{height:248px;--top:34px}
   .fall h3{top:4px}

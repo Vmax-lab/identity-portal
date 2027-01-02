@@ -178,13 +178,14 @@ option{background:var(--surface)}
 :is(.stand-words,.stand-words>section)>:nth-child(2){animation-delay:.06s}:is(.stand-words,.stand-words>section)>:nth-child(3){animation-delay:.12s}:is(.stand-words,.stand-words>section)>:nth-child(n+4){animation-delay:.18s}
 /* A narrow window has the Earth on top; the words begin where its lower tip ends (.83 of its width down). */
 @media (max-aspect-ratio:1/1){
-  .stand{--wide:128vw}
+  .stand{--wide:min(128vw,78vh)}
+  @supports (height:1svh){.stand{--wide:min(128vw,78svh)}}
   .earth{left:2vw;top:56px;width:var(--wide);height:auto}
   .stand-words{max-width:none;padding:calc(var(--wide) * .83 - 8px) var(--g) max(28px,env(safe-area-inset-bottom))}
   .stand-words .button{flex:1 1 auto}
   .stand-words .acts{align-self:stretch}
 }
-@media (max-aspect-ratio:1/1) and (max-height:700px){.stand{--wide:88vw}.earth{left:26vw}}
+@media (max-aspect-ratio:1/1) and (max-height:700px){.stand.stand{--wide:min(88vw,78vh)}.earth{left:26vw}}
 
 /* From page to page of this site one goes over into the next. */
 @media (prefers-reduced-motion:no-preference){
