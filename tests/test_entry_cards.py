@@ -113,12 +113,9 @@ class EntryCardTests(unittest.TestCase):
         self.assertNotIn('from=home', self.client.get('/').text)
         self.assertNotIn('from-home', self.client.get('/').text)
 
-    def test_going_into_tail_is_a_page_of_this_site_and_the_satellites_go_along(self):
-        # The same name on both pages makes the browser carry them over, there and back; with reduced motion nothing moves.
-        home, tail, shared = ((DIST / name).read_text() for name in ('home.css', 'tail.css', 'styles.css'))
-        for css in (home, tail):
-            self.assertEqual(css.count('view-transition-name:satellites'), 1)
-        self.assertRegex(shared, r'@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}')
+    def test_going_into_tail_is_a_page_of_this_site(self):
+        # The browser carries one page over into the next; with reduced motion nothing moves.
+        self.assertRegex((DIST / 'site.css').read_text(), r'@media \(prefers-reduced-motion:no-preference\)\{\s*@view-transition\{navigation:auto\}')
         self.login(2)
         self.assertNotIn('data-land="t"', self.client.get('/').text)
         self.directory.members[2]['attributes']['portal']['network_admin'] = True

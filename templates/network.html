@@ -1,4 +1,4 @@
-{% extends 'inner.html' %}{% from 'dawn.html' import satellites %}{% set site = 'Tail' %}{% set place = 'linked' %}{% block title %}{{ '全部设备' if manager else '我的设备' }}{% endblock %}
+{% extends 'inner.html' %}{% from 'shell.html' import icon %}{% set site = 'Tail' %}{% block title %}{{ '全部设备' if manager else '我的设备' }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/tail.css">{% endblock %}{% block js %}<script src="/tail.js" defer></script>{% endblock %}
 {% from 'network-owner.html' import assignment %}
 {% set src = request.values.get('from') if back %}
@@ -8,35 +8,34 @@
 {% set online = nodes|selectattr('state', 'equalto', 'on')|list|length %}
 {% set revoked = nodes|selectattr('state', 'equalto', 'exp')|list|length %}
 {% set offline = nodes|length - online - revoked %}
-{% set copy_icon %}<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="4.5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9.5 2.2A1.2 1.2 0 0 0 8.3 1H2.2A1.2 1.2 0 0 0 1 2.2v6.1a1.2 1.2 0 0 0 1.2 1.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>{% endset %}
 {% macro search_box(label, hint) -%}
-<label class="search"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m9.2 9.2 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span class="sr-only">{{ label }}</span><input type="search" placeholder="{{ hint }}" autocomplete="off" data-search></label>
+<label class="seek">{{ icon('search') }}<span class="sr-only">{{ label }}</span><input type="search" placeholder="{{ hint }}" autocomplete="off" data-search></label>
 {%- endmacro %}
 {% macro device_name(node) -%}
 <div class="c-dev"><span class="dot {{ node.state }}" aria-hidden="true"></span><span class="nm"><strong>{{ node.label }}</strong></span></div>
 {%- endmacro %}
 {% macro address(node) -%}
-<div class="c-ip">{% set ip = node.ipv4 or node.ipv6 %}{% if ip %}<button type="button" class="copy" data-copy="{{ ip }}" aria-label="复制 {{ ip }}"{% if node.ipv4 and node.ipv6 %} title="IPv6 {{ node.ipv6 }}"{% endif %}>{{ ip }}<span class="lbl ic">{{ copy_icon }}</span><span class="ok">已复制</span></button>{% else %}<span class="quiet">还没有地址</span>{% endif %}</div>
+<div class="c-ip">{% set ip = node.ipv4 or node.ipv6 %}{% if ip %}<button type="button" class="copy" data-copy="{{ ip }}" aria-label="复制 {{ ip }}"{% if node.ipv4 and node.ipv6 %} title="IPv6 {{ node.ipv6 }}"{% endif %}>{{ ip }}<span class="lbl">{{ icon('copy') }}</span><span class="ok">已复制</span></button>{% else %}<span class="quiet">还没有地址</span>{% endif %}</div>
 {%- endmacro %}
 {% macro state(node, shared=false) -%}
 <div class="c-st"><span class="pill {{ node.state }}">{% if node.state == 'on' %}在线{% elif node.state == 'exp' %}已撤销接入{% else %}离线{% if not shared and node.seen %} · {{ node.seen }}{% endif %}{% endif %}</span></div>
 {%- endmacro %}
-{# Shared lamps use only public display fields. They never need a device id. #}
-{% macro lamp(node, ref, shared=false) -%}
-{% if node.state != 'exp' %}<li class="lamp {{ node.state }}{{ ' lab' if shared }}" data-lamp="{{ ref }}">{% if node.state == 'on' %}<i class="ray"></i>{% endif %}<i class="bulb"></i><span>{{ node.label }}</span></li>{% endif %}
+{# One device in the drawing. Shared ones carry only their public fields: when one of those is offline, nobody here knows since when. #}
+{% macro drop(node, ref, lab=false) -%}
+{% if node.state != 'exp' %}<li class="drop {{ node.state }}{{ ' lab' if lab }}" data-drop="{{ ref }}"{% if node.state == 'off' and node.seen %} data-seen="{{ node.lastSeen }}"{% endif %}><i class="string"></i><i class="bob"></i><span>{{ node.label }}<small> · {% if node.state == 'on' %}在线{% else %}离线，{{ node.seen or '多久未知' }}{% endif %}</small></span></li>{% endif %}
 {%- endmacro %}
-{% block strip %}{{ satellites() }}<ul class="lamps">{% for node in nodes %}{{ lamp(node, node.id) }}{% endfor %}{% for node in shared_nodes %}{{ lamp(node, 'lab-' ~ loop.index, true) }}{% endfor %}</ul>{% endblock %}
 {% block head %}
 <div class="head sides"><div><div class="names"><h1>{{ self.title() }}</h1>
 {% if g.network_manager %}<nav class="also-here" aria-label="Tail">{% if manager %}<a href="/network">我的设备</a>{% else %}<a href="/manage/network">全部设备</a>{% endif %}</nav>{% endif %}</div>
 <div class="meta">{% if nodes and (available or manager) %}<p class="sum">{{ online }} 在线 · <span>{{ offline }} 离线{% if revoked %} · {{ revoked }} 已撤销{% endif %}</span></p>{% endif %}
-<button type="button" class="srv" data-copy="{{ server_url }}" aria-label="复制控制服务器地址 {{ server_url }}">控制服务器 {{ server_url.split('://')[-1] }}<span class="lbl">{{ copy_icon }}</span><span class="ok">已复制</span></button></div>
+<button type="button" class="srv" data-copy="{{ server_url }}" aria-label="复制控制服务器地址 {{ server_url }}">控制服务器 {{ server_url.split('://')[-1] }}<span class="lbl">{{ icon('copy') }}</span><span class="ok">已复制</span></button></div>
 {% if back %}<a class="back-to" href="{{ back.url }}">返回 {{ back.name }}</a>{% endif %}</div>
 {% if not available %}<p class="join-note" role="alert">暂时读不到设备归属，请稍后再试。</p>{% elif g.network_manager %}<a class="button button-dark" href="/manage/network/new">签发接入码</a>{% else %}<p class="join-note">要添加设备，找网络管理员要接入码。{% if network_contacts %}<span>网络管理员　{{ network_contacts|join('、') }}</span>{% elif network_contacts is none %}<span>暂时读不到管理员名单。</span>{% endif %}</p>{% endif %}</div>
 {% endblock %}
 {% block content %}
+{% if nodes or shared_nodes %}<div class="fall" data-fall aria-hidden="true"><i class="server"></i>{% if shared_nodes or (manager and available) %}<h3 data-of="own">{{ '成员设备' if manager else '我的' }}</h3><h3 data-of="lab">实验室共用</h3>{% endif %}<ul>{% for node in nodes %}{{ drop(node, node.id, manager and node.lab) }}{% endfor %}{% for node in shared_nodes %}{{ drop(node, 'lab-' ~ loop.index, true) }}{% endfor %}</ul></div>{% endif %}
 <section data-list aria-label="{{ self.title() }}">
-{% if nodes %}<div class="tools"><div class="seg" role="group" aria-label="按状态"><button type="button" data-filter="all" aria-pressed="true">全部 <b>{{ nodes|length }}</b></button><button type="button" data-filter="on" aria-pressed="false">在线 <b>{{ online }}</b></button><button type="button" data-filter="off" aria-pressed="false">离线 <b>{{ offline }}</b></button>{% if revoked %}<button type="button" data-filter="exp" aria-pressed="false">已撤销 <b>{{ revoked }}</b></button>{% endif %}
+{% if nodes %}<div class="tools"><div class="picks" role="group" aria-label="按状态"><button type="button" data-filter="all" aria-pressed="true">全部 <b>{{ nodes|length }}</b></button><button type="button" data-filter="on" aria-pressed="false">在线 <b>{{ online }}</b></button><button type="button" data-filter="off" aria-pressed="false">离线 <b>{{ offline }}</b></button>{% if revoked %}<button type="button" data-filter="exp" aria-pressed="false">已撤销 <b>{{ revoked }}</b></button>{% endif %}
 {% if manager and available %}<button type="button" data-filter="lab" aria-pressed="false">lab <b>{{ nodes|selectattr('lab')|list|length }}</b></button>{% endif %}</div>
 {% if manager and available %}<select class="by-owner" aria-label="按归属筛选" data-owner-filter><option value="">所有归属</option>{% for member in label_members %}<option value="member:{{ member.id }}">{{ member.name }} · @{{ member.username }}</option>{% endfor %}</select>{% endif %}
 {{ search_box('搜索设备', '搜索名称或 IP') }}</div>{% endif %}
@@ -47,8 +46,8 @@
 {% if manager %}<div class="c-own">{% if available %}<button type="button" class="owner" data-edit aria-expanded="false" aria-controls="editor"><span class="sr-only">修改 {{ node.label }} 的归属，</span><span class="owner-name">{{ node.ownerName }}</span></button>{% elif labels_available is undefined and node.ownerName %}{{ node.ownerName }}{% else %}暂时读不到{% endif %}</div>{% endif %}
 {{ state(node) }}
 <div class="c-exp">{% if node.expires %}<time datetime="{{ node.expires }}" data-date>{{ node.expires[:10] }}</time>{% if node.state == 'exp' %} 已撤销{% endif %}{% else %}不过期{% endif %}</div>
-<div class="c-act"><details class="act"><summary class="dots" aria-label="{{ node.label }} 的操作"><svg width="18" height="4" viewBox="0 0 18 4" aria-hidden="true"><circle cx="2" cy="2" r="1.6" fill="currentColor"/><circle cx="9" cy="2" r="1.6" fill="currentColor"/><circle cx="16" cy="2" r="1.6" fill="currentColor"/></svg></summary><div class="act-menu" data-sheet>
-<details class="rename" data-fold><summary class="item">改名<span>只改在列表和 Tail 里显示的名字</span></summary><div class="fold"><form method="post" action="{{ network_path }}/node"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="rename"><label class="sr-only" for="name-{{ node.id }}">新名字</label><input id="name-{{ node.id }}" name="name" value="{{ node.label }}" required maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="button button-dark">保存</button><small>小写字母、数字和短横线</small></form></div></details>
+<div class="c-act"><details class="act"><summary class="dots" aria-label="{{ node.label }} 的操作"><svg width="18" height="4" viewBox="0 0 18 4" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.5"/><circle cx="9" cy="2" r="1.5"/><circle cx="16" cy="2" r="1.5"/></svg></summary><div class="act-menu" data-sheet>
+<details class="rename" data-fold><summary class="item">改名<span>只改在列表和 Tail 里显示的名字</span></summary><div class="fold"><form method="post" action="{{ network_path }}/node"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="rename"><label class="sr-only" for="name-{{ node.id }}">新名字</label><input class="field" id="name-{{ node.id }}" name="name" value="{{ node.label }}" required maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="button button-dark">保存</button><small>小写字母、数字和短横线</small></form></div></details>
 {% if node.state != 'exp' %}<form method="post" action="{{ network_path }}/node" data-confirm="撤销 {{ node.label }} 的接入？" data-body="这台设备会马上断开，但仍留在列表里。要再连上，需要在设备上重新授权。" data-ok="撤销接入" data-tone="primary"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="expire"><button class="item">撤销接入<span>设备留在列表里，要再次授权才能连上</span></button></form>{% endif %}
 <form method="post" action="{{ network_path }}/node" data-confirm="删除 {{ node.label }}？" data-body="这台设备会退出网络，从列表里消失。以后要再加入，需要生成新的接入码。" data-ok="删除设备" data-tone="danger"><input type="hidden" name="csrf" value="{{ csrf }}">{% if src %}<input type="hidden" name="from" value="{{ src }}">{% endif %}<input type="hidden" name="id" value="{{ node.id }}"><input type="hidden" name="action" value="delete"><button class="item red">删除设备<span>从网络里移除，再加入需要新的接入码</span></button></form>
 </div></details></div></li>{% endfor %}</ul><p class="none" data-none role="status" hidden>没有符合条件的设备。</p>

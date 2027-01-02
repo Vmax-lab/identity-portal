@@ -198,6 +198,7 @@ option{background:var(--surface)}
   .palette{margin-top:64px;max-height:calc(100% - 80px)}
   .pal-foot{display:none}
 }
+@media (max-width:350px){.picks{gap:0 13px}.picks>*{gap:4px;margin:0 -4px;padding:0 4px;font-size:14px}.picks>*::after{inset:auto 4px 7px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
   .js .earth{transform:none}

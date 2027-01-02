@@ -1,5 +1,5 @@
-"""Tail pages: revoked devices are counted on their own (not as offline, not on the home card); on the water only a device
-that is connected has its lamp on; the join-key steps are numbered 1-2-3 by real progress with the one-time warning
+"""Tail pages: revoked devices are counted on their own (not as offline, not on the home card); in the drawing only a device
+that is connected sits on the line; the join-key steps are numbered 1-2-3 by real progress with the one-time warning
 readable above the copy buttons; and Tail uses the portal's two font families instead of loading a third."""
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -47,20 +47,23 @@ class TailPageTests(unittest.TestCase):
         # The home card counts devices that can still connect.
         self.assertEqual(self.client.get('/api/network/summary').json, {'online': 1, 'total': 2})
 
-    def lamps(self, path):
+    def drops(self, path):
         page = self.client.get(path).text
-        return re.findall(r'<li class="lamp (\w+)" data-lamp="(\w+)">(<i class="ray"></i>)?<i class="bulb"></i>', page)
+        return re.findall(r'<li class="drop (\w+)( lab)?" data-drop="([\w-]+)"(?: data-seen="([^"]+)")?>', page)
 
-    def test_only_a_connected_device_is_lit_and_joined_to_a_satellite(self):
+    def test_every_device_still_in_the_network_hangs_by_how_long_it_has_been_gone(self):
         self.login(2)
-        ray = '<i class="ray"></i>'
-        self.assertEqual(self.lamps('/network'), [('off', '30', ''), ('on', '20', ray)])  # the revoked one is not on the ground
-        # Every lamp has its line in the list, which says the same in words.
+        seen = '2026-01-02T03:04:05+00:00'
+        next(node for node in self.network.nodes if node['id'] == '30')['lastSeen'] = seen
+        # Online on the line, offline with the moment it was last seen; the revoked one is not in the drawing.
+        self.assertEqual(self.drops('/network'), [('off', '', '30', seen), ('on', '', '20', '')])
+        # Each has its line in the list, which says the same in words.
         page = self.client.get('/network').text
         self.assertEqual(re.findall(r'data-node="(\w+)" data-state="(\w+)"', page), [('31', 'exp'), ('30', 'off'), ('20', 'on')])
-        # A device that is only about to join waits without a light, also once it has its code.
-        self.assertEqual(self.lamps('/manage/network/new'), [('off', 'new', '')])
-        self.assertNotIn('class="ray"', self.post('/manage/network/key', member_id='id2', lab='false', os='unix').text)
+        self.assertIn('data-fall aria-hidden="true"', page)
+        self.assertNotRegex(page, r'/dawn|/places/|/photo/|/styles\.css')
+        # A device that is only about to join is not drawn anywhere.
+        self.assertEqual(self.drops('/manage/network/new'), [])
 
     def test_no_revoked_filter_when_nothing_is_revoked(self):
         self.network.nodes.pop()
@@ -119,12 +122,12 @@ class TailPageTests(unittest.TestCase):
     def test_tail_uses_the_portal_fonts(self):
         # Tail loads the portal's shared styles first and declares no fonts of its own.
         frame, page = ((DIST.parent / 'templates' / name).read_text() for name in ('inner.html', 'network.html'))
-        self.assertLess(frame.index('href="/styles.css"'), frame.index('{% block css %}'))
+        self.assertLess(frame.index('href="/site.css"'), frame.index('{% block css %}'))
         self.assertIn('{% block css %}<link rel="stylesheet" href="/tail.css">', page)
         self.assertNotIn('@font-face', (DIST / 'tail.css').read_text())
-        css = (DIST / 'styles.css').read_text()
-        families = set(re.findall(r"font-family:'([^']+)'", css))
-        self.assertEqual(families, {'Instrument Sans', 'JetBrains Mono'})
+        css = (DIST / 'site.css').read_text()
+        families = set(re.findall(r"font-family:'?([^';]+)", css))
+        self.assertEqual(families, {'Gantry', 'JetBrains Mono'})
         for font in re.findall(r'url\(([^)]+\.woff2)\)', css):
             self.assertIn(font, PUBLIC_ASSETS | MEMBER_ASSETS)
             self.assertTrue((DIST / font.lstrip('/')).is_file(), font)

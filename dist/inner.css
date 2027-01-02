@@ -61,8 +61,9 @@
 .svc-row:target::before{content:'';position:absolute;top:12px;bottom:12px;left:-18px;width:2px;background:var(--ink);transform-origin:50% 0;animation:mark .6s .35s var(--ease) both}
 @keyframes mark{from{transform:scaleY(0)}}
 
-/* The page arrives in one movement: each part's words rise a little after the one before. */
-.head,.part{animation:rise .7s var(--ease) both}
+/* The page arrives in one movement, each part a little after the one before. Afterwards nothing is held (backwards, not both):
+   a part that stays a layer of its own would lie over a list opening out of the part above it. */
+.head,.part{animation:rise .7s var(--ease) backwards}
 .part:nth-of-type(1){animation-delay:.06s}.part:nth-of-type(2){animation-delay:.12s}.part:nth-of-type(3){animation-delay:.18s}
 
 @media (max-width:760px){

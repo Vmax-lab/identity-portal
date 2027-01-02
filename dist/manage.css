@@ -83,7 +83,7 @@
 @media (prefers-reduced-motion:reduce){.hold.holding .fill,.hold.holding .fill span{transition:none}}
 
 @keyframes turn{from{opacity:0;transform:translateY(10px)}}
-.phead,.person>.pnote,.pblock{animation:turn .5s var(--ease) both}
+.phead,.person>.pnote,.pblock{animation:turn .5s var(--ease) backwards}
 .pblock{animation-delay:.04s}.pblock+.pblock{animation-delay:.08s}.pblock+.pblock+.pblock{animation-delay:.12s}
 @media (max-width:1180px){
   .people{grid-template-columns:300px minmax(0,1fr);gap:0 36px}
@@ -115,7 +115,6 @@
   .has{margin-right:auto}
   .line>.button{margin-left:auto}
 }
-@media (max-width:350px){.picks{gap:0 13px}.picks>*{font-size:14px;gap:4px}}
 
 /* Settings */
 .state-line{display:flex;align-items:center;gap:10px}

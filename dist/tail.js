@@ -1,4 +1,4 @@
-// Tail device pages: the lamps, copy buttons, list filters, row menus, countdown and local times (confirmations: shell.js).
+// Tail device pages: the drawing of who is online, copy buttons, list filters, row menus, countdown and local times (confirmations: shell.js).
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const pad = number => String(number).padStart(2, '0');
 
@@ -22,96 +22,92 @@ all('[data-deadline]').forEach(node => {
   if (!isNaN(end)) tick();
 });
 
-// The ground: every device gets a place of its own that stays the same from visit to visit. Far ones are small and near the
-// skyline. Names stand under them while there is room; with more devices the line under the pointer names its lamp. A lit one
-// is joined to the nearest satellite.
-const ground = document.querySelector('.lamps'), lamps = ground ? [...ground.children] : [];
-const lampOf = id => lamps.find(lamp => lamp.dataset.lamp === id);
-let litLamp;
-const spotlight = lamp => {
-  if (litLamp === lamp) return;
-  litLamp?.classList.remove('at');
-  litLamp = lamp;
-  lamp?.classList.add('at');
+// The drawing: the line is the control server. Who is online sits on it; the others hang from it by how long they have been
+// gone, on a scale that gives an hour, a day, a week and a month about the same room. Somebody else's device says only that it
+// is offline: it waits under the scale, 「多久未知」. Names stand there while they fit; otherwise one is named at a time.
+const chart = document.querySelector('[data-fall]'), drops = chart ? all('.drop', chart) : [];
+const dropOf = id => drops.find(drop => drop.dataset.drop === id);
+let named;
+const spotlight = drop => {
+  if (named === drop) return;
+  for (const [item, on] of [[named, false], [drop, true]]) {
+    if (!item) continue;
+    item.classList.toggle('at', on);
+    document.querySelector(`[data-node="${item.dataset.drop}"],[data-ref="${item.dataset.drop}"]`)?.classList.toggle('at', on);
+  }
+  named = drop;
 };
-if (ground) {
-  const chance = text => [...text].reduce((sum, letter) => Math.imul(sum ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261) / 2 ** 32;
-  const order = lamps.slice().sort((a, b) => chance(a.dataset.lamp + 'x') - chance(b.dataset.lamp + 'x'));
-  const shared = order.filter(lamp => lamp.classList.contains('lab'));
-  const main = order.filter(lamp => !lamp.classList.contains('lab'));
+if (drops.length) {
+  const LEFT = 64, NAME = 112, GAP = 36, hour = 3600000;
+  for (const drop of drops) {
+    drop.gone = drop.classList.contains('on') ? 0 : Math.max(0, (Date.now() - Date.parse(drop.dataset.seen)) / hour);   // NaN: nobody knows
+    drop.classList.toggle('lost', isNaN(drop.gone));
+  }
+  const lost = drops.some(drop => isNaN(drop.gone)), known = drops.map(drop => drop.gone).filter(gone => gone > 0);
+  const most = Math.max(30, ...known) * 1.2, deep = gone => Math.log1p(gone) / Math.log1p(most);
+  const order = (a, b) => (isNaN(a.gone) ? Infinity : a.gone) - (isNaN(b.gone) ? Infinity : b.gone) || 0;
+  const groups = ['own', 'lab'].map(of => ({title: chart.querySelector(`[data-of=${of}]`), drops: drops.filter(drop => drop.classList.contains('lab') === (of === 'lab')).sort(order)}))
+    .filter(group => group.drops.length || group.title?.remove());
+  const set = (node, name, value) => node.style.setProperty(name, value);
+  const ticks = [[0, '在线'], ...known.length ? [[1, '1 小时'], [24, '1 天'], [168, '1 周'], [720, '1 个月'], [8760, '1 年']].filter(([gone]) => gone < most) : [], ...lost ? [[NaN, '多久未知']] : []].map(([gone, text]) => {
+    const tick = Object.assign(document.createElement('div'), {className: 'tick' + (gone === 0 ? ' now' : isNaN(gone) ? ' lost' : ''), gone});
+    tick.append(Object.assign(document.createElement('span'), {textContent: text}));
+    chart.prepend(tick);
+    return tick;
+  });
+  chart.classList.toggle('level', !known.length && !lost);
+  let i = 0;
+  for (const group of groups) for (const drop of group.drops) set(drop, '--w', .2 + Math.min(i++ * .05, .3) + 's');
   const points = [];
-  const join = (line, x, y, to) => {
-    line.style.setProperty('--long', Math.hypot(to.x - x, to.y - y) + 'px');
-    line.style.setProperty('--turn', Math.atan2(to.x - x, y - to.y) + 'rad');
-  };
   const place = () => {
-    const width = ground.clientWidth, height = ground.clientHeight, skyline = height * parseFloat(getComputedStyle(ground).getPropertyValue('--hz'));
-    const sats = all('.sat').map(sat => ({x: sat.offsetLeft, y: sat.offsetTop + sat.offsetHeight * .14}));
-    all('.link').forEach((line, i) => {
-      line.style.setProperty('--x', sats[0].x + 'px');
-      line.style.setProperty('--y', sats[0].y + 'px');
-      join(line, sats[0].x, sats[0].y, sats[i + 1]);
-    });
-    // Give personal names their own space. Shared lights sit nearer the horizon.
-    const named = main.length > 0 && width >= 118 * main.length + 16;
-    const edge = named ? Math.min(width * .05, Math.max(8, (width - 124 * main.length) / 2)) : width * .05;
-    const available = width - 2 * edge;
-    const near = document.querySelector('.head').offsetTop - 36, far = skyline + 14;
-    const split = shared.length > 0 && main.length > 0;
-    ground.classList.toggle('named', named);
+    const width = chart.clientWidth, top = chart.querySelector('.server').offsetTop, [own, lab] = groups;
+    const room = width - LEFT - 16 - GAP * (groups.length - 1), count = drops.length;
+    // Everybody is named, or at least one's own devices are, or nobody is until pointed at.
+    const few = !!lab && count * NAME > room && own.drops.length * NAME + lab.drops.length * 16 <= room;
+    const wide = few && Math.min(190, Math.max(NAME, (room - lab.drops.length * 28) / own.drops.length));
+    const slots = groups.map((group, i) => !few ? Math.min(190, room / count) : i ? Math.min(NAME - 1, (room - own.drops.length * wide) / lab.drops.length) : wide);
+    const foot = chart.clientHeight - top - (slots.some(slot => slot >= NAME) ? 34 : 10), reach = foot - (lost ? 42 : 0);
+    const fall = gone => isNaN(gone) ? foot : gone ? Math.max(12, reach * deep(gone)) : 0;
+    set(chart, '--wide', width + 'px');
     points.length = 0;
-    const arrange = (group, start, end) => group.forEach((lamp, i) => {
-      const slot = available / group.length;
-      const fraction = group.length === 1 ? .7 : ((i * .618 + .9) % 1) ** 1.1;
-      const depth = start + (end - start) * fraction;
-      const jitter = (chance(lamp.dataset.lamp) - .5) * Math.min(slot * .4, Math.max(0, slot - 140));
-      const x = edge + slot * (i + .5) + jitter, y = far + (near - far) * depth;
-      points.push({lamp, x, y});
-      const set = (name, value) => lamp.style.setProperty(name, value);
-      set('--x', x + 'px');
-      set('--y', y + 'px');
-      set('--u', Math.min(slot * .3, 3.2 + 3.6 * depth) + 'px');
-      set('--slot', Math.min(slot, Math.max(140, slot * .6)) + 'px');
-      set('--w', Math.min(i * 90, 900) / 1000 + .25 + 's');
-      lamp.style.zIndex = Math.round(depth * 8);
-      const ray = lamp.querySelector('.ray');
-      if (ray) join(ray, x, y, sats.reduce((best, sat) => Math.abs(sat.x - x) < Math.abs(best.x - x) ? sat : best));
+    let x = LEFT + 16;
+    groups.forEach((group, i) => {
+      if (group.title) set(group.title, '--x', Math.min(x, width - group.title.offsetWidth) + 'px');
+      for (const drop of group.drops) {
+        const at = x + slots[i] / 2, y = fall(drop.gone);
+        set(drop, '--x', at + 'px');
+        set(drop, '--fall', y + 'px');
+        set(drop, '--slot', slots[i] - 6 + 'px');
+        set(drop, '--bob', Math.min(10, Math.max(4, slots[i] * .8)) + 'px');
+        set(drop, '--air', slots[i] < 16 ? '0px' : '4px');
+        drop.classList.toggle('named', slots[i] >= NAME);
+        points.push({drop, x: at, y: top + y});
+        x += slots[i];
+      }
+      x += GAP;
     });
-    arrange(shared, 0, split ? .4 : 1);
-    arrange(main, split ? .65 : 0, 1);
+    for (const tick of ticks) set(tick, '--y', top + fall(tick.gone) + 'px');
   };
   place();
   addEventListener('resize', place);
-  // The decorative strip is behind the page. Pick the closest light in a 44px area,
-  // even when adjacent touch areas overlap. The list provides the keyboard equivalent.
+  // The nearest point within 22px either way, also where such areas overlap. The list is the way there for the keyboard.
   const hit = event => {
-    if (event.target.closest('main,header')) return;
-    const box = ground.getBoundingClientRect();
-    const x = event.clientX - box.left, y = event.clientY - box.top;
-    if (y < 0 || y > box.height) return;
-    let nearest, distance = Infinity;
+    const box = chart.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+    let nearest, best = Infinity;
     for (const point of points) {
-      const dx = x - point.x, dy = y - point.y;
-      if (Math.abs(dx) > 22 || Math.abs(dy) > 22 || point.lamp.classList.contains('aside')) continue;
-      const d = dx * dx + dy * dy;
-      if (d < distance) { nearest = point.lamp; distance = d; }
+      const dx = Math.abs(x - point.x), dy = Math.abs(y - point.y), far = dx * dx + dy * dy;
+      if (dx <= 22 && dy <= 22 && far < best && !point.drop.classList.contains('aside')) [nearest, best] = [point.drop, far];
     }
     return nearest;
   };
-  if (ground.querySelector('.lamp span')) {
-    document.addEventListener('pointermove', event => {
-      if (event.pointerType !== 'touch' && !event.target.closest('.trow')) spotlight(hit(event));
-    });
-    document.addEventListener('click', event => {
-      if (event.target.closest('.trow')) return;
-      const lamp = hit(event);
-      spotlight(lamp === litLamp ? null : lamp);
-    });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape') spotlight(null); });
-    document.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') spotlight(null); });
-  }
-  // Once they are all lit, a lamp answers the pointer at once.
-  document.getElementById('dawn').addEventListener('ready', event => setTimeout(() => event.target.classList.add('lit'), 2000));
+  chart.addEventListener('pointermove', event => { if (event.pointerType !== 'touch') spotlight(hit(event)); });
+  chart.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') spotlight(); });
+  document.addEventListener('click', event => {
+    if (event.target.closest('.trow')) return;
+    const drop = chart.contains(event.target) ? hit(event) : undefined;
+    spotlight(drop === named && event.pointerType === 'touch' ? undefined : drop);
+  });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') spotlight(); });
 }
 
 const live = document.getElementById('live');
@@ -137,11 +133,11 @@ document.addEventListener('click', async event => {
   button.copyTimer = setTimeout(() => button.classList.remove('copied'), 1600);
 });
 
-// Each list filters its own lamps and devices. Shared devices have no management id.
+// Each list narrows itself and what it has in the drawing. Shared devices have no management id.
 all('[data-list]').forEach(list => {
   const rows = list.querySelector('[data-devices]');
   if (!rows) return;
-  const lamp = row => lampOf(row.dataset.node || row.dataset.ref);
+  const drop = row => dropOf(row.dataset.node || row.dataset.ref);
   const search = list.querySelector('input[data-search]'), owner = list.querySelector('[data-owner-filter]');
   const filters = all('[data-filter]', list);
   const view = {state: 'all'};
@@ -156,7 +152,7 @@ all('[data-list]').forEach(list => {
       const match = (view.state === 'all' || row.dataset.state === view.state || (view.state === 'lab' && row.dataset.owner === 'lab'))
         && (!owner?.value || row.dataset.owner === owner.value) && row.dataset.search.includes(text);
       row.hidden = !match;
-      lamp(row)?.classList.toggle('aside', !match);
+      drop(row)?.classList.toggle('aside', !match);
       shown += match;
     }
     const empty = list.querySelector('[data-none]');
@@ -164,7 +160,7 @@ all('[data-list]').forEach(list => {
   });
   const look = (event, on) => {
     const row = event.target.closest('.trow');
-    if (row && !row.contains(event.relatedTarget)) spotlight(on ? lamp(row) : null);
+    if (row && !row.contains(event.relatedTarget)) spotlight(on ? drop(row) : undefined);
   };
   rows.addEventListener('pointerover', event => { if (event.pointerType !== 'touch') look(event, true); });
   rows.addEventListener('pointerout', event => { if (event.pointerType !== 'touch') look(event, false); });
@@ -201,12 +197,19 @@ document.addEventListener('keydown', event => {
   shut(menu);
   menu.querySelector('summary').focus();
 });
-all('details.act').forEach(menu => menu.addEventListener('toggle', () => {
-  if (!menu.open) menu.querySelector('details.rename').open = false;
+// A menu at the foot of the window brings itself into view, and again when the field for a new name makes it taller.
+const reveal = node => node.scrollIntoView({block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'});
+all('details.act').forEach(menu => menu.addEventListener('toggle', event => {
+  if (event.target !== menu) return;
+  if (menu.open) reveal(menu.querySelector('.act-menu'));
+  else menu.querySelector('details.rename').open = false;
 }));
 all('details.rename').forEach(item => item.addEventListener('toggle', () => {
   const input = item.querySelector('input[name=name]');
-  if (item.open) { input.focus({preventScroll: true}); input.select(); }
+  if (!item.open) return;
+  input.focus({preventScroll: true});
+  input.select();
+  reveal(item.closest('.act-menu'));
 }));
 
 // A typed name is only a search, never a member id. Keep the select for native submission.
@@ -347,8 +350,9 @@ if (assignment) {
         form.elements.id.value = row.dataset.node;
         picker.choose(row.dataset.owner);
       });
-      button(target).focus({preventScroll: true});
-      if (opening) target.scrollIntoView({block: 'nearest'});
+      // With a mouse or a keyboard one goes on typing at once; on a touch screen that would only bring up the keyboard.
+      (opening && !assignment.inert && matchMedia('(pointer:fine)').matches ? picker.input : button(target)).focus({preventScroll: true});
+      if (opening) reveal(target);
     };
     rows.addEventListener('click', event => {
       if (event.target.closest('[data-edit],[data-cancel]')) toggle(event.target.closest('.trow'));
@@ -357,7 +361,7 @@ if (assignment) {
       if (event.key === 'Escape' && row && !event.isComposing && !event.target.closest('.act')) toggle(row);
     });
     tools.addEventListener('input', close);
-    list.querySelector('.seg').addEventListener('click', close);
+    list.querySelector('.tools .picks').addEventListener('click', close);
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (busy || save.disabled || !row) return;
