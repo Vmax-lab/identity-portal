@@ -113,7 +113,6 @@ if (people) {
     now.hidden = !row;
     if (row) { now.style.height = row.offsetHeight + 'px'; now.style.transform = `translateY(${row.offsetTop}px)`; }
   };
-  nav.addEventListener('narrowed', mark);
   addEventListener('resize', mark);
   const show = (target, focus) => {
     for (const person of people.querySelectorAll('.person')) person.hidden = person.id !== target;
@@ -131,8 +130,16 @@ if (people) {
     }
   };
   const named = () => rows.some(row => '#' + id(row) === location.hash) ? location.hash.slice(1) : '';
-  // Wide screens always have somebody open; the first visit opens the first person in the list.
-  const fallback = () => narrow.matches ? '' : rows.some(row => id(row) === last) ? last : rows[0] ? id(rows[0]) : '';
+  // Wide screens have somebody open as long as the list shows anybody; the first visit opens the first person in it.
+  const fallback = () => narrow.matches ? '' : id(rows.find(row => id(row) === last && !row.hidden) || rows.find(row => !row.hidden) || {dataset: {person: ''}});
+  // The person on the right is always one of those in the list: narrowed past them, it is the first who is left, or nobody.
+  nav.addEventListener('narrowed', () => {
+    const open = rows.find(row => row.hasAttribute('aria-current'));
+    if (narrow.matches || open && !open.hidden) return mark();
+    const next = fallback();
+    if (next) history.replaceState(history.state, '', '#' + next);
+    show(next);
+  });
   people.addEventListener('click', event => {
     const row = event.target.closest('.mrow'), back = event.target.closest('.people-back');
     if (!row && !back || event.metaKey || event.ctrlKey || event.shiftKey) return;
