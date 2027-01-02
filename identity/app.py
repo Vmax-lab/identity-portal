@@ -331,7 +331,6 @@ def create_app(config=None, directory=None):
             g.catalogue = directory.applications()
         return g.catalogue
 
-    app.jinja_env.globals['VIEWS'] = VIEWS
 
     @app.context_processor
     def helpers():

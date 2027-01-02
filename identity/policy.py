@@ -77,7 +77,7 @@ def desired_decision(user, application, now=None):
     if not real_name(user):
         return {"allowed": False, "state": "needs_profile", "label": "需先实名"}
     if application.get('access_type') == 'devices':
-        return {"allowed": True, "state": "devices", "label": "设备管理"}
+        return {"allowed": True, "state": "devices", "label": "默认可用"}
     if not application.get("integrated", False):
         return {"allowed": False, "state": "planned", "label": "尚未接入"}
     return {"allowed": True, "state": "default", "label": "默认可用", "expires_at": None}

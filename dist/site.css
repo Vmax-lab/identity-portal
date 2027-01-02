@@ -2,7 +2,7 @@
    Latin letters and figures are Gantry, codes and addresses are mono, Chinese is the system's own.
    (The home page still has styles.css and dawn.css to itself until its new look is chosen.) */
 @font-face{font-family:Gantry;font-weight:400;font-display:swap;src:url(/fonts/gantry-regular.woff2) format('woff2')}
-@font-face{font-family:Gantry;font-weight:700;font-display:swap;src:url(/fonts/gantry-bold.woff2) format('woff2')}
+@font-face{font-family:Gantry;font-weight:500 700;font-display:swap;src:url(/fonts/gantry-bold.woff2) format('woff2')}
 @font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url(/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
 :root{
   --ink:#F2F3F5;--ink-rgb:242 243 245;--ink-2:#C2C4C9;--muted:#9A9CA3;--faint:#5C5E65;

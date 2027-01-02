@@ -225,7 +225,7 @@ class EntryCardTests(unittest.TestCase):
         self.directory.members[3]['attributes']['portal'].update(portal_admin=True, grants={'media': {'state': 'allow', 'revision': 'g1'}})
         self.login(3)
         page = self.client.get('/account')
-        rows = dict(re.findall(r'<article class="svc-row" id="(\w+)">(.*?)</article>', page.text, re.S))
+        rows = dict(re.findall(r'<article class="svc-row" id="(\w+)"(?: data-shut)?>(.*?)</article>', page.text, re.S))
         self.assertIn('正在开通', rows['media'])
         self.assertNotIn('>进入</a>', rows['media'])
         self.assertNotIn('在新标签页打开', rows['media'])
